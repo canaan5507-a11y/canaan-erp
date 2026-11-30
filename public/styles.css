@@ -1936,3 +1936,12 @@ body.site-locked .iv-nav{display:none!important}
 .py-pick{white-space:nowrap}.py-pick button{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;margin-right:4px}.py-pick button.on{background:#111827;color:#fff;border-color:#111827}.py-pick button:disabled{opacity:.35;cursor:default}
 .py-tr td,.py-tr th{text-align:center}.py-tr td:first-child{text-align:left}.py-tr td.ng{background:#fee2e2}.py-wk span{letter-spacing:-2px;color:#94a3b8;margin-right:6px}.py-wk span.ok{color:#1d4ed8}.py-wk span.pt,.py-tr .pt{color:#ea580c}.py-tr small.pt{display:block;font-size:11px}
 @media(max-width:760px){.py-tabs button{padding:7px 8px;font-size:13px}.py-drops{grid-template-columns:1fr}.py-sum{grid-template-columns:repeat(3,minmax(0,1fr))}.py-list{font-size:12px}}
+/* v109: 급여 ④ 도급비 */
+.dg-sum{grid-template-columns:repeat(6,minmax(0,1fr))}
+.py-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0;font-size:13px}.py-bar label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dg-t{width:max-content;min-width:100%;table-layout:auto}.dg-t th,.dg-t td{white-space:nowrap;text-align:right;padding:6px 7px}.dg-t th{text-align:center;font-size:12px;line-height:1.25}
+.dg-t td:first-child,.dg-t td:nth-child(2){text-align:left}.dg-t td:first-child{position:sticky;left:0;background:#fff;z-index:1}.dg-t thead th:first-child{left:0;z-index:2}
+.dg-in{width:74px;padding:4px 6px;border:1px solid #e2c96b;background:#fffbe6;border-radius:6px;font-size:13px;text-align:right}.py-bar .dg-in{width:120px}.dg-t input[type=checkbox]{width:16px;height:16px}
+.dg-t tfoot td{font-weight:800;background:#f1f5f9;border-top:2px solid #cbd5e1}.dg-t td.tot{font-weight:800;color:#0f766e}
+.dg-ret{display:inline-flex;gap:4px;align-items:center}.dg-ret .dg-in{width:90px}
+@media(max-width:760px){.dg-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.dg-in{width:60px}}
