@@ -3261,25 +3261,39 @@ function renderMealView(){
   $('mlDown').disabled=!mlCalc.every(c=>c.ok);
 }
 function mlFileName(){return `${String(mlData.year).slice(2)}${String(mlData.month).padStart(2,'0')}_식비 상세-가나안산업.xlsx`}
+// v107: 예시 파일(26NN_식비 상세-가나안산업)과 같은 모양 — 파란 머릿글(4F81BD·흰 글자), '합' 칸 주황(E46C0A)+빨간 굵은 테두리, 합계 줄 연두(EBF1DE), 회색 테두리(BFBFBF)
 function mlSheet(wb,c,priceOut){const M=c.sec.month,price=Number(c.sec.price)||0,rows=c.on;
   const ws=wb.addWorksheet(`${M}월_가나안 식비`,{views:[{showGridLines:false}]});
-  ws.columns=[{width:10.75},{width:19.75},{width:12.75},{width:12.75},{width:12.75},{width:14},{width:14},{width:14}];
-  const F={name:'맑은 고딕',size:10},FB={...F,bold:true},NUM='_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-',YEL={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFFCC'}},HEAD={type:'pattern',pattern:'solid',fgColor:{argb:'FFDDEBF7'}},SUMF={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F2F2'}};
-  const th={style:'thin'},md={style:'medium'};
-  ws.getCell('A1').value=`■ ${M}월_가나안 식비`;ws.getCell('A1').font={...FB,size:11};ws.getRow(1).height=30;ws.getRow(2).height=4.9;ws.getRow(4).height=4.9;
-  ws.getCell('A3').value='     기준 : ';ws.getCell('B3').value='사내(원)';ws.getCell('C3').value=price;ws.getCell('E3').value='사외 (원)';ws.getCell('F3').value=priceOut;
-  ['A3','B3','C3','E3','F3'].forEach(a=>{ws.getCell(a).font=FB});['B3','E3'].forEach(a=>ws.getCell(a).alignment={horizontal:'center'});['C3','F3'].forEach(a=>{ws.getCell(a).fill=YEL;ws.getCell(a).numFmt=NUM});
-  ws.mergeCells('C5:E5');ws.mergeCells('F5:H5');ws.getCell('C5').value='횟수';ws.getCell('F5').value='식비(원)';
-  ['NO','성명','사내','사외','합','사내','사외','합'].forEach((t,i)=>{ws.getRow(6).getCell(i+1).value=t});
-  for(const r of [5,6])for(let k=1;k<=8;k++){const x=ws.getRow(r).getCell(k);x.font=FB;x.alignment={horizontal:'center',vertical:'middle'};x.fill=HEAD;x.border={top:r===5?md:th,bottom:th,left:th,right:th}}
-  rows.forEach((p,i)=>{const r=7+i,row=ws.getRow(r);row.getCell(1).value=i+1;row.getCell(2).value=p.e.name;row.getCell(3).value=p.meals;
-    row.getCell(5).value={formula:`SUM(C${r}:D${r})`,result:p.meals};row.getCell(6).value={formula:`C${r}*$C$3`,result:p.meals*price};row.getCell(7).value={formula:`D${r}*$F$3`,result:0};row.getCell(8).value={formula:`SUM(F${r}:G${r})`,result:p.meals*price};
-    for(let k=1;k<=8;k++){const x=row.getCell(k);x.font=k<=2?FB:F;x.border={top:th,bottom:th,left:th,right:th};if(k<=2)x.alignment={horizontal:'center'};else x.numFmt=NUM}});
-  const last=6+rows.length,sr=last+1,tot=c.given,row=ws.getRow(sr);ws.mergeCells(`A${sr}:B${sr}`);row.getCell(1).value='합 계';
-  const res={C:tot,D:0,E:tot,F:tot*price,G:0,H:tot*price};['C','D','E','F','G','H'].forEach((L,i)=>{row.getCell(i+3).value={formula:`SUM(${L}7:${L}${last})`,result:res[L]}});
-  for(let k=1;k<=8;k++){const x=row.getCell(k);x.font=FB;x.fill=k===8?YEL:SUMF;x.border={top:md,bottom:md,left:th,right:th};if(k<=2)x.alignment={horizontal:'center'};else x.numFmt=NUM}
+  ws.columns=[{width:10.75},{width:19.75},{width:12.75},{width:12.75},{width:12.75},{width:12.75},{width:12.75},{width:12.75}];
+  const NUM='_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-',fill=x=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+x}}),YEL=fill('FFFFCC'),BLUE=fill('4F81BD'),ORG=fill('E46C0A'),GRN=fill('EBF1DE');
+  const font=(b,white,sz)=>({name:'맑은 고딕',size:sz||10,bold:!!b,color:{argb:white?'FFFFFFFF':'FF000000'}});
+  const G=st=>st?{style:st,color:{argb:'FFBFBFBF'}}:undefined,R=(x)=>({style:'thick',color:{argb:'FF'+(x||'C00000')}});
+  const bd=(l,r,t,b)=>{const o={};if(l)o.left=l;if(r)o.right=r;if(t)o.top=t;if(b)o.bottom=b;return o};
+  const put=(addr,{v,f,fl,al,b,num})=>{const x=ws.getCell(addr);if(v!==undefined)x.value=v;x.font=f||font();if(fl)x.fill=fl;x.alignment={vertical:'middle',...(al?{horizontal:al}:{})};if(b)x.border=b;if(num)x.numFmt=NUM};
+  put('A1',{v:`■ ${M}월_가나안 식비`,f:font(1,0,11)});ws.getRow(1).height=30;ws.getRow(2).height=4.9;ws.getRow(4).height=4.9;
+  put('A3',{v:'     기준 : ',f:font(1),al:'left'});put('B3',{v:'사내(원)',f:font(1),al:'center'});put('C3',{v:price,f:font(1),fl:YEL,num:1});put('E3',{v:'사외 (원)',f:font(1),al:'center'});put('F3',{v:priceOut,f:font(1),fl:YEL,num:1});
+  // 5줄: 횟수 / 식비(원)
+  const H=(addr,v,fl,b)=>put(addr,{v,f:font(1,1),fl,al:'center',b});
+  H('A5',null,BLUE,bd(G('medium'),G('thin'),G('medium')));H('B5',null,BLUE,bd(G('thin'),null,G('medium')));
+  H('C5','횟수',BLUE,bd(G('thick'),G('thin'),G('medium'),G('thin')));H('D5',undefined,BLUE,bd(null,null,G('medium'),G('thin')));H('E5',undefined,BLUE,bd(null,G('thin'),G('medium'),G('thin')));
+  H('F5','식비(원)',BLUE,bd(null,G('thin'),G('medium'),G('thin')));H('G5',undefined,BLUE,bd(null,null,G('medium'),G('thin')));H('H5',undefined,BLUE,bd(null,G('thin'),G('medium'),G('thin')));
+  ws.mergeCells('C5:E5');ws.mergeCells('F5:H5');
+  // 6줄: NO 성명 사내 사외 합 사내 사외 합
+  H('A6','NO',BLUE,bd(G('medium'),G('thin'),null,G('thick')));H('B6','성명',BLUE,bd(G('thin'),null,null,G('thick')));
+  H('C6','사내',BLUE,bd(G('thick'),G('thin'),G('thin'),G('thick')));H('D6','사외',BLUE,bd(G('thin'),null,G('thin'),G('thick')));
+  H('E6','합',ORG,bd(R(),R(),R(),G('thick')));H('F6','사내',BLUE,bd(null,G('thin'),G('thin'),G('thick')));H('G6','사외',BLUE,bd(G('thin'),null,G('thin'),G('thick')));H('H6','합',ORG,bd(R('FF0000'),R('FF0000'),R('FF0000'),G('thick')));
+  rows.forEach((p,i)=>{const r=7+i,t=G('thin');
+    put('A'+r,{v:i+1,f:font(1),al:'center',b:bd(G('medium'),t,t,t)});put('B'+r,{v:p.e.name,f:font(1),al:'center',b:bd(t,null,t,t)});
+    put('C'+r,{v:p.meals,num:1,b:bd(G('thick'),t,t,t)});put('D'+r,{v:null,num:1,b:bd(G('thick'),t,t,t)});
+    put('E'+r,{v:{formula:`SUM(C${r}:D${r})`,result:p.meals},num:1,b:bd(R(),R(),t,t)});
+    put('F'+r,{v:{formula:`C${r}*$C$3`,result:p.meals*price},num:1,b:bd(null,t,t,t)});put('G'+r,{v:{formula:`D${r}*$F$3`,result:0},num:1,b:bd(t,null,t,t)});
+    put('H'+r,{v:{formula:`SUM(F${r}:G${r})`,result:p.meals*price},num:1,b:bd(R(),R(),t,t)})});
+  const last=6+rows.length,sr=last+1,tot=c.given,res={C:tot,D:0,E:tot,F:tot*price,G:0,H:tot*price};
+  put('A'+sr,{v:'합 계',f:font(1),fl:GRN,al:'center',b:bd(G('medium'),G('thick'),G('thick'),G('medium'))});put('B'+sr,{f:font(1),fl:GRN,b:bd(null,G('thick'),G('thick'),G('medium'))});ws.mergeCells(`A${sr}:B${sr}`);
+  ['C','D','E','F','G','H'].forEach(L=>{const red=L==='E'||L==='H';put(L+sr,{v:{formula:`SUM(${L}7:${L}${last})`,result:res[L]},f:font(1),fl:red?YEL:GRN,num:1,
+    b:red?bd(R(),R(),G('thick'),R()):bd(L==='F'?null:G('thin'),L==='F'?G('thin'):null,G('thick'),G('medium'))})});
   for(let r=3;r<=sr;r++)if(r!==4)ws.getRow(r).height=19.9;
-  ws.pageSetup={paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true}}
+  ws.pageSetup={paperSize:9,orientation:'portrait',scale:85,fitToHeight:0,margins:{left:0.25,right:0.25,top:0.75,bottom:0.75,header:0.3,footer:0.3}}}
 async function mlDownload(){
   if(!mlData||!mlCalc.length||!mlCalc.every(c=>c.ok))return;if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');
   const priceOut=Number($('mlPriceOut').value)||0,wb=new ExcelJS.Workbook();mlCalc.forEach(c=>mlSheet(wb,c,priceOut));
