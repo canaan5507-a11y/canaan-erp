@@ -2980,6 +2980,7 @@ async function renderInterviewView(){
   ivSearch();
 }
 const IV_COLS='id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw,import_batch,updated_at';
+let ivHasHidden=true; // v097: hidden_at (지운 기록 숨김, SQL v097)
 let ivHasNames=true; // v096: created_by_name·updated_by_name 칸 (SQL v096)
 function ivSrcText(r){const by=r.created_by_name;if(r.import_batch!=='v094_엑셀')return by?by:'직접 추가';return `엑셀 ${r.src_sheet}`}
 function ivTone(r){const t=String((r.result||'')+' '+(r.memo||'')).replace(/\s+/g,'');if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격/.test(t))return 'red';if(/대기/.test(t))return 'blue';return ''} // v096: 결과 색
@@ -2990,11 +2991,12 @@ async function ivSearch(){
   const q=raw.replace(/[,()%*\\"']/g,' ').trim(),d=ivDigits(raw),hasName=/[가-힣a-zA-Z]/.test(q);
   if(q&&!hasName&&d.length<3){$('ivResults').innerHTML='<div class="empty iv-hint">전화번호는 3자리 이상 넣어 주세요.</div>';return}
   $('ivResults').innerHTML='<div class="empty iv-hint">찾는 중…</div>';
-  const build=cols=>{let qb=sb.from('erp_interview_db').select(cols);if(ors.length)qb=qb.or(ors.join(','));if(co)qb=qb.eq('company',co);return qb.order('id',{ascending:false}).limit(LIM)};
+  const build=cols=>{let qb=sb.from('erp_interview_db').select(cols);if(ors.length)qb=qb.or(ors.join(','));if(co)qb=qb.eq('company',co);if(ivHasHidden)qb=qb.is('hidden_at',null);return qb.order('id',{ascending:false}).limit(LIM)};
   const ors=[];if(hasName)ors.push(`name.ilike.*${q.replace(/\s+/g,'*')}*`);if(d.length>=3)ors.push(`phone_digits.like.*${d}*`);
   const LIM=q?500:3000;
-  let {data,error}=await build(IV_COLS+(ivHasNames?',created_by_name,updated_by_name':''));
-  if(error&&ivHasNames&&/by_name/.test(error.message||'')){ivHasNames=false;({data,error}=await build(IV_COLS))}
+  let data,error;
+  for(let k=0;k<3;k++){({data,error}=await build(IV_COLS+(ivHasNames?',created_by_name,updated_by_name':'')));if(!error)break;const m=error.message||'';
+    if(ivHasHidden&&/hidden_at/.test(m)){ivHasHidden=false;continue}if(ivHasNames&&/by_name/.test(m)){ivHasNames=false;continue}break}
   if(seq!==ivSeq||currentTab!=='면접')return;
   if(error){$('ivResults').innerHTML=`<div class="calendar-setup-notice">검색하지 못했습니다: ${esc(error.message||error)}</div>`;return}
   const rows=data||[];ivRows=new Map(rows.map(r=>[String(r.id),r]));
@@ -3003,10 +3005,10 @@ async function ivSearch(){
   if(!rows.length){$('ivResults').innerHTML='<div class="empty iv-hint">찾는 기록이 없습니다.</div>';return}
   // v096: 엑셀처럼 표로
   const td=(v,c)=>`<td${c?` class="${c}"`:''}>${esc(v||'')}</td>`;
-  $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th><th>이름</th><th>전화번호</th><th>나이</th><th>성별</th><th>비자</th><th>지원 회사</th><th>사는 곳</th><th>경로</th><th>지원일</th><th>면접일</th><th>결과</th><th class="iv-memo">메모</th><th>출처</th></tr></thead><tbody>${rows.map((r,i)=>{
+  $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th><th>지원 회사</th><th>이름</th><th>전화번호</th><th>나이</th><th>성별</th><th>비자</th><th>사는 곳</th><th>경로</th><th>지원일</th><th>면접일</th><th>결과</th><th class="iv-memo">메모</th><th>출처</th></tr></thead><tbody>${rows.map((r,i)=>{
     const emp=ivEmpOf(r.phone);const dup=r.phone_digits&&phCount.get(r.phone_digits)>1;
     const tip=r.raw&&r.raw!==r.memo?` title="엑셀 원문: ${esc(r.raw)}"`:'';
-    const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}">${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.company)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
+    const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-co">${esc(r.company||'')}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}">${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
 }
 // v095: 고치기·추가
 let ivEditId=null;
@@ -3019,6 +3021,7 @@ function ivOpen(r){
   $('ivfSrc').value=r?((r.import_batch==='v094_엑셀'?`${r.src_file} · ${r.src_sheet} ${r.src_cell}`:(r.created_by_name||'직접 추가'))+(r.updated_at?' / '+ivEditText(r):'')):((myAccount&&myAccount.name)||'로그인한 사람');
   const showRaw=!!(r&&r.raw);show($('ivfRawBox'),showRaw);$('ivfRaw').textContent=showRaw?r.raw:'';
   $('ivCoList').innerHTML=(ivCompanies||[]).map(c=>`<option value="${esc(c)}">`).join('');
+  show($('ivDel'),!!r&&myAccount?.role==='관리자'&&ivHasHidden);
   show($('ivModal'),true);setTimeout(()=>$('ivfName').focus(),30);
 }
 function ivClose(){show($('ivModal'),false);ivEditId=null}
@@ -3036,6 +3039,18 @@ async function ivSave(e){
   }catch(err){$('ivfMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
   finally{$('ivSave').disabled=false}
 }
+// v097: 지우기 = 숨김 (기록은 남고, 고치기 전 보관표에도 남음. 관리자만)
+async function ivDelete(){
+  if(!ivEditId)return;const r=ivRows.get(String(ivEditId));
+  if(!confirm(`'${r?.name||''}' 면접 기록을 지울까요?\n(목록에서만 사라지고 기록은 보관됩니다. 되살리려면 말씀해 주세요)`))return;
+  $('ivDel').disabled=true;$('ivfMsg').textContent='지우는 중…';
+  try{const res=await sb.from('erp_interview_db').update({hidden_at:new Date().toISOString()}).eq('id',ivEditId).select('id');
+    if(res.error)throw res.error;if(!res.data||!res.data.length)throw new Error('지울 권한이 없습니다. (관리자만 지울 수 있습니다)');
+    ivClose();ivTotal=null;await ivLoadMeta();ivSearch()}
+  catch(err){$('ivfMsg').textContent='지우지 못했습니다: '+(/hidden|권한|permission/i.test(err.message||'')?'지울 권한이 없습니다. (관리자만, v097 SQL 필요)':(err.message||err))}
+  finally{$('ivDel').disabled=false}
+}
+$('ivDel').onclick=ivDelete;
 $('ivAdd').onclick=()=>ivOpen(null);$('ivClose').onclick=ivClose;$('ivCancel').onclick=ivClose;$('ivEditForm').onsubmit=ivSave;
 $('ivResults').addEventListener('click',e=>{const b=e.target.closest('[data-iv-edit]');if(b){const r=ivRows.get(b.dataset.ivEdit);if(r)ivOpen(r)}});
 $('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
