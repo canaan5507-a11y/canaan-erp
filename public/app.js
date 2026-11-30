@@ -2982,7 +2982,7 @@ async function renderInterviewView(){
 const IV_COLS='id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw,import_batch,updated_at';
 let ivHasHidden=true; // v098: hidden_at (지운 기록 숨김, SQL v098)
 let ivHasNames=true; // v096: created_by_name·updated_by_name 칸 (SQL v096)
-function ivSrcText(r){const by=r.created_by_name;if(r.import_batch!=='v094_엑셀')return by?by:'직접 추가';return `엑셀 ${r.src_sheet}`}
+function ivSrcText(r){const by=r.created_by_name;if(r.import_batch!=='v094_엑셀')return by?by:'직접 추가';if(/효복/.test(r.src_sheet||''))return '차효복';const m=String(r.src_file||'').match(/^([가-힣]{2,4})-/);return m?m[1]:`엑셀 ${r.src_sheet}`} // v102: 출처 = 사람 이름(엑셀 주인, '효복님' 시트는 차효복)
 let ivEmpCache={src:null,map:null};
 function ivEmpOf(ph){const d=ivDigits(ph);if(d.length<10)return null;if(ivEmpCache.src!==employees||ivEmpCache.n!==(employees||[]).length){const m=new Map();(employees||[]).forEach(e=>{const k=ivDigits(e.phone);if(k.length>=10&&(!m.has(k)||isTerminated(m.get(k))))m.set(k,e)});ivEmpCache={src:employees,n:(employees||[]).length,map:m}}return ivEmpCache.map.get(d)||null} // v102: 빠르게(전화번호 표)
 // v102: 지금 직원=초록(입사), 퇴사자=빨강(퇴사). 메모 '보류'·'예정'도 대기
@@ -3072,7 +3072,7 @@ function ivOpen(r){
   ivEditId=r?r.id:null;$('ivModalTitle').textContent=r?'면접 기록 고치기':'면접 기록 새로 추가';$('ivfMsg').textContent='';
   IV_FIELDS.forEach(([id,f])=>{$(id).value=r?(r[f]||''):''});
   if(!r){const q=String($('ivSearch').value||'').trim();if(/[가-힣a-zA-Z]/.test(q))$('ivfName').value=q;else if(ivDigits(q).length>=10)$('ivfPhone').value=ivFmtPhone(q);$('ivfCompany').value=$('ivCompany').value||'';$('ivfApply').value=ymdLocal(today())}
-  $('ivfSrc').value=r?((r.import_batch==='v094_엑셀'?`${r.src_file} · ${r.src_sheet} ${r.src_cell}`:(r.created_by_name||'직접 추가'))+(r.updated_at?' / '+ivEditText(r):'')):((myAccount&&myAccount.name)||'로그인한 사람');
+  $('ivfSrc').value=r?((r.import_batch==='v094_엑셀'?`${ivSrcText(r)} (엑셀 ${r.src_sheet} ${r.src_cell})`:(r.created_by_name||'직접 추가'))+(r.updated_at?' / '+ivEditText(r):'')):((myAccount&&myAccount.name)||'로그인한 사람');
   const showRaw=!!(r&&r.raw);show($('ivfRawBox'),showRaw);$('ivfRaw').textContent=showRaw?r.raw:'';
   $('ivCoList').innerHTML=(ivCompanies||[]).map(c=>`<option value="${esc(c)}">`).join('');
   show($('ivDel'),!!r&&myAccount?.role==='관리자'&&ivHasHidden);
