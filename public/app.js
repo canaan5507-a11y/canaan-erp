@@ -2980,7 +2980,7 @@ async function renderInterviewView(){
   ivSearch();
 }
 const IV_COLS='id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw,import_batch,updated_at';
-let ivHasHidden=true; // v097: hidden_at (지운 기록 숨김, SQL v097)
+let ivHasHidden=true; // v098: hidden_at (지운 기록 숨김, SQL v098)
 let ivHasNames=true; // v096: created_by_name·updated_by_name 칸 (SQL v096)
 function ivSrcText(r){const by=r.created_by_name;if(r.import_batch!=='v094_엑셀')return by?by:'직접 추가';return `엑셀 ${r.src_sheet}`}
 function ivTone(r){const t=String((r.result||'')+' '+(r.memo||'')).replace(/\s+/g,'');if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격/.test(t))return 'red';if(/대기/.test(t))return 'blue';return ''} // v096: 결과 색
@@ -3039,7 +3039,7 @@ async function ivSave(e){
   }catch(err){$('ivfMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
   finally{$('ivSave').disabled=false}
 }
-// v097: 지우기 = 숨김 (기록은 남고, 고치기 전 보관표에도 남음. 관리자만)
+// v098: 지우기 = 숨김 (기록은 남고, 고치기 전 보관표에도 남음. 관리자만)
 async function ivDelete(){
   if(!ivEditId)return;const r=ivRows.get(String(ivEditId));
   if(!confirm(`'${r?.name||''}' 면접 기록을 지울까요?\n(목록에서만 사라지고 기록은 보관됩니다. 되살리려면 말씀해 주세요)`))return;
@@ -3047,7 +3047,7 @@ async function ivDelete(){
   try{const res=await sb.from('erp_interview_db').update({hidden_at:new Date().toISOString()}).eq('id',ivEditId).select('id');
     if(res.error)throw res.error;if(!res.data||!res.data.length)throw new Error('지울 권한이 없습니다. (관리자만 지울 수 있습니다)');
     ivClose();ivTotal=null;await ivLoadMeta();ivSearch()}
-  catch(err){$('ivfMsg').textContent='지우지 못했습니다: '+(/hidden|권한|permission/i.test(err.message||'')?'지울 권한이 없습니다. (관리자만, v097 SQL 필요)':(err.message||err))}
+  catch(err){$('ivfMsg').textContent='지우지 못했습니다: '+(/hidden|권한|permission/i.test(err.message||'')?'지울 권한이 없습니다. (관리자만, v098 SQL 필요)':(err.message||err))}
   finally{$('ivDel').disabled=false}
 }
 $('ivDel').onclick=ivDelete;

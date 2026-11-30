@@ -1766,7 +1766,7 @@ body.site-locked .iv-nav{display:none!important}
 .iv-legend i{font-style:normal;font-size:11px;padding:1px 7px;border-radius:99px;font-weight:800}
 .iv-legend .iv-red{background:#fee2e2;color:#b91c1c}.iv-legend .iv-blue{background:#dbeafe;color:#1d4ed8}.iv-legend .iv-gray{background:#e2e8f0;color:#475569}
 .iv-sheet tbody tr.iv-red td{background:#fee2e2}.iv-sheet tbody tr.iv-blue td{background:#dbeafe}.iv-sheet tbody tr.iv-gray td{background:#e5e7eb}
-/* v097: 회사 맨 앞, 지우기 버튼 */
+/* v098: 회사 맨 앞, 지우기 버튼 */
 .iv-sheet .iv-co{font-weight:700;color:#92400e}
 #ivModal .iv-del{margin-right:auto}
 .iv-sheet tr.iv-red td:nth-child(13),.iv-sheet tr.iv-red td:nth-child(14){color:inherit;font-weight:inherit}
