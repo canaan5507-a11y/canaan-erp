@@ -2991,7 +2991,7 @@ function ivTone(r){const emp=ivEmpOf(r.phone);if(emp)return isTerminated(emp)?'o
   if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격|거절/.test(t))return 'red';
   if(/퇴사/.test(res))return 'out';if(/입사|출근/.test(res)&&!/예정/.test(res))return 'in';
   if(/대기|보류|예정/.test(t))return 'blue';return ''}
-function ivEditText(r){return r.updated_at?((r.updated_by_name||'')+' 고침 '+String(r.updated_at).slice(5,10).replace('-','/')).trim():''}
+function ivEditText(r){if(!r.updated_at)return '';const m=String(r.updated_at).slice(5,10).split('-');return ((r.updated_by_name||'')+' 수정'+(+m[0])+'/'+(+m[1])).trim()} // v103: '가나안 수정11/30'
 let ivRows=new Map();
 async function ivSearch(){
   const raw=String($('ivSearch').value||'').trim(),co=$('ivCompany').value,seq=++ivSeq;
