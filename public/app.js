@@ -1032,7 +1032,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('leaveUseModal
 
 // ===== 가나안ERP (v001): 회사 구분 · 대시보드 · 서류 체크 · 부서 관리 · 엑셀 가져오기 =====
 const COMPANIES=['세원','대한전선','삼우1공장','삼우2공장','충주','석문']; // v052: 삼우 4곳 추가
-const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB'};
+const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB','식비':'식비 상세'};
 function siteOf(e){return e?.site||'세원'}
 // v053: 회사 칩 여러 개 같이 보기 (companyPick 2곳 이상이면 currentCompany='전체' + 고른 회사만)
 let companyPick=[];
@@ -1048,7 +1048,7 @@ function updateHeader(){
   {const m=document.querySelector('#companyChips [data-company="__multi"]');if(m){m.classList.toggle('on',chipMulti);m.textContent=chipMulti?'같이 보기 ✓':'같이 보기'}}
   document.querySelectorAll('#companyChips [data-company]:not([data-company="__multi"])').forEach(b=>b.classList.toggle('active',companyPick.length?companyPick.includes(b.dataset.company):b.dataset.company===currentCompany));
   // v058: 피복은 대한전선, 락커는 세원을 볼 때만 메뉴에 보임
-  const seeSite=x=>currentCompany==='전체'?pickOk(x):currentCompany===x;const navOnly={'피복':'대한전선','락커':'세원'};
+  const seeSite=x=>currentCompany==='전체'?pickOk(x):currentCompany===x;const navOnly={'피복':'대한전선','락커':'세원','식비':'대한전선'};
   document.querySelectorAll('#tabs button[data-site]').forEach(b=>{const need=navOnly[b.dataset.site];if(need)b.classList.toggle('hidden',!seeSite(need))});
   if(navOnly[currentTab]&&!seeSite(navOnly[currentTab])){setTimeout(()=>goTab('대시보드'),0)}
   {const ok=seeSite('삼우1공장')||seeSite('삼우2공장');document.querySelectorAll('#tabs button[data-site="공문"]').forEach(b=>b.classList.toggle('hidden',!ok));if(currentTab==='공문'&&!ok)setTimeout(()=>goTab('대시보드'),0)} // v097: 입퇴사 공문은 삼우를 볼 때만
@@ -1058,7 +1058,7 @@ function setCompany(c,pick){if(lockedSite){c=lockedSite;pick=null}companyPick=pi
 // v053: 칩을 누르면 더하기/빼기 (전체 회사 칩은 처음으로)
 let chipMulti=false; // v060: '같이 보기'를 켰을 때만 여러 회사 같이 고르기
 function toggleCompanyChip(c){if(c==='__multi'){chipMulti=!chipMulti;if(!chipMulti&&companyPick.length)setCompany('전체');else updateHeader();return}if(lockedSite||c==='전체'||!COMPANIES.includes(c)||!chipMulti)return setCompany(c);const cur=companyPick.length?[...companyPick]:currentCompany==='전체'?[]:[currentCompany];const next=cur.includes(c)?cur.filter(x=>x!==c):[...cur,c];if(next.length>1)return setCompany('전체',next);setCompany(next[0]||'전체')}
-function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView','noticeView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
+function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView','noticeView','mealView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
 function showErpView(id){
   hideErpViews();
   show($('statsSection'),false);show($('employeeSection'),false);show($('toolbarSection'),false);
@@ -1630,7 +1630,7 @@ function initLeaveView(){
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
 }
-function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
+function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}if(currentTab==='식비'){renderMealView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
 function cardHtml(e){
   const mainPhoto=e.photo_url||'';
   const photo=mainPhoto
@@ -3186,4 +3186,115 @@ $('ntRe').onchange=()=>{if(ntDoc){ntDoc.re=$('ntRe').checked;ntOpen(ntDoc)}};
 $('ntClose').onclick=()=>{show($('ntPreview'),false);ntDoc=null};
 $('ntPrint').onclick=()=>{if(!ntDoc)return;const old=document.title;document.title=$('ntPvName').textContent;document.body.classList.add('print-nt');
   const done=()=>{document.body.classList.remove('print-nt');document.title=old;window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print();setTimeout(()=>{if(!matchMedia('print').matches)done()},1500)};
+
+// v106: 식비 상세 — 「가나안산업 N월」 식수현황 총 합계를 그 기간 다닌 직원에게 나눠 「26NN_식비 상세-가나안산업.xlsx」 만들기
+// 기간 = 전달 26일 ~ 그달 25일. 표 중간에 '합계' 줄이 있으면(예: 6월 파일의 5/26~5/31) 그 앞부분은 따로 「전달_가나안 식비」 시트로 만듦(예시 2606과 같음)
+// 한 사람 최대 = 다닌 평일(월~금, 입사일~퇴사일 안) × 3끼. 최대치 비율대로 나누고 남는 끼니는 큰 나머지 순으로 1끼씩 → 절대 최대를 넘지 않음
+let mlData=null,mlCalc=[];
+const ML_KEY='erp_meal_pref',ML_KINDS=['조식','중식','석식','야식','수기'];
+function mlPref(){try{return JSON.parse(localStorage.getItem(ML_KEY)||'{}')||{}}catch(e){return {}}}
+function mlSavePref(p){try{localStorage.setItem(ML_KEY,JSON.stringify(p))}catch(e){}}
+function mlMsg(t,bad){const m=$('mlMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad);show(m,!!t)}
+function mlVal(v){if(v&&typeof v==='object'){if(v instanceof Date)return v;if('result' in v)return v.result;if(v.richText)return v.richText.map(x=>x.text).join('');if('text' in v)return v.text}return v}
+function mlTxt(v){return String(mlVal(v)??'').replace(/\s/g,'')}
+function mlNum(v){v=mlVal(v);if(typeof v==='number')return v;const n=Number(String(v??'').replace(/,/g,'').trim());return isFinite(n)?n:0}
+function mlDate(v){v=mlVal(v);let d=null;if(v instanceof Date)d=new Date(v.getUTCFullYear(),v.getUTCMonth(),v.getUTCDate());else if(typeof v==='number'&&v>36000&&v<80000){const u=new Date(Date.UTC(1899,11,30)+v*864e5);d=new Date(u.getUTCFullYear(),u.getUTCMonth(),u.getUTCDate())}else if(typeof v==='string'){const m=v.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/);if(m)d=new Date(+m[1],m[2]-1,+m[3])}return d&&d.getFullYear()>=2000?d:null}
+async function mlParse(file){
+  if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 시도해주세요.');
+  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
+  const hasHead=w=>{for(let i=1;i<=15;i++)if(mlTxt(w.getRow(i).getCell(1).value)==='일자')return i;return 0};
+  const ws=wb.worksheets.find(w=>w.name.replace(/\s/g,'').includes('식수현황')&&hasHead(w))||wb.worksheets.find(hasHead);
+  if(!ws)throw new Error('「식수현황」 시트를 찾지 못했습니다. 가나안산업 N월 파일이 맞는지 확인해주세요.');
+  const head=hasHead(ws),hr=ws.getRow(head),cols={};for(let c=2;c<=12;c++){const t=mlTxt(hr.getCell(c).value);if(ML_KINDS.includes(t))cols[t]=c}
+  if(!Object.keys(cols).length)ML_KINDS.forEach((k,i)=>cols[k]=3+i);const kinds=ML_KINDS.filter(k=>cols[k]);
+  // 몇 년 몇 월: 위쪽 칸의 '26년 9월' 글자 → 없으면 파일 이름 '가나안산업 9월'
+  let year=null,month=null;for(let i=1;i<head&&!month;i++)ws.getRow(i).eachCell(c=>{const m=String(mlVal(c.value)??'').match(/(\d{2,4})\s*년\s*(\d{1,2})\s*월/);if(m&&!month){year=+m[1]<100?2000+ +m[1]:+m[1];month=+m[2]}});
+  const fm=(file.name||'').normalize('NFC').match(/(\d{1,2})\s*월/);if(!month&&fm)month=+fm[1];
+  // 날짜 줄 모으기('합계' 줄에서 구간이 끊김), 아래 '식단가' 줄에서 단가 읽기
+  const secs=[];let cur=null,prices=[];
+  for(let i=head+1;i<=Math.min(ws.rowCount,head+60);i++){const r=ws.getRow(i),a=mlTxt(r.getCell(1).value);
+    if(a.startsWith('합계')){if(cur){secs.push(cur);cur=null}continue}
+    let pr=0;r.eachCell((c,n)=>{if(!pr&&mlTxt(c.value)==='식단가')pr=n});if(pr){for(let n=pr+1;n<=pr+6;n++){const v=mlNum(r.getCell(n).value);if(v>0)prices.push(v)}continue}
+    if(a.startsWith('계좌'))continue;
+    const d=mlDate(r.getCell(1).value),vals=kinds.map(k=>mlNum(r.getCell(cols[k]).value));
+    if(!d&&!vals.some(v=>v))continue;if(secs.length&&!cur&&!d)continue;
+    if(!cur)cur={by:Object.fromEntries(kinds.map(k=>[k,0])),dates:[]};if(d)cur.dates.push(d);kinds.forEach((k,j)=>cur.by[k]+=vals[j])}
+  if(cur)secs.push(cur);
+  const use=secs.filter(x=>x.dates.length||kinds.some(k=>x.by[k]));if(!use.length)throw new Error('식수현황 표에서 날짜·식수를 읽지 못했습니다.');
+  if(!month){const ds=use.at(-1).dates;if(ds.length){const e=new Date(Math.max(...ds));month=e.getMonth()+1;year=year||e.getFullYear()}}
+  if(!month)throw new Error('몇 월 파일인지 알 수 없습니다. 파일 이름을 「가나안산업 N월.xlsx」로 해주세요.');
+  if(!year){const ds=use.flatMap(x=>x.dates);year=ds.length?new Date(Math.max(...ds)).getFullYear():today().getFullYear()}
+  const pStart=localDateKey(new Date(year,month-2,26)),pEnd=localDateKey(new Date(year,month-1,25));
+  const sections=use.map((x,i)=>{const ds=x.dates.map(localDateKey).sort();const start=i===0?pStart:(ds[0]||pStart),end=i===use.length-1?pEnd:(ds.at(-1)||pEnd);
+    const ed=parseDate(end),m=ed.getMonth()+1,total=Math.round(kinds.reduce((t,k)=>t+x.by[k],0));
+    const price=prices.length?(prices.length>=use.length?prices[prices.length-use.length+i]:prices.at(-1)):0;
+    return {month:m,year:ed.getFullYear(),start,end,total,by:x.by,price}});
+  return {file:file.name,year,month,kinds,sections,priceFromFile:prices.length>0};
+}
+function mlWeekdays(a,b){if(!a||!b||a>b)return 0;let n=0;const d=parseDate(a),e=parseDate(b);for(;d<=e;d.setDate(d.getDate()+1)){const w=d.getDay();if(w>0&&w<6)n++}return n}
+function mlSplit(total,caps){const sum=caps.reduce((a,b)=>a+b,0);if(!sum)return caps.map(()=>0);if(total>=sum)return caps.slice();
+  const raw=caps.map(c=>total*c/sum),out=raw.map(Math.floor);let left=total-out.reduce((a,b)=>a+b,0);
+  const ord=raw.map((r,i)=>[r-out[i],i]).sort((x,y)=>y[0]-x[0]||x[1]-y[1]);for(let k=0;left>0&&k<ord.length*2;k++){const i=ord[k%ord.length][1];if(out[i]<caps[i]){out[i]++;left--}}return out}
+function mlPeople(sec){const site=$('mlSite').value,p=mlPref(),off=new Set(p.off||[]),depts=p.depts?.[site];
+  return employees.filter(e=>siteOf(e)===site&&e.hire_date&&e.hire_date<=sec.end&&(!e.termination_date||e.termination_date>=sec.start)).map(e=>{const dept=String(e.department||'').trim()||'부서 미지정';
+    const from=e.hire_date>sec.start?e.hire_date:sec.start,to=e.termination_date&&e.termination_date<sec.end?e.termination_date:sec.end,wd=mlWeekdays(from,to);
+    return {e,dept,wd,cap:wd*3,on:!off.has(e.id)&&(!depts||depts.includes(dept))}}).sort((a,b)=>(a.e.hire_date||'').localeCompare(b.e.hire_date||'')||a.e.name.localeCompare(b.e.name,'ko'))}
+function mlSecHtml(c,si){const s=c.sec,ok=c.ok,multi=mlCalc.length>1;let n=0;
+  return `<div class="ml-sec">${multi?`<h3>${esc(s.month)}월_가나안 식비 <small>${esc(s.start)} ~ ${esc(s.end)}</small></h3>`:''}
+<div class="ml-sum"><div class="ml-card"><small>기간</small><b>${esc(s.month)}월분</b><span>${esc(s.start)} ~ ${esc(s.end)} · 평일 ${mlWeekdays(s.start,s.end)}일</span></div>
+<div class="ml-card"><small>총 합계</small><b>${s.total.toLocaleString()}끼</b><span>${mlData.kinds.map(k=>`${k} ${Math.round(s.by[k])}`).join(' · ')}</span></div>
+<div class="ml-card"><small>사내 단가</small><b><input type="number" class="ml-price" data-mlprice="${si}" min="0" step="100" value="${esc(s.price)}">원</b><span>${mlData.priceFromFile?'파일의 식단가':'파일에 식단가가 없어 직접 입력'}</span></div>
+<div class="ml-card ${ok?'ok':'bad'}"><small>나눈 합계 · ${c.on.length}명</small><b>${c.given.toLocaleString()}끼 ${ok?'✓ 맞음':'✕'}</b><span>${!c.on.length?'넣을 사람을 골라주세요':ok?`아무도 최대를 넘지 않습니다 (최대 합 ${c.capSum.toLocaleString()})`:`최대 합 ${c.capSum.toLocaleString()}끼라 ${(s.total-c.given).toLocaleString()}끼 모자랍니다`}</span></div></div>
+<div class="ml-table-wrap"><table class="ml-table"><thead><tr><th>넣기</th><th>NO</th><th>성명</th><th>부서</th><th>입사 / 퇴사</th><th>다닌 평일</th><th>최대</th><th>식수</th></tr></thead><tbody>${c.ppl.map(x=>{const term=x.e.termination_date&&x.e.termination_date<=s.end;return `<tr class="${x.on?'':'off'}"><td><input type="checkbox" data-mlid="${esc(x.e.id)}"${x.on?' checked':''}></td><td>${x.on?++n:''}</td><td><b>${esc(x.e.name)}</b></td><td>${esc(x.dept)}</td><td>${esc(x.e.hire_date)}${term?` / <span class="ml-out">${esc(x.e.termination_date)} 퇴사</span>`:''}</td><td>${x.wd}일</td><td>${x.cap}</td><td class="ml-n">${x.on?x.meals:'-'}</td></tr>`}).join('')||'<tr><td colspan="8" class="ml-none">이 기간에 다닌 직원이 없습니다</td></tr>'}</tbody></table></div></div>`}
+function renderMealView(){
+  if(currentTab!=='식비')return;showErpView('mealView');show($('addBtn'),false);
+  const p=mlPref(),sites=COMPANIES.filter(c=>lockedSite?c===lockedSite:pickOk(c)),sel=$('mlSite');const cur=sel.value||p.site||'대한전선';
+  sel.innerHTML=sites.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');sel.value=sites.includes(cur)?cur:(sites.includes('대한전선')?'대한전선':sites[0]||'');
+  if(!$('mlPriceOut').value)$('mlPriceOut').value=p.priceOut||8000;
+  show($('mlBody'),!!mlData);if(!mlData)return;
+  mlCalc=mlData.sections.map(sec=>{if(!(sec.price>0))sec.price=Number(p.price)||6200;const ppl=mlPeople(sec),on=ppl.filter(x=>x.on),caps=on.map(x=>x.cap),cnt=mlSplit(sec.total,caps);on.forEach((x,i)=>x.meals=cnt[i]);
+    const given=cnt.reduce((a,b)=>a+b,0);return {sec,ppl,on,given,capSum:caps.reduce((a,b)=>a+b,0),ok:given===sec.total&&on.length>0}});
+  const allDepts=[...new Set(employees.filter(e=>siteOf(e)===sel.value&&!(e.termination_date&&e.termination_date<mlData.sections[0].start)).map(e=>String(e.department||'').trim()||'부서 미지정'))].sort((a,b)=>deptOrder(sel.value,a)-deptOrder(sel.value,b)||a.localeCompare(b,'ko')),dsel=p.depts?.[sel.value];
+  $('mlDepts').innerHTML=allDepts.map(d=>`<label class="ml-chip"><input type="checkbox" data-mldept="${esc(d)}"${!dsel||dsel.includes(d)?' checked':''}> ${esc(d)}</label>`).join('')||'<span class="ml-none">직원이 없습니다</span>';
+  $('mlSum').innerHTML=`<div class="ml-file">📄 ${esc(mlData.file)} → <b>${esc(mlFileName())}</b>${mlCalc.length>1?` · 시트 ${mlCalc.length}개 (${mlCalc.map(c=>c.sec.month+'월').join(', ')})`:''}</div>`;
+  $('mlRows').innerHTML=mlCalc.map(mlSecHtml).join('');
+  $('mlDown').disabled=!mlCalc.every(c=>c.ok);
+}
+function mlFileName(){return `${String(mlData.year).slice(2)}${String(mlData.month).padStart(2,'0')}_식비 상세-가나안산업.xlsx`}
+function mlSheet(wb,c,priceOut){const M=c.sec.month,price=Number(c.sec.price)||0,rows=c.on;
+  const ws=wb.addWorksheet(`${M}월_가나안 식비`,{views:[{showGridLines:false}]});
+  ws.columns=[{width:10.75},{width:19.75},{width:12.75},{width:12.75},{width:12.75},{width:14},{width:14},{width:14}];
+  const F={name:'맑은 고딕',size:10},FB={...F,bold:true},NUM='_-* #,##0_-;\\-* #,##0_-;_-* "-"_-;_-@_-',YEL={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFFCC'}},HEAD={type:'pattern',pattern:'solid',fgColor:{argb:'FFDDEBF7'}},SUMF={type:'pattern',pattern:'solid',fgColor:{argb:'FFF2F2F2'}};
+  const th={style:'thin'},md={style:'medium'};
+  ws.getCell('A1').value=`■ ${M}월_가나안 식비`;ws.getCell('A1').font={...FB,size:11};ws.getRow(1).height=30;ws.getRow(2).height=4.9;ws.getRow(4).height=4.9;
+  ws.getCell('A3').value='     기준 : ';ws.getCell('B3').value='사내(원)';ws.getCell('C3').value=price;ws.getCell('E3').value='사외 (원)';ws.getCell('F3').value=priceOut;
+  ['A3','B3','C3','E3','F3'].forEach(a=>{ws.getCell(a).font=FB});['B3','E3'].forEach(a=>ws.getCell(a).alignment={horizontal:'center'});['C3','F3'].forEach(a=>{ws.getCell(a).fill=YEL;ws.getCell(a).numFmt=NUM});
+  ws.mergeCells('C5:E5');ws.mergeCells('F5:H5');ws.getCell('C5').value='횟수';ws.getCell('F5').value='식비(원)';
+  ['NO','성명','사내','사외','합','사내','사외','합'].forEach((t,i)=>{ws.getRow(6).getCell(i+1).value=t});
+  for(const r of [5,6])for(let k=1;k<=8;k++){const x=ws.getRow(r).getCell(k);x.font=FB;x.alignment={horizontal:'center',vertical:'middle'};x.fill=HEAD;x.border={top:r===5?md:th,bottom:th,left:th,right:th}}
+  rows.forEach((p,i)=>{const r=7+i,row=ws.getRow(r);row.getCell(1).value=i+1;row.getCell(2).value=p.e.name;row.getCell(3).value=p.meals;
+    row.getCell(5).value={formula:`SUM(C${r}:D${r})`,result:p.meals};row.getCell(6).value={formula:`C${r}*$C$3`,result:p.meals*price};row.getCell(7).value={formula:`D${r}*$F$3`,result:0};row.getCell(8).value={formula:`SUM(F${r}:G${r})`,result:p.meals*price};
+    for(let k=1;k<=8;k++){const x=row.getCell(k);x.font=k<=2?FB:F;x.border={top:th,bottom:th,left:th,right:th};if(k<=2)x.alignment={horizontal:'center'};else x.numFmt=NUM}});
+  const last=6+rows.length,sr=last+1,tot=c.given,row=ws.getRow(sr);ws.mergeCells(`A${sr}:B${sr}`);row.getCell(1).value='합 계';
+  const res={C:tot,D:0,E:tot,F:tot*price,G:0,H:tot*price};['C','D','E','F','G','H'].forEach((L,i)=>{row.getCell(i+3).value={formula:`SUM(${L}7:${L}${last})`,result:res[L]}});
+  for(let k=1;k<=8;k++){const x=row.getCell(k);x.font=FB;x.fill=k===8?YEL:SUMF;x.border={top:md,bottom:md,left:th,right:th};if(k<=2)x.alignment={horizontal:'center'};else x.numFmt=NUM}
+  for(let r=3;r<=sr;r++)if(r!==4)ws.getRow(r).height=19.9;
+  ws.pageSetup={paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,horizontalCentered:true}}
+async function mlDownload(){
+  if(!mlData||!mlCalc.length||!mlCalc.every(c=>c.ok))return;if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');
+  const priceOut=Number($('mlPriceOut').value)||0,wb=new ExcelJS.Workbook();mlCalc.forEach(c=>mlSheet(wb,c,priceOut));
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=mlFileName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  const p=mlPref();p.price=mlCalc.at(-1).sec.price;p.priceOut=priceOut;p.site=$('mlSite').value;mlSavePref(p);
+}
+async function mlLoadFile(f){if(!f)return;if(!/\.xlsx$/i.test(f.name))return mlMsg('.xlsx 엑셀 파일만 넣을 수 있습니다.',true);mlMsg('파일을 읽는 중…');
+  try{mlData=await mlParse(f);mlMsg('')}catch(e){mlData=null;mlMsg(e.message||String(e),true)}renderMealView()}
+$('mlFile').onchange=e=>{mlLoadFile(e.target.files[0]);e.target.value=''};
+['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{if(currentTab==='식비'&&e.dataTransfer?.types?.includes('Files')){e.preventDefault();if(t==='drop')mlLoadFile(e.dataTransfer.files[0])}}));
+$('mlSite').onchange=()=>{const p=mlPref();p.site=$('mlSite').value;mlSavePref(p);renderMealView()};
+$('mealView').addEventListener('change',e=>{const t=e.target;const p=mlPref();
+  if(t.dataset.mlid){const off=new Set(p.off||[]);t.checked?off.delete(t.dataset.mlid):off.add(t.dataset.mlid);p.off=[...off];mlSavePref(p);renderMealView()}
+  else if(t.dataset.mldept!==undefined){const site=$('mlSite').value;p.depts=p.depts||{};p.depts[site]=[...document.querySelectorAll('#mlDepts [data-mldept]')].filter(x=>x.checked).map(x=>x.dataset.mldept);mlSavePref(p);renderMealView()}
+  else if(t.dataset.mlprice!==undefined&&mlData){mlData.sections[+t.dataset.mlprice].price=Number(t.value)||0;renderMealView()}});
+$('mlDown').onclick=()=>mlDownload().catch(e=>alert('엑셀을 만들지 못했습니다: '+(e.message||e)));
 })();
