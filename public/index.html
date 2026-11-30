@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp100">
+<link rel="stylesheet" href="styles.css?v=erp106">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -37,7 +37,7 @@
     <div class="nav-grp">인사</div>
     <button data-site="직원">직원 목록</button><button data-site="퇴사예정">퇴사예정</button><button data-site="퇴사자">퇴사자</button><button data-site="부서">부서 관리</button><button data-site="피복">피복 관리</button><button data-site="락커">락커 관리</button><button data-site="기숙사">기숙사 현황</button><button data-site="면접" class="iv-nav">면접DB</button>
     <div class="nav-grp">노무</div>
-    <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button>
+    <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button><button data-site="식비">식비 상세</button>
     <div class="nav-grp">도구</div>
     <button data-site="서명">서명 만들기</button>
     <div class="nav-grp">바로가기</div>
@@ -124,6 +124,17 @@
     <form id="ivForm" class="iv-tools" autocomplete="off"><input id="ivSearch" type="search" inputmode="search" placeholder="이름 또는 전화번호 (비워두고 검색 = 전체)"><select id="ivCompany" aria-label="지원 회사"><option value="">모든 회사</option></select><button type="submit">검색</button><button type="button" id="ivAdd" class="primary">＋ 새로 추가</button></form>
     <div id="ivSummary" class="iv-summary"></div>
     <div id="ivResults" class="iv-results"></div>
+  </section>
+  <section id="mealView" class="ml-view hidden"><!-- v106: 가나안산업 식비 상세 엑셀 만들기 -->
+    <div class="view-head"><div><h2>식비 상세</h2><p>「가나안산업 N월」 식수현황 파일을 넣으면 그 기간에 다닌 직원에게 총 식수를 고르게 나눠 「26NN_식비 상세-가나안산업」 엑셀을 만듭니다. 한 사람은 다닌 평일 × 3끼를 넘지 않습니다.</p></div></div>
+    <label id="mlDrop" class="ml-drop"><input type="file" id="mlFile" accept=".xlsx" class="hidden"><b>식수현황 파일 넣기</b><span>여기를 눌러 고르거나 파일을 끌어다 놓으세요 (가나안산업 N월.xlsx)</span></label>
+    <div id="mlMsg" class="ml-msg hidden"></div>
+    <div id="mlBody" class="hidden">
+      <div id="mlSum"></div>
+      <div class="ml-bar"><label>회사 <select id="mlSite"></select></label><label>사외 단가 <input type="number" id="mlPriceOut" min="0" step="100"></label><button type="button" id="mlDown" class="primary">엑셀 받기</button></div>
+      <div class="ml-depts"><span>부서</span><div id="mlDepts"></div></div>
+      <div id="mlRows"></div>
+    </div>
   </section>
   <section id="noticeView" class="nt-view hidden"><!-- v097: 삼우 입퇴사·부서이동 공문 -->
     <div class="view-head"><div><h2>입퇴사 공문</h2><p>삼우1공장·2공장 직원의 입사·퇴사 날짜를 보고 공문을 자동으로 만듭니다. [공문 보기]를 누르면 양식 그대로 나오고, [인쇄 / PDF 저장]으로 뽑으면 됩니다. 문장은 종이 위에서 눌러서 바로 고칠 수 있습니다.</p></div></div>
@@ -632,6 +643,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp105"></script>
+<script src="app.js?v=erp106"></script>
 
 </body></html>
