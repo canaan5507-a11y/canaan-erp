@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp097">
+<link rel="stylesheet" href="styles.css?v=erp100">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -129,15 +129,20 @@
     <div class="view-head"><div><h2>입퇴사 공문</h2><p>삼우1공장·2공장 직원의 입사·퇴사 날짜를 보고 공문을 자동으로 만듭니다. [공문 보기]를 누르면 양식 그대로 나오고, [인쇄 / PDF 저장]으로 뽑으면 됩니다. 문장은 종이 위에서 눌러서 바로 고칠 수 있습니다.</p></div></div>
     <div class="nt-bar"><div id="ntCo" class="forms-co-tabs"></div><label>발신일자 <input type="date" id="ntSendDate"></label><label>담당자 <input id="ntManager" maxlength="20" placeholder="홍채민"></label></div>
     <div class="nt-grid">
-      <div class="nt-box"><h3>퇴사 공문 <small>퇴사일 지난 60일 ~ 예정</small></h3><div id="ntQuit"></div></div>
+      <div class="nt-box"><h3>퇴사 공문 <small>퇴사일 지난 60일 ~ 예정 · 취소 공문도</small></h3><div id="ntQuit"></div></div>
       <div class="nt-box"><h3>입사 공문 <small>입사일 지난 30일 ~ 예정</small></h3><div id="ntHire"></div></div>
-      <div class="nt-box nt-move"><h3>부서 이동 공문</h3>
+      <div class="nt-box nt-move"><h3>공문 직접 만들기 <small>종류를 고르세요</small></h3>
         <form id="ntMoveForm" autocomplete="off">
+          <label class="nt-wide">공문 종류<select id="ntKind"><option value="이동">부서 이동</option><option value="퇴사취소">퇴사 취소</option><option value="재입사">재입사</option><option value="재입사사유">재입사 사유</option><option value="퇴사">퇴사</option><option value="입사">입사</option></select></label>
           <label>직원<select id="ntMoveEmp" required></select></label>
-          <label>지금 부서<input id="ntMoveFrom" list="ntDeptList" placeholder="예: 슬리터"></label>
-          <label>옮길 부서<input id="ntMoveTo" list="ntDeptList" required placeholder="예: 나사"></label>
-          <label>이동일<input type="date" id="ntMoveDate" required></label>
-          <label class="nt-wide">사유<input id="ntMoveReason" value="회사 요청으로 인하여"></label>
+          <label data-ntk="all">부서<input id="ntMoveFrom" list="ntDeptList" placeholder="예: 슬리터"></label>
+          <label data-ntk="이동">옮길 부서<input id="ntMoveTo" list="ntDeptList" placeholder="예: 나사"></label>
+          <label data-ntk="이동">이동일<input type="date" id="ntMoveDate"></label>
+          <label data-ntk="입사 퇴사">입사일<input type="date" id="ntHireDate"></label>
+          <label data-ntk="재입사 재입사사유">재입사일<input type="date" id="ntReDate"></label>
+          <label data-ntk="퇴사 퇴사취소 재입사사유">퇴사일<input type="date" id="ntQuitDate"></label>
+          <label class="nt-wide" data-ntk="이동">사유<input id="ntMoveReason" value="회사 요청으로 인하여"></label>
+          <label class="nt-wide" data-ntk="재입사사유">재입사 사유<textarea id="ntReReason" rows="3"></textarea></label>
           <button type="submit" class="primary nt-wide">공문 만들기</button>
         </form><datalist id="ntDeptList"></datalist></div>
     </div>
@@ -627,6 +632,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp099"></script>
+<script src="app.js?v=erp100"></script>
 
 </body></html>

@@ -3080,23 +3080,29 @@ function ntSitesSeen(){return NT_SITES.filter(x=>currentCompany==='전체'?pickO
 function ntPeople(){const ss=ntSitesSeen().filter(x=>!ntCo||x===ntCo);return employees.filter(e=>ss.includes(siteOf(e)))}
 function ntSend(){return $('ntSendDate').value||localDateKey(today())}
 function ntManager(){return String($('ntManager').value||'').trim()||'홍채민'}
+const NT_RE_REASON=n=>`당사 직원 ${n}님은 집안의 개인 사정으로 급하게 돈이 필요하여 퇴사 후 퇴직금을 정산받고 난 후 재입사를 희망합니다. 기존 근로자의 개인 사정에 의하여 귀사에 피해를 끼친 점 너그럽게 양해 부탁드립니다.`;
+const NT_KIND_NAME={'퇴사':'퇴사','입사':'입사','재입사':'재입사','이동':'부서 이동','퇴사취소':'퇴사 취소','재입사사유':'재입사 사유'};
+// v100: 종류별 문장 (보내주신 공문 양식 그대로). sec=2번 제목, items=(1) 문장들, extra=감사 앞 번호 문단
 function ntBody(d){
-  const f=ntFactory(d.site),dp=ntDept(d.dept),nm=d.name;
-  if(d.kind==='퇴사'){const done=d.date<ntSend();return {title:`${f} 퇴사자에 관한 공문`,line:`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${ntDateK(d.hire)} 입사, ${ntDateK(d.date)} ${done?'퇴사함을':'퇴사예정임을'} 알려드립니다.`}}
-  if(d.kind==='입사'){const w=d.re?'재입사':'입사',done=d.date<ntSend();return {title:`${f} 입사자에 관한 공문`,line:`${f} ${dp?dp+'에 ':''}${nm}님 ${ntDateK(d.date)} ${done?w+'함을':w+'예정임을'} 알려드립니다.`}}
-  return {title:`${f} 근로자 부서 이동에 관한 공문`,line:`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${d.reason?d.reason+' ':''}${ntDateK(d.date)} ${f} ${ntDept(d.to)}로 이동 예정임을 알려드립니다.`};
+  const f=ntFactory(d.site),dp=ntDept(d.dept),nm=d.name,send=ntSend();
+  if(d.kind==='퇴사'){const done=d.date<send;return {title:`${f} 퇴사자에 관한 공문`,items:[`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${ntDateK(d.hire)} 입사, ${ntDateK(d.date)} ${done?'퇴사함을':'퇴사예정임을'} 알려드립니다.`]}}
+  if(d.kind==='입사'||d.kind==='재입사'){const re=d.kind==='재입사'||d.re,w=re?'재입사':'입사',done=d.date<send;return {title:`${f} 입사자에 관한 공문`,items:[`${f} ${dp?dp+'에 ':''}${nm}님 ${ntDateK(d.date)} ${done?w+'함을':w+'예정임을'} 알려드립니다.`]}}
+  if(d.kind==='퇴사취소')return {title:`${f} 퇴사 취소에 관한 공문`,items:[`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${ntDateK(d.date)} 퇴사 예정이었으나, 기존 퇴사 예정이 취소되었음을 알려드립니다.`]};
+  if(d.kind==='재입사사유')return {title:`${f} ${nm}님 퇴사 후 재입사에 관한 공문`,sec:`당사 직원 ${nm}님의 재입사에 대해 다음과 같이 공문을 드립니다.`,items:[`당사 직원 근로자 ${nm}님 재입사 사유\n${d.reason||NT_RE_REASON(nm)}`],extra:[`퇴사일 ${ntDateK(d.quit)} 재입사일 ${ntDateK(d.date)}입니다.`]};
+  return {title:`${f} 근로자 부서 이동에 관한 공문`,items:[`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${d.reason?d.reason+' ':''}${ntDateK(d.date)} ${f} ${ntDept(d.to)}로 이동 예정임을 알려드립니다.`]};
 }
-function ntPaperHtml(d){const b=ntBody(d),f=ntFactory(d.site);
+function ntPaperHtml(d){const b=ntBody(d),f=ntFactory(d.site);let n=3;
+  const ed=x=>`<span contenteditable="true">${esc(x).replace(/\n/g,'<br>')}</span>`;
   return `<div class="ntp-title">공 문</div>
 <div class="ntp-head">경기도 평택시 평택 5로 20번길 37 광안빌딩 3F<br>TEL : 031-617-9366 FAX : 031-617-9367 담당자 : <span contenteditable="true">${esc(ntManager())}</span></div>
 <div class="ntp-meta"><div>발신일자 : <span contenteditable="true">${esc(ntDateK(ntSend()))}</span></div><div>수<i></i>신 : ㈜ 삼우</div><div>제<i></i>목 : <span contenteditable="true">${esc(b.title)}</span></div></div>
 <hr class="ntp-hr">
-<div class="ntp-body"><p>1. 귀 사의 무궁한 발전을 기원합니다.</p><p class="ntp-sec">2. ${esc(f)}</p><p class="ntp-item">(1) <span contenteditable="true">${esc(b.line)}</span></p><p>3. 평소 저희 ㈜시온산업에 대한 귀사의 관심과 도움에 대하여 진심으로 감사드립니다.</p></div>
+<div class="ntp-body"><p>1. 귀 사의 무궁한 발전을 기원합니다.</p><div class="ntp-grp"><p class="ntp-sec">2. ${b.sec?ed(b.sec):esc(f)}</p>${b.items.map((x,k)=>`<p class="ntp-item">(${k+1}) ${ed(x)}</p>`).join('')}</div>${(b.extra||[]).map(x=>`<p>${n++}. ${ed(x)}</p>`).join('')}<p>${n}. 평소 저희 ㈜시온산업에 대한 귀사의 관심과 도움에 대하여 진심으로 감사드립니다.</p></div>
 <hr class="ntp-hr ntp-hr2"><div class="ntp-sign">㈜시온산업</div>`}
-function ntOpen(d){ntDoc=d;$('ntPvName').textContent=`${d.site} ${d.name} ${d.kind==='이동'?'부서 이동':d.kind==='입사'&&d.re?'재입사':d.kind} 공문`;show($('ntReWrap'),d.kind==='입사');$('ntRe').checked=!!d.re;$('ntPaper').innerHTML=ntPaperHtml(d);show($('ntPreview'),true);$('ntPreview').scrollIntoView({behavior:'smooth',block:'start'})}
+function ntOpen(d){ntDoc=d;$('ntPvName').textContent=`${d.site} ${d.name} ${d.kind==='입사'&&d.re?'재입사':NT_KIND_NAME[d.kind]||d.kind} 공문`;show($('ntReWrap'),d.kind==='입사');$('ntRe').checked=!!d.re;$('ntPaper').innerHTML=ntPaperHtml(d);show($('ntPreview'),true);$('ntPreview').scrollIntoView({behavior:'smooth',block:'start'})}
 function ntRow(e,kind){const k=kind==='퇴사'?e.termination_date:e.hire_date,dd=daysUntil(k);
   const badge=dd>0?`<span class="b wt">${dd}일 뒤</span>`:dd===0?'<span class="b wt">오늘</span>':`<span class="b gy">${-dd}일 전</span>`;
-  return `<div class="nt-row"><div><b>${esc(e.name)}</b> <small>${esc(siteOf(e))} · ${esc(e.department||'부서 미지정')}</small><div class="nt-sub">${kind==='퇴사'?`입사 ${esc(fmtDate(e.hire_date))} → 퇴사 <b>${esc(fmtDate(k))}</b>`:`입사 <b>${esc(fmtDate(k))}</b>`} ${badge}</div></div><button type="button" class="ghost" data-nt="${kind}" data-id="${esc(e.id)}">공문 보기</button></div>`}
+  return `<div class="nt-row"><div><b>${esc(e.name)}</b> <small>${esc(siteOf(e))} · ${esc(e.department||'부서 미지정')}</small><div class="nt-sub">${kind==='퇴사'?`입사 ${esc(fmtDate(e.hire_date))} → 퇴사 <b>${esc(fmtDate(k))}</b>`:`입사 <b>${esc(fmtDate(k))}</b>`} ${badge}</div></div><div class="nt-btns"><button type="button" class="ghost" data-nt="${kind}" data-id="${esc(e.id)}">공문 보기</button>${kind==='퇴사'?`<button type="button" class="ghost nt-cancel" data-nt="퇴사취소" data-id="${esc(e.id)}">취소 공문</button>`:''}</div></div>`}
 function ntSortList(a,key){const t=localDateKey(today());const up=a.filter(e=>e[key]>=t).sort((x,y)=>x[key].localeCompare(y[key])),past=a.filter(e=>e[key]<t).sort((x,y)=>y[key].localeCompare(x[key]));return [...up,...past]}
 function renderNoticeView(){
   if(currentTab!=='공문')return;showErpView('noticeView');show($('addBtn'),false);
@@ -3109,19 +3115,30 @@ function renderNoticeView(){
   const hire=ntSortList(ppl.filter(e=>e.hire_date&&e.hire_date>=addDaysKey(t,-30)&&(!e.termination_date||e.termination_date>=e.hire_date)),'hire_date');
   $('ntQuit').innerHTML=quit.length?quit.map(e=>ntRow(e,'퇴사')).join(''):'<div class="dash-empty">퇴사일이 들어간 사람이 없습니다. 직원 수정 창에서 퇴사일을 넣으면 여기에 나옵니다.</div>';
   $('ntHire').innerHTML=hire.length?hire.map(e=>ntRow(e,'입사')).join(''):'<div class="dash-empty">최근·예정 입사자가 없습니다.</div>';
-  const act=ppl.filter(e=>!isTerminated(e)).sort((a,b)=>a.name.localeCompare(b.name,'ko')),cur=$('ntMoveEmp').value;
-  $('ntMoveEmp').innerHTML='<option value="">직원 선택</option>'+act.map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(siteOf(e))}${e.department?' · '+esc(e.department):''})</option>`).join('');
+  const act=[...ppl].sort((a,b)=>(isTerminated(a)-isTerminated(b))||a.name.localeCompare(b.name,'ko')),cur=$('ntMoveEmp').value;
+  $('ntMoveEmp').innerHTML='<option value="">직원 선택</option>'+act.map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(siteOf(e))}${e.department?' · '+esc(e.department):''}${isTerminated(e)?' · 퇴사':''})</option>`).join('');
   if(act.some(e=>e.id===cur))$('ntMoveEmp').value=cur;
   const depts=new Set();(typeof deptRows!=='undefined'?deptRows:[]).forEach(r=>{if(ss.includes(r.site)&&r.name)depts.add(r.name)});ppl.forEach(e=>{if(e.department)depts.add(String(e.department).trim())});
   $('ntDeptList').innerHTML=[...depts].sort((a,b)=>a.localeCompare(b,'ko')).map(d=>`<option value="${esc(d)}">`).join('');
-  if(!$('ntMoveDate').value)$('ntMoveDate').value=t;
+  if(!$('ntMoveDate').value)$('ntMoveDate').value=t;ntKindSync();
 }
 $('ntCo').onclick=ev=>{const b=ev.target.closest('[data-ntco]');if(!b)return;ntCo=b.dataset.ntco;renderNoticeView()};
 $('noticeView').addEventListener('click',ev=>{const b=ev.target.closest('[data-nt]');if(!b)return;const e=employees.find(x=>x.id===b.dataset.id);if(!e)return;
+  if(b.dataset.nt==='퇴사취소')return ntOpen({kind:'퇴사취소',site:siteOf(e),name:e.name,dept:e.department,date:e.termination_date});
   ntOpen(b.dataset.nt==='퇴사'?{kind:'퇴사',site:siteOf(e),name:e.name,dept:e.department,hire:e.hire_date,date:e.termination_date}:{kind:'입사',site:siteOf(e),name:e.name,dept:e.department,date:e.hire_date,re:false})});
-$('ntMoveEmp').onchange=()=>{const e=employees.find(x=>x.id===$('ntMoveEmp').value);$('ntMoveFrom').value=e?.department||''};
-$('ntMoveForm').onsubmit=ev=>{ev.preventDefault();const e=employees.find(x=>x.id===$('ntMoveEmp').value);if(!e)return alert('직원을 골라 주세요.');const to=$('ntMoveTo').value.trim();if(!to)return alert('옮길 부서를 넣어 주세요.');
-  ntOpen({kind:'이동',site:siteOf(e),name:e.name,dept:$('ntMoveFrom').value.trim(),to,date:$('ntMoveDate').value,reason:$('ntMoveReason').value.trim()})};
+function ntKindSync(){const k=$('ntKind').value;document.querySelectorAll('#ntMoveForm [data-ntk]').forEach(l=>{const v=l.dataset.ntk;show(l,v==='all'||v.split(' ').includes(k))})}
+function ntFillEmp(){const e=employees.find(x=>x.id===$('ntMoveEmp').value);$('ntMoveFrom').value=e?.department||'';$('ntHireDate').value=e?.hire_date||'';$('ntQuitDate').value=e?.termination_date||'';
+  const t=localDateKey(today());$('ntReDate').value=e?.hire_date&&e.hire_date>=t?e.hire_date:(e?.termination_date?addDaysKey(e.termination_date,1):t);
+  if(e)$('ntReReason').value=NT_RE_REASON(e.name)}
+$('ntKind').onchange=ntKindSync;$('ntMoveEmp').onchange=ntFillEmp;
+$('ntMoveForm').onsubmit=ev=>{ev.preventDefault();const e=employees.find(x=>x.id===$('ntMoveEmp').value);if(!e)return alert('직원을 골라 주세요.');const k=$('ntKind').value,base={kind:k,site:siteOf(e),name:e.name,dept:$('ntMoveFrom').value.trim()};
+  const need=(id,msg)=>{if(!$(id).value){alert(msg);return false}return true};
+  if(k==='이동'){const to=$('ntMoveTo').value.trim();if(!to)return alert('옮길 부서를 넣어 주세요.');if(!need('ntMoveDate','이동일을 넣어 주세요.'))return;return ntOpen({...base,to,date:$('ntMoveDate').value,reason:$('ntMoveReason').value.trim()})}
+  if(k==='퇴사'){if(!need('ntQuitDate','퇴사일을 넣어 주세요.'))return;return ntOpen({...base,hire:$('ntHireDate').value,date:$('ntQuitDate').value})}
+  if(k==='퇴사취소'){if(!need('ntQuitDate','취소할 퇴사 예정일을 넣어 주세요.'))return;return ntOpen({...base,date:$('ntQuitDate').value})}
+  if(k==='재입사'){if(!need('ntReDate','재입사일을 넣어 주세요.'))return;return ntOpen({...base,date:$('ntReDate').value})}
+  if(k==='재입사사유'){if(!need('ntQuitDate','퇴사일을 넣어 주세요.')||!need('ntReDate','재입사일을 넣어 주세요.'))return;return ntOpen({...base,quit:$('ntQuitDate').value,date:$('ntReDate').value,reason:$('ntReReason').value.trim()})}
+  if(!need('ntHireDate','입사일을 넣어 주세요.'))return;ntOpen({...base,date:$('ntHireDate').value,re:false})};
 $('ntRe').onchange=()=>{if(ntDoc){ntDoc.re=$('ntRe').checked;ntOpen(ntDoc)}};
 ['ntSendDate','ntManager'].forEach(id=>$(id).addEventListener('change',()=>{if(id==='ntManager')writePref('erp_nt_manager',ntManager());renderNoticeView();if(ntDoc&&!$('ntPreview').classList.contains('hidden'))$('ntPaper').innerHTML=ntPaperHtml(ntDoc)}));
 $('ntClose').onclick=()=>{show($('ntPreview'),false);ntDoc=null};
