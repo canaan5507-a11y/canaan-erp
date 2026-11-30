@@ -3006,18 +3006,54 @@ async function ivSearch(){
 let ivLast=null,ivToneSel='';
 try{ivToneSel=localStorage.getItem('erp_iv_tone')||''}catch(e){}
 const IV_TONES=[['','전체'],['blue','대기'],['red','취소·탈락'],['gray','연락두절']];
+// v101: 머리글 눌러 엑셀처럼 거르기·정렬
+const IV_FCOLS=[['company','지원 회사'],['name','이름'],['phone','전화번호'],['age','나이'],['gender','성별'],['visa','비자'],['area','사는 곳'],['channel','경로'],['apply_date','지원일'],['interview_date','면접일'],['result','결과'],['memo','메모'],['src','출처']];
+let ivColF={},ivSortK=null;
+function ivVal(r,k){return k==='src'?ivSrcText(r):String(r[k]??'').trim()}
+function ivFActive(){return Object.keys(ivColF).length>0||!!ivSortK}
+function ivPassF(r,skip){for(const k in ivColF){if(k===skip)continue;if(!ivColF[k].has(ivVal(r,k)))return false}return true}
+function ivCmp(k,a,b){if(!a&&!b)return 0;if(!a)return 1;if(!b)return -1;if(k==='age'){const x=parseFloat(a),y=parseFloat(b);if(!isNaN(x)&&!isNaN(y))return x-y}return a.localeCompare(b,'ko',{numeric:true})}
+function ivSortRows(rows){if(!ivSortK)return rows;const {k,dir}=ivSortK;return rows.slice().sort((a,b)=>{const va=ivVal(a,k),vb=ivVal(b,k);if(!va||!vb)return ivCmp(k,va,vb);return dir*ivCmp(k,va,vb)})}
+function ivTh(k,l){const f=!!ivColF[k],so=ivSortK&&ivSortK.k===k?(ivSortK.dir>0?'▲':'▼'):'';return `<th data-iv-col="${k}" class="iv-fth${k==='memo'?' iv-memo':''}${f||so?' on':''}"><span>${l}</span><i>${so}${f?'⧩':'▾'}</i></th>`}
+function ivCloseF(){const p=$('ivFilterPop');if(p)p.remove()}
+function ivOpenF(th){
+  ivCloseF();if(!ivLast)return;const k=th.dataset.ivCol,lbl=(IV_FCOLS.find(c=>c[0]===k)||[])[1]||k;
+  const base=(ivToneSel?ivLast.rows.filter(r=>ivTone(r)===ivToneSel):ivLast.rows).filter(r=>ivPassF(r,k));
+  const cnt=new Map();base.forEach(r=>{const v=ivVal(r,k);cnt.set(v,(cnt.get(v)||0)+1)});
+  const vals=[...cnt.keys()].sort((a,b)=>ivCmp(k,a,b));const cur=ivColF[k];
+  const pop=document.createElement('div');pop.id='ivFilterPop';pop.dataset.col=k;pop.className='iv-fpop';
+  pop.innerHTML=`<b>${esc(lbl)}</b><div class="iv-fsort"><button type="button" data-s="1">가나다·작은 순 ▲</button><button type="button" data-s="-1">거꾸로 ▼</button></div><input type="search" placeholder="찾기" class="iv-fq"><label class="iv-fall"><input type="checkbox"> (모두 선택)</label><div class="iv-flist">${vals.map((v,i)=>`<label data-v="${i}"><input type="checkbox"${!cur||cur.has(v)?' checked':''}> <span>${v?esc(v):'(빈 칸)'}</span> <small>${cnt.get(v)}</small></label>`).join('')}</div><div class="iv-fbtn"><button type="button" data-a="clear">이 칸 풀기</button><button type="button" data-a="cancel">취소</button><button type="button" data-a="ok" class="primary">확인</button></div>`;
+  document.body.appendChild(pop);
+  const rc=th.getBoundingClientRect(),w=Math.min(280,window.innerWidth-16);pop.style.width=w+'px';pop.style.left=Math.max(8,Math.min(rc.left,window.innerWidth-w-8))+'px';pop.style.top=Math.max(8,Math.min(rc.bottom+2,window.innerHeight-pop.offsetHeight-8))+'px';
+  const labs=[...pop.querySelectorAll('.iv-flist label')],all=pop.querySelector('.iv-fall input');
+  const vis=()=>labs.filter(l=>l.style.display!=='none');
+  const sync=()=>{const v=vis();all.checked=v.length>0&&v.every(l=>l.querySelector('input').checked)};sync();
+  all.onchange=()=>vis().forEach(l=>l.querySelector('input').checked=all.checked);
+  pop.querySelector('.iv-flist').onchange=sync;
+  pop.querySelector('.iv-fq').oninput=e=>{const q=e.target.value.trim().toLowerCase();labs.forEach(l=>{const v=vals[+l.dataset.v].toLowerCase();const on=!q||v.includes(q);l.style.display=on?'':'none';l.querySelector('input').checked=on})};sync();
+  pop.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.s){ivSortK={k,dir:+b.dataset.s};ivCloseF();ivDraw();return}
+    const a=b.dataset.a;if(a==='cancel'){ivCloseF();return}
+    if(a==='clear'){delete ivColF[k];if(ivSortK&&ivSortK.k===k)ivSortK=null;ivCloseF();ivDraw();return}
+    if(a==='ok'){const sel=new Set(labs.filter(l=>l.style.display!=='none'&&l.querySelector('input').checked).map(l=>vals[+l.dataset.v]));
+      if(sel.size===vals.length)delete ivColF[k];else{const keep=cur?[...cur].filter(v=>!cnt.has(v)):[];ivColF[k]=new Set([...sel,...keep])}ivCloseF();ivDraw()}};
+  setTimeout(()=>pop.querySelector('.iv-fq').focus(),0);
+}
+document.addEventListener('mousedown',e=>{const p=$('ivFilterPop');if(p&&!p.contains(e.target)&&!e.target.closest('[data-iv-col]'))ivCloseF()});
+window.addEventListener('scroll',e=>{const p=$('ivFilterPop');if(p&&!p.contains(e.target))ivCloseF()},true);
+$('ivResults').addEventListener('click',e=>{const th=e.target.closest('[data-iv-col]');if(!th)return;e.stopPropagation();const p=$('ivFilterPop');if(p&&p.dataset.col===th.dataset.ivCol)ivCloseF();else ivOpenF(th)},true);
 function ivDraw(){
   if(!ivLast)return;const {q,raw,co,LIM}=ivLast,all=ivLast.rows;
   const cnt={'':all.length,blue:0,red:0,gray:0};all.forEach(r=>{const t=ivTone(r);if(t)cnt[t]++});
   if(!IV_TONES.some(t=>t[0]===ivToneSel))ivToneSel='';
-  const rows=ivToneSel?all.filter(r=>ivTone(r)===ivToneSel):all;ivRows=new Map(all.map(r=>[String(r.id),r]));
+  const base=ivToneSel?all.filter(r=>ivTone(r)===ivToneSel):all;const rows=ivSortRows(base.filter(r=>ivPassF(r,null)));ivRows=new Map(all.map(r=>[String(r.id),r]));
   const chips=`<span class="iv-tone-f">${IV_TONES.map(([k,l])=>`<button type="button" data-iv-tone="${k}" class="${k?'iv-'+k:'iv-all'}${ivToneSel===k?' on':''}">${l} ${cnt[k]}</button>`).join('')}</span>`;
   const phCount=new Map();all.forEach(r=>{if(r.phone_digits&&r.phone_digits.length>=10)phCount.set(r.phone_digits,(phCount.get(r.phone_digits)||0)+1)});
-  $('ivSummary').innerHTML=`${chips}<span class="iv-sum-t">${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${all.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다</span>`;
-  if(!rows.length){$('ivResults').innerHTML=`<div class="empty iv-hint">${all.length?'이 결과인 기록이 없습니다.':'찾는 기록이 없습니다.'}</div>`;return}
+  $('ivSummary').innerHTML=`${chips}<span class="iv-sum-t">${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${all.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다</span>${ivFActive()?` <button type="button" class="iv-fclear" data-iv-fclear="1">머리글 거르기 풀기</button>`:''}`;
+  if(!all.length){$('ivResults').innerHTML='<div class="empty iv-hint">찾는 기록이 없습니다.</div>';return}
   // v096: 엑셀처럼 표로
   const td=(v,c)=>`<td${c?` class="${c}"`:''}>${esc(v||'')}</td>`;
-  $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th><th>지원 회사</th><th>이름</th><th>전화번호</th><th>나이</th><th>성별</th><th>비자</th><th>사는 곳</th><th>경로</th><th>지원일</th><th>면접일</th><th>결과</th><th class="iv-memo">메모</th><th>출처</th></tr></thead><tbody>${rows.map((r,i)=>{
+  $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th>${IV_FCOLS.map(([k,l])=>ivTh(k,l)).join('')}</tr></thead><tbody>${rows.length?'':`<tr class="iv-none"><td colspan="14">조건에 맞는 기록이 없습니다.</td></tr>`}${rows.map((r,i)=>{
     const emp=ivEmpOf(r.phone);const dup=r.phone_digits&&phCount.get(r.phone_digits)>1;
     const tip=r.raw&&r.raw!==r.memo?` title="엑셀 원문: ${esc(r.raw)}"`:'';
     const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-co">${esc(r.company||'')}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}">${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
@@ -3068,7 +3104,7 @@ $('ivResults').addEventListener('click',e=>{const b=e.target.closest('[data-iv-e
 $('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
 {let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{const v=String($('ivSearch').value||'').trim();if(!v||/[가-힣a-zA-Z]{2,}/.test(v)||ivDigits(v).length>=3)ivSearch()},350)}}
 $('ivCompany').onchange=ivSearch;
-$('ivSummary').addEventListener('click',e=>{const b=e.target.closest('[data-iv-tone]');if(!b)return;ivToneSel=b.dataset.ivTone;try{localStorage.setItem('erp_iv_tone',ivToneSel)}catch(_){}ivDraw()}); // v099
+$('ivSummary').addEventListener('click',e=>{if(e.target.closest('[data-iv-fclear]')){ivColF={};ivSortK=null;ivDraw();return}const b=e.target.closest('[data-iv-tone]');if(!b)return;ivToneSel=b.dataset.ivTone;try{localStorage.setItem('erp_iv_tone',ivToneSel)}catch(_){}ivDraw()}); // v099
 
 // ===== v097: 삼우1·2공장 입퇴사·부서이동 공문 자동 만들기 (양식: ㈜시온산업 → ㈜ 삼우) =====
 const NT_SITES=['삼우1공장','삼우2공장'];

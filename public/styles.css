@@ -1837,3 +1837,38 @@ body.site-locked .iv-nav{display:none!important}
 .nt-paper .ntp-hr2{margin:0 0 12mm;border-top-width:1.5px}
 .nt-paper .ntp-sign{font-size:27pt;letter-spacing:2px}
 @media print{body.print-nt .nt-paper{width:210mm!important;height:297mm!important;padding:24mm 22mm 26mm!important;page-break-after:avoid;break-after:avoid}}
+/* v101: 면접DB 표가 화면 폭에 맞게 (이름 칸 좁게, 뒤 칸 안 잘림). 휴대폰은 그대로 옆으로 밀기 */
+@media(min-width:901px){
+  .iv-sheet{table-layout:fixed;width:100%;min-width:960px;font-size:12.5px}
+  .iv-sheet th,.iv-sheet td{white-space:normal;word-break:break-word;overflow-wrap:anywhere;padding:5px 6px}
+  .iv-sheet thead th{white-space:nowrap;overflow:hidden;font-size:12px}
+  .iv-sheet td.iv-memo{min-width:0;max-width:none}
+  .iv-sheet th:nth-child(1){width:30px}
+  .iv-sheet th:nth-child(2){width:80px}
+  .iv-sheet th:nth-child(3){width:64px}
+  .iv-sheet th:nth-child(4){width:100px}
+  .iv-sheet td:nth-child(4),.iv-sheet td:nth-child(10),.iv-sheet td:nth-child(11){white-space:nowrap}
+  .iv-sheet th:nth-child(5),.iv-sheet th:nth-child(6){width:44px}
+  .iv-sheet th:nth-child(7){width:56px}
+  .iv-sheet th:nth-child(8){width:7%}
+  .iv-sheet th:nth-child(9){width:68px}
+  .iv-sheet th:nth-child(10),.iv-sheet th:nth-child(11){width:80px}
+  .iv-sheet th:nth-child(12){width:7%}
+  .iv-sheet th:nth-child(14){width:80px}
+  .iv-sheet .iv-nm .b{display:inline-block;margin-top:2px}
+}
+.iv-sheet thead th.iv-fth{cursor:pointer;user-select:none}
+.iv-sheet thead th.iv-fth i{font-style:normal;color:#94a3b8;font-size:11px;margin-left:3px;white-space:nowrap}
+.iv-sheet thead th.iv-fth:hover{background:#e2e8f0}
+.iv-sheet thead th.iv-fth.on{background:#dbeafe;color:#1d4ed8}.iv-sheet thead th.iv-fth.on i{color:#1d4ed8}
+.iv-sheet tr.iv-none td{text-align:center;color:#64748b;padding:18px;cursor:default;background:#fff}
+.iv-fclear{font:inherit;font-size:12px;padding:3px 10px;border-radius:99px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;cursor:pointer;margin-left:6px}
+.iv-fpop{position:fixed;z-index:1000;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 10px 30px rgba(15,23,42,.18);padding:10px;display:flex;flex-direction:column;gap:7px;font-size:13px;max-height:min(460px,calc(100vh - 20px));box-sizing:border-box}
+.iv-fpop .iv-fsort{display:flex;gap:6px}.iv-fpop .iv-fsort button{flex:1;font:inherit;font-size:12px;padding:5px;border:1px solid #cbd5e1;border-radius:7px;background:#f8fafc;cursor:pointer}
+.iv-fpop .iv-fq{padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;font:inherit}
+.iv-fpop label{display:flex;gap:6px;align-items:flex-start;cursor:pointer;padding:2px 0}
+.iv-fpop label span{flex:1;min-width:0;overflow-wrap:anywhere}.iv-fpop label small{color:#94a3b8}
+.iv-fpop .iv-fall{border-bottom:1px solid #e2e8f0;padding-bottom:5px;font-weight:700}
+.iv-fpop .iv-flist{overflow:auto;flex:1;min-height:60px}
+.iv-fpop .iv-fbtn{display:flex;gap:6px;justify-content:flex-end}.iv-fpop .iv-fbtn button{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}
+.iv-fpop .iv-fbtn button.primary{background:#0f172a;color:#fff;border-color:#0f172a}.iv-fpop .iv-fbtn [data-a=clear]{margin-right:auto;color:#b91c1c}
