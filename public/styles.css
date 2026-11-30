@@ -1915,3 +1915,24 @@ body.site-locked .iv-nav{display:none!important}
 .ml-file{font-size:14px;margin-bottom:10px;color:#334155}
 .ml-sec{margin-bottom:18px}.ml-sec h3{font-size:16px;margin:6px 0 8px}.ml-sec h3 small{font-weight:500;color:#64748b;font-size:13px}
 .ml-price{width:84px;padding:2px 6px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;font-size:16px;font-weight:800;margin-right:2px}
+/* v108: 급여 맞춰보기 (세원) */
+.py-drops{display:grid;grid-template-columns:1fr 1fr;gap:12px}.py-drops .ml-drop.over{background:#eef2ff;border-color:#1e3a8a}
+.py-sum{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:10px}.py-sum div{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:8px 12px}.py-sum span{display:block;font-size:12px;color:#64748b}.py-sum b{font-size:18px}.py-sum small{display:block;font-size:11px;color:#b91c1c}.py-sum em{font-style:normal;font-size:13px;color:#94a3b8}
+.py-sum .ok,.py-grid .ok{color:#059669}.py-sum .ng{color:#b91c1c}
+.py-opts{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13px;margin-bottom:8px}.py-opts select{border:1px solid #cbd5e1;border-radius:8px;padding:5px 8px;margin-left:4px}.py-hol b{background:#fee2e2;color:#b91c1c;border-radius:6px;padding:1px 6px;margin-right:2px}
+.ghost.sm,.primary.sm{padding:5px 10px;font-size:12px}
+.py-pair{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:8px}.py-pair select{border:1px solid #cbd5e1;border-radius:8px;padding:3px 6px}.py-extra{color:#92400e}
+.py-tabs{display:flex;gap:6px;margin:6px 0 8px}.py-tabs button{border:1px solid #cbd5e1;background:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}.py-tabs button.on{background:#111827;color:#fff;border-color:#111827}
+.py-help{font-size:12px;color:#64748b;margin:4px 0 8px}.py-k{border-radius:4px;padding:0 5px;font-weight:700}.py-k.ng{background:#fee2e2;color:#b91c1c}.py-k.pk{background:#dcfce7;color:#166534}
+.py-wrap{overflow:auto;background:#fff;border-radius:12px;border:1px solid #e2e8f0;max-height:70vh}
+.py-grid{border-collapse:collapse;font-size:11.5px;min-width:100%}.py-grid th,.py-grid td{border:1px solid #eef0f3;padding:4px 3px;text-align:center;white-space:nowrap}
+.py-grid thead th{position:sticky;top:0;background:#f1f5f9;z-index:2}.py-grid th small{display:block;font-weight:400;color:#64748b}.py-grid th.sat{color:#2563eb}.py-grid th.sun{color:#dc2626}
+.py-grid .nm{position:sticky;left:0;background:#fff;text-align:left;font-weight:700;padding:4px 8px;z-index:1}.py-grid thead .nm{z-index:3;background:#f1f5f9}
+.py-grid td{min-width:34px}.py-grid td i{font-style:normal;font-size:10px;color:#7c3aed;margin-left:2px}.py-grid td.ni{background:#eef2ff}.py-grid td.e{background:#fafafa}
+.py-grid td.ng{background:#fee2e2;color:#b91c1c;font-weight:700;cursor:pointer}.py-grid td.pk{background:#dcfce7;color:#166534;cursor:pointer}.py-grid td.cnt{font-weight:700}.py-grid td.cnt.ng{background:none;color:#b91c1c}
+.py-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:13px}.py-bar span{margin-right:auto}
+.py-list{border-collapse:collapse;width:100%;font-size:13px}.py-list th,.py-list td{border-bottom:1px solid #eef0f3;padding:7px 8px;text-align:left;vertical-align:top}.py-list thead th{position:sticky;top:0;background:#f1f5f9}
+.py-list td.ng{color:#b91c1c;font-weight:700}.py-list td small{display:block;font-weight:400;font-size:11px;color:#94a3b8}.py-list tr.done{background:#f0fdf4}
+.py-pick{white-space:nowrap}.py-pick button{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;margin-right:4px}.py-pick button.on{background:#111827;color:#fff;border-color:#111827}.py-pick button:disabled{opacity:.35;cursor:default}
+.py-tr td,.py-tr th{text-align:center}.py-tr td:first-child{text-align:left}.py-tr td.ng{background:#fee2e2}.py-wk span{letter-spacing:-2px;color:#94a3b8;margin-right:6px}.py-wk span.ok{color:#1d4ed8}.py-wk span.pt,.py-tr .pt{color:#ea580c}.py-tr small.pt{display:block;font-size:11px}
+@media(max-width:760px){.py-tabs button{padding:7px 8px;font-size:13px}.py-drops{grid-template-columns:1fr}.py-sum{grid-template-columns:repeat(3,minmax(0,1fr))}.py-list{font-size:12px}}
