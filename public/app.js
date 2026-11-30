@@ -3412,7 +3412,7 @@ function pyFinal(x){ // 고른 결과로 그날 값
 // 야간 만근 주(9월 도급비·4~10월과 맞춰 봄): 월~금 한 주는 평일이 3일 이상 들어 있는 달에 지급(9/28~30 주는 9월, 9/1~4 주도 9월).
 // 그 달 안의 평일만 봄. 공휴일·연차·유급·안 나온 날은 빼고(9월 신건수: 야간 3일+쉰 2일도 1주), 나머지 날이 모두 야간이면 1주 = 100,000(AB 5만 + AC 5만). 야간·주간이 섞인 주는 '일할 확인'으로 표시만.
 function pyNightWeeks(row){const hol=pyRes.hol,y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-1,first=new Date(y,m,1),last=new Date(y,m+1,0),idx=new Map(pyS.days.map((d,i)=>[d,i])),pref=pyPref();
-  // 4~10월 127인월과 맞춰 본 규칙: 주간이 하루도 없으면 1주 100,000(공휴일·유급·무급이 껴도). 주간이 섞인 주, 주 중간에 퇴사한 주, 공휴일 아닌 유급이 3일 이상인 주(8/3 여름휴가)는 야간 1일 20,000
+  // 4~10월 127인월과 맞춰 본 규칙: 주간이 하루도 없으면 1주 100,000(공휴일·유급·무급이 껴도). 주간이 섞인 주, 주 중간에 퇴사한 주는 야간 1일 20,000 (유급이 껴도 1주 — 8월 여름휴가 주를 4만으로 준 건 사용자 확인 필요)
   const emp=(typeof employees!=='undefined'?employees:[]).find(e=>pyName(e.name)===row.name&&siteOf(e)==='세원'),termRaw=emp?.termination_date||'';
   let term=termRaw;pyS.days.forEach((d,i)=>{const x=row.cells[i];if(x&&/퇴사/.test(x.s.근태||'')&&(!term||d<term))term=d});
   const st=d=>{if(hol.has(d))return'h';const i=idx.get(d),x=i!=null?row.cells[i]:null;if(x&&/(년차|연차|유급|경조|휴가)/.test(x.s.근태||''))return'l';
@@ -3422,7 +3422,7 @@ function pyNightWeeks(row){const hol=pyRes.hol,y=+pyS.from.slice(0,4),m=+pyS.fro
   for(;mon<=last;mon.setDate(mon.getDate()+7)){const wd=[0,1,2,3,4].map(k=>{const d=new Date(mon);d.setDate(mon.getDate()+k);return d}).filter(d=>d.getMonth()===m);if(wd.length<3)continue;
     const ds=wd.map(pyYmd),a=ds.map(st),n=a.filter(v=>v==='n').length,dd=a.filter(v=>v==='d').length,lv=a.filter(v=>v==='l').length;
     const fri=new Date(mon);fri.setDate(mon.getDate()+4);const quit=term&&term>=pyYmd(mon)&&term<pyYmd(fri);
-    const why=!n?'':dd?'주간 섞임':quit?'주 중간 퇴사':lv>=3?'유급 3일 이상(휴가)':'';
+    const why=!n?'':dd?'주간 섞임':quit?'주 중간 퇴사':''; // 유급이 껴도 1주(사용자 확인 11-30)
     out.push({k:pyYmd(mon),a,n,ok:n>0&&!why,part:n>0&&!!why,why,amt:!n?0:why?n*20000:PY_NIGHT_WEEK})}
   return out}
 const pyFmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
@@ -3465,7 +3465,7 @@ function renderPayView(){
       return{r,c,sf,sd,wk,nw,amt,ab,ac:amt-ab+money,money}});
     const cell=(k,o)=>{const a=o.c[k],b=o.sd[k],s=o.sf[k];const bad=a!==b||(s!==b&&o.r.sum.조출!=null);return`<td class="${bad?'ng':''}">${a}${a!==b?`<small>세원 ${b}</small>`:''}${s!==b&&o.r.sum.조출!=null?`<small>합계칸 ${s}</small>`:''}</td>`};
     const T=rows.reduce((a,o)=>(a.m+=o.money,a.n+=o.amt,a),{m:0,n:0});
-    $('pyOut').innerHTML=`<p class="py-help">맞춘 결과(고른 것 반영)로 센 횟수입니다. 조기·잔업교통비 5,000원, 정시교통비 2,000원. 야간교통비는 평일 야간을 다 한 주마다 100,000원(AB 50,000 + AC 50,000). 한 주는 평일이 3일 이상 들어 있는 달에 셉니다(예: 9/28~30 주는 9월). 공휴일·연차는 빼고 봅니다. 주 칸: ● 야간 ○ 주간 – 공휴일·연차·유급 · 안 나옴. 주간이 하루도 없으면 1주(무급이 껴도). <span class="pt">주황</span> = 주간 섞임·주 중간 퇴사·유급 3일 이상(여름휴가) 주 → 야간 1일 20,000. AC 칸에는 조·정·잔 금액도 더합니다.</p>
+    $('pyOut').innerHTML=`<p class="py-help">맞춘 결과(고른 것 반영)로 센 횟수입니다. 조기·잔업교통비 5,000원, 정시교통비 2,000원. 야간교통비는 평일 야간을 다 한 주마다 100,000원(AB 50,000 + AC 50,000). 한 주는 평일이 3일 이상 들어 있는 달에 셉니다(예: 9/28~30 주는 9월). 공휴일·연차는 빼고 봅니다. 주 칸: ● 야간 ○ 주간 – 공휴일·연차·유급 · 안 나옴. 주간이 하루도 없으면 1주(무급이 껴도). <span class="pt">주황</span> = 주간 섞임·주 중간 퇴사 주 → 야간 1일 20,000. AC 칸에는 조·정·잔 금액도 더합니다.</p>
     <div class="py-bar"><span>교통비 합계 <b>${T.m.toLocaleString()}원</b> · 야간교통비 합계 <b>${T.n.toLocaleString()}원</b></span><button type="button" class="primary sm" id="pyTrX">교통비 엑셀 받기</button></div>
     <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 세원 파일과 다름)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주<br><small>+ 일할</small></th><th colspan="2">도급비 칸</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB 기능수당<br><small>야간 반</small></th><th>AC 교통비<br><small>야간 반+조정잔</small></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b></td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.ok?'ok':w.part?'pt':''}" title="${esc(w.k)} 주${w.part?` · ${w.why}: 야간 ${w.n}일 × 20,000`:''}">${w.a.map(v=>v==='n'?'●':v==='h'||v==='l'?'–':v==='-'?'·':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주${o.wk.filter(w=>w.part).map(w=>`<small class="pt">+ 일할 ${w.n}일 (${esc(w.why)})</small>`).join('')}</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
     pyRes.tr=rows}}
