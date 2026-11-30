@@ -3344,7 +3344,7 @@ function pyParseS(sheets){
       cols.forEach(({c,d})=>{const g=p.days[d]||(p.days[d]={근태:'',교통비:'',잔업:0,특근:0,특근잔업:0,심야:0,시간공제:0,기본:0});const t=String(r[c]??'').trim();if(t&&t!=='0')g.근태=(g.근태?g.근태+' ':'')+t});
       for(let j=i+1;j<Math.min(i+9,R.length);j++){const rr=R[j]||[];const lab=String(rr[2]??'').trim();if(lab==='근태')break;
         cols.forEach(({c,d})=>{const g=p.days[d];if(lab==='교통비'){const t=String(rr[c]??'').trim();if(t&&t!=='0')g.교통비+=t}else if(lab in g)g[lab]+=pyNum(rr[c])})}
-      ['조출','정퇴','잔퇴','기본','잔업','특근','특잔','심야','차감'].forEach(k=>{if(sc[k]!=null)p.sum[k]=(p.sum[k]||0)+pyNum(r[sc[k]])});
+      ['결근','년차','유급','무급','경조','지각','조퇴','외출','조출','정퇴','잔퇴','기본','잔업','특근','특잔','심야','차감'].forEach(k=>{if(sc[k]!=null)p.sum[k]=(p.sum[k]||0)+pyNum(r[sc[k]])});
       ppl.set(nm,p)}
     if(!ppl.size)continue;
     return{from:pyYmd(per.from),to:pyYmd(per.to),days:cols.map(x=>x.d),ppl:[...ppl.values()]}}
@@ -3426,6 +3426,11 @@ function pyNightWeeks(row){const hol=pyRes.hol,y=+pyS.from.slice(0,4),m=+pyS.fro
     const chk=n>0&&!why&&lv>=3; // 유급 3일 이상 낀 주(여름휴가 등)는 10만으로 두고 확인 표시(8/3 주는 예전에 일할 4만으로 줬음)
     out.push({k:pyYmd(mon),a,n,lv,chk,ok:n>0&&!why,part:n>0&&!!why,why,amt:!n?0:why?n*20000:PY_NIGHT_WEEK})}
   return out}
+function pyTrRows(){
+  return pyRes.rows.map(r=>{const c={조:0,정:0,잔:0};r.cells.forEach(x=>{const f=pyFinal(x);if(f)(f.tr||[]).forEach(k=>c[k]++)});
+      const sf={조:r.sum.조출||0,정:r.sum.정퇴||0,잔:r.sum.잔퇴||0};const sd={조:0,정:0,잔:0};r.cells.forEach(x=>x&&x.st.forEach(k=>sd[k]++));
+      const wk=pyNightWeeks(r),nw=wk.filter(w=>w.ok).length,amt=wk.reduce((a,w)=>a+w.amt,0),ab=amt/2,money=c.조*PY_TR.조+c.정*PY_TR.정+c.잔*PY_TR.잔;
+      return{r,c,sf,sd,wk,nw,amt,ab,ac:amt-ab+money,money}});}
 const pyFmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
 function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i.toTimeString().slice(0,5):'-'}~${x.io.o?x.io.o.toTimeString().slice(0,5):'-'}`:'가치업 기록 없음';
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
@@ -3459,17 +3464,15 @@ function renderPayView(){
       const hi=f=>x.diff.includes(f);
       return`<tr class="${x.pick?'done':''}"><td>${+x.d.slice(5,7)}/${+x.d.slice(8)}(${W[w]})</td><td><b>${esc(r.name)}</b></td><td>${x.io?.i?x.io.i.toTimeString().slice(0,5):'-'} ~ ${x.io?.o?x.io.o.toTimeString().slice(0,5):'-'}</td><td>${esc(sv)}</td><td class="${C.none?'':'ng'}">${esc(cv)}<small>${esc(x.diff.filter(f=>f!=='기록').join('·'))} 다름</small></td>
       <td class="py-pick"><button type="button" class="${x.pick==='g'?'on':''}" data-pyp="${esc(x.key)}" data-v="g"${C.none?' disabled':''}>기록대로</button><button type="button" class="${x.pick==='s'?'on':''}" data-pyp="${esc(x.key)}" data-v="s">세원대로</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="ml-msg">세원 파일과 가치업 기록이 모두 같습니다. 👍</div>'}
-  else{
-    const rows=R.rows.map(r=>{const c={조:0,정:0,잔:0};r.cells.forEach(x=>{const f=pyFinal(x);if(f)(f.tr||[]).forEach(k=>c[k]++)});
-      const sf={조:r.sum.조출||0,정:r.sum.정퇴||0,잔:r.sum.잔퇴||0};const sd={조:0,정:0,잔:0};r.cells.forEach(x=>x&&x.st.forEach(k=>sd[k]++));
-      const wk=pyNightWeeks(r),nw=wk.filter(w=>w.ok).length,amt=wk.reduce((a,w)=>a+w.amt,0),ab=amt/2,money=c.조*PY_TR.조+c.정*PY_TR.정+c.잔*PY_TR.잔;
-      return{r,c,sf,sd,wk,nw,amt,ab,ac:amt-ab+money,money}});
+  else if(pyTab==='tr'){
+    const rows=pyTrRows();
     const cell=(k,o)=>{const a=o.c[k],b=o.sd[k],s=o.sf[k];const bad=a!==b||(s!==b&&o.r.sum.조출!=null);return`<td class="${bad?'ng':''}">${a}${a!==b?`<small>세원 ${b}</small>`:''}${s!==b&&o.r.sum.조출!=null?`<small>합계칸 ${s}</small>`:''}</td>`};
     const T=rows.reduce((a,o)=>(a.m+=o.money,a.n+=o.amt,a),{m:0,n:0});
     $('pyOut').innerHTML=`<p class="py-help">맞춘 결과(고른 것 반영)로 센 횟수입니다. 조기·잔업교통비 5,000원, 정시교통비 2,000원. 야간교통비는 평일 야간을 다 한 주마다 100,000원(AB 50,000 + AC 50,000). 한 주는 평일이 3일 이상 들어 있는 달에 셉니다(예: 9/28~30 주는 9월). 공휴일·연차는 빼고 봅니다. 주 칸: ● 야간 ○ 주간 – 공휴일·연차·유급 · 안 나옴. 주간이 하루도 없으면 1주(무급이 껴도). <span class="pt">주황</span> = 주간 섞임·주 중간 퇴사 주 → 야간 1일 20,000. ⚠ = 유급이 3일 이상 낀 주(여름휴가 등): 10만으로 넣어 두었으니 확인하세요. AC 칸에는 조·정·잔 금액도 더합니다.</p>
     <div class="py-bar"><span>교통비 합계 <b>${T.m.toLocaleString()}원</b> · 야간교통비 합계 <b>${T.n.toLocaleString()}원</b></span><button type="button" class="primary sm" id="pyTrX">교통비 엑셀 받기</button></div>
     <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 세원 파일과 다름)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주<br><small>+ 일할</small></th><th colspan="2">도급비 칸</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB 기능수당<br><small>야간 반</small></th><th>AC 교통비<br><small>야간 반+조정잔</small></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b></td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.chk?'pt':w.ok?'ok':w.part?'pt':''}" title="${esc(w.k)} 주${w.part?` · ${w.why}: 야간 ${w.n}일 × 20,000`:''}">${w.a.map(v=>v==='n'?'●':v==='h'||v==='l'?'–':v==='-'?'·':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주${o.wk.filter(w=>w.part).map(w=>`<small class="pt">+ 일할 ${w.n}일 (${esc(w.why)})</small>`).join('')}${o.wk.filter(w=>w.chk).map(w=>`<small class="pt">⚠ ${+w.k.slice(5,7)}/${+w.k.slice(8)} 주 유급 ${w.lv}일 — 여름휴가면 확인 (일할 시 ${(w.n*20000).toLocaleString()}원)</small>`).join('')}</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
-    pyRes.tr=rows}}
+    pyRes.tr=rows}
+  else pyDgRender()}
 async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');const wb=new ExcelJS.Workbook(),W='일월화수목금토',ym=pyS.from.slice(0,7).replace('-','');
   if(kind==='list'){const ws=wb.addWorksheet('다른 날');ws.addRow(['날짜','이름','출근','퇴근','다른 칸','세원 잔업','세원 특근','세원 특잔','세원 심야','세원 공제','세원 교통비','기록 잔업','기록 특근','기록 특잔','기록 심야','기록 공제','기록 교통비','고른 것']);
     pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;const t=d=>d?d.toTimeString().slice(0,5):'';ws.addRow([`${x.d}(${W[new Date(x.d+'T00:00:00').getDay()]})`,r.name,t(x.io?.i),t(x.io?.o),x.diff.join(','),...PY_F.map(f=>x.s[f]||0),x.st.join('/'),...PY_F.map(f=>x.c[f]||0),x.c.none?x.c.code:x.c.tr.join('/'),x.pick==='g'?'기록대로':x.pick==='s'?'세원대로':''])}))
@@ -3496,4 +3499,141 @@ $('payView').addEventListener('click',e=>{const t=e.target.closest('button,td[da
 $('payView').addEventListener('change',e=>{const t=e.target;const p=pyPref();
   if(t.id==='pyJung'){p.jung=t.value;pySavePref(p);renderPayView()}
   else if(t.dataset.pypair!==undefined){p.pair=p.pair||{};if(t.value)p.pair[t.dataset.pypair]=t.value;else delete p.pair[t.dataset.pypair];pySavePref(p);renderPayView()}});
+// v109: ④ 도급비(생산직) — 맞춘 근태(②에서 고른 결과)·교통비(③)·ERP 시급으로 「2026년 MM월 도급비(생산직)-(주)가나안산업」 엑셀 만들기
+// 수식은 9·10월 실제 파일과 같음(9월 청구서 시간으로 다시 계산하면 36명·합계 124,129,230원 일치). 사람별 설정(직책시급·국민연금 제외·관리비 제외·시급 고침)은 기기에 저장
+const DG_R={hp:0.03595,np:0.0475,ia:0.0112,ei:0.0115,lt:0.1314,fee:0.02625,day:0.05};
+const xr=(v,d=0)=>{const m=10**(-d);return Math.sign(v)*Math.round(Math.abs(v)/m+1e-9)*m}; // 엑셀 ROUND(사사오입)
+function pyEmp(name){return(typeof employees!=='undefined'?employees:[]).find(e=>pyName(e.name)===name&&siteOf(e)==='세원')}
+function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-1,last=new Date(y,m+1,0).getDate(),hol=pyRes.hol;
+  // 9월 청구서로 맞춘 규칙: 만근 인정일 = 그달 날수 − 토요일(9월 26일). 인정일 = 일한 날·연차·유급·공휴일 + 주휴(일요일, 그 주에 결근·무급·입사 전·퇴사 후가 있으면 없음)
+  const hire=emp?.hire_date||'',term=emp?.termination_date||'',kt=new Map();r.cells.forEach(x=>{if(x)kt.set(x.d,x.pick==='g'&&!x.c.none?'':x.s.근태||'')}); // 「기록대로」 고른 날은 출근으로 봄
+  let full=0,miss=0,work=0,why=[];const out=k=>(hire&&k<hire)||(term&&k>term);
+  for(let d=1;d<=last;d++){const dt=new Date(y,m,d),w=dt.getDay(),k=pyYmd(dt);if(w===6)continue;full++;
+    if(w===0){let lost=false;for(let j=1;j<=6;j++){const q=new Date(y,m,d-j),qk=pyYmd(q);if(q.getDay()===6||hol.has(qk))continue;if(out(qk)||/(결근|무급|무휴)/.test(kt.get(qk)||''))lost=true}
+      if(out(k))lost=true;if(lost){miss++;why.push(`${m+1}/${d} 주휴`)}continue}
+    if(out(k)){miss++;why.push(`${m+1}/${d} ${hire&&k<hire?'입사 전':'퇴사 후'}`);continue}
+    if(!hol.has(k)&&/(결근|무급|무휴)/.test(kt.get(k)||'')){miss++;why.push(`${m+1}/${d} ${(kt.get(k).match(/결근|무급|무휴/)||[''])[0]}`);continue}
+    work++}
+  const rec=full-miss,half=rec*2>full,I=half?209-8*miss:8*work;
+  return{I,full,miss,work,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+work+'일'}`:'만근 209'}}
+function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P.mon||{})[ym]||{},tr=new Map(pyTrRows().map(o=>[o.r.name,o]));
+  return pyRes.rows.map((r,i)=>{const emp=pyEmp(r.name),pp=per[r.name]||{},mm=mon[r.name]||{},t=tr.get(r.name);
+    const h={N:0,O:0,P:0,Q:0,M:0};r.cells.forEach(x=>{const f=pyFinal(x);if(!f)return;h.N+=f.잔업||0;h.O+=f.특근||0;h.P+=f.특근잔업||0;h.Q+=f.심야||0;h.M-=f.시간공제||0});
+    const bh=pyBaseHours(r,emp);const G=+(pp.wage||emp?.hourly_wage||0),H=+(pp.pos||0),I=mm.I!=null&&mm.I!==''?+mm.I:bh.I;
+    const U=G*8*(+mm.U||0),R=+mm.R||0,AD=xr((G+H)*R*1.5)+(+mm.ADx||0),AE=+mm.AE||0,AB=t?t.ab:0,AC=t?t.ac:0;
+    const T=G*I,V=-G*h.M,W=G*h.N*1.5,X=G*h.O*1.5,Y=G*h.P*2,Z=G*h.Q*0.5,AA=xr((I+(h.N+h.O)*1.5+h.P*2)*H,-1);
+    const AF=xr(T+U+V+W+X+Y+Z+AA+AB+AC+AD+AE,-1),AJ=AF*DG_R.hp,AK=pp.noNP?0:AF*DG_R.np,AL=AF*DG_R.ia,AM=AF*DG_R.ei,AN=AJ*DG_R.lt,AO=xr(AJ+AK+AL+AM+AN,-1);
+    const AQ=pp.noFee?0:xr(AF*DG_R.fee,-1),AR=AQ,AU=xr(AQ+AR,-1),AW=xr(AF+AO+AU,-1);
+    return{i,r,emp,pp,mm,bh,dept:pp.dept||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
+function pyDgExtra(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};const end=pyS.to>pyS.from?new Date(+pyS.from.slice(0,4),+pyS.from.slice(5,7),0):null;
+  return{daily:+x.daily||0,retire:x.retire||[],date:x.date||(end?pyYmd(end):pyS.to)}}
+function pyDgSave(fn){const P=pyPref(),ym=pyS.from.slice(0,7);P.per=P.per||{};P.mon=P.mon||{};P.mon[ym]=P.mon[ym]||{};fn(P,ym);pySavePref(P);renderPayView()}
+const won=n=>Math.round(n).toLocaleString('ko-KR');
+function pyDgRender(){const rows=pyDgRows(),X=pyDgExtra(),M=+pyS.from.slice(5,7);
+  const sum=k=>rows.reduce((a,o)=>a+(o[k]||0),0),dAF=X.daily,dAU=xr(dAF*DG_R.day,-1),dAW=xr(dAF+dAU,-1),tot=sum('AW')+dAW,ret=X.retire.reduce((a,x)=>a+(+x.amt||0),0),all=tot+ret;
+  const noW=rows.filter(o=>o.noWage).length;
+  $('pyOut').innerHTML=`<p class="py-help">②에서 고른 근태와 ③ 교통비, ERP 직원 정보의 시급으로 계산합니다. <b>노란 칸</b>은 고칠 수 있고 이 기기에 저장됩니다(직책시급·국민연금 제외·관리비 제외는 다음 달에도 그대로). 기본시간: 만근 209, 반 넘게 다녔으면 빠진 날마다 8시간 빼고, 반 이하면 8시간 × 다닌 날.</p>
+  ${noW?`<div class="ml-msg bad">시급이 없는 사람 ${noW}명 — ERP 직원 정보에 시급을 넣거나 아래 표의 시급 칸에 적어 주세요.</div>`:''}
+  <div class="py-sum dg-sum"><div><span>직원 도급비</span><b>${won(sum('AW'))}</b></div><div><span>일용직</span><b>${won(dAW)}</b></div><div><span>퇴직금</span><b>${won(ret)}</b></div><div><span>도급비 합계</span><b>${won(all)}</b></div><div><span>부가세 10%</span><b>${won(all*0.1)}</b></div><div><span>총액</span><b class="ok">${won(all*1.1)}</b></div></div>
+  <div class="py-bar"><label>일용직 직접비 <input type="number" class="dg-in" data-dgx="daily" value="${X.daily||''}" placeholder="0"></label><label>표지 날짜 <input type="date" class="dg-in" data-dgx="date" value="${esc(X.date)}"></label><button type="button" class="ghost sm" id="dgRetAdd">퇴직금 줄 더하기</button>${X.retire.map((x,k)=>`<span class="dg-ret"><input class="dg-in" data-dgr="${k}" data-f="name" value="${esc(x.name||'')}" placeholder="이름" size="5"><input type="number" class="dg-in" data-dgr="${k}" data-f="amt" value="${x.amt||''}" placeholder="퇴직금"><button type="button" class="ghost sm" data-dgrdel="${k}">✕</button></span>`).join('')}<button type="button" class="primary" id="dgDown">${M}월 도급비 엑셀 받기</button></div>
+  <div class="py-wrap"><table class="py-list dg-t"><thead><tr><th>이름</th><th>부서</th><th>시급</th><th>직책<br>시급</th><th>국민<br>제외</th><th>관리비<br>제외</th><th>기본<br>시간</th><th>지각<br>조퇴</th><th>연장</th><th>휴일</th><th>휴일<br>연장</th><th>심야</th><th>연차<br>미사용일</th><th>소급<br>시간</th><th>소급<br>더하기</th><th>기타<br>수당</th><th>기본급</th><th>연장·휴일·심야</th><th>직책</th><th>기능수당<br>AB</th><th>교통비<br>AC</th><th>직접비계</th><th>복리후생</th><th>관리비+이윤</th><th>도급비</th></tr></thead><tbody>${rows.map(o=>{const n=esc(o.r.name);return`<tr><td><b>${n}</b></td><td>${esc(o.dept)}</td>
+    <td><input type="number" class="dg-in${o.noWage?' bad':''}" data-dgp="${n}" data-f="wage" value="${o.pp.wage||''}" placeholder="${o.emp?.hourly_wage||'없음'}"></td><td><input type="number" class="dg-in" data-dgp="${n}" data-f="pos" value="${o.pp.pos||''}" placeholder="0"></td>
+    <td><input type="checkbox" data-dgp="${n}" data-f="noNP"${o.pp.noNP?' checked':''}></td><td><input type="checkbox" data-dgp="${n}" data-f="noFee"${o.pp.noFee?' checked':''}></td>
+    <td><input type="number" class="dg-in" data-dgm="${n}" data-f="I" value="${o.mm.I??''}" placeholder="${o.bh.I}" title="${esc(o.bh.why)}"></td><td>${o.M||''}</td><td>${o.N||''}</td><td>${o.O||''}</td><td>${o.P||''}</td><td>${o.Q||''}</td>
+    <td><input type="number" class="dg-in" data-dgm="${n}" data-f="U" value="${o.mm.U||''}"></td><td><input type="number" step="0.5" class="dg-in" data-dgm="${n}" data-f="R" value="${o.mm.R||''}"></td><td><input type="number" class="dg-in" data-dgm="${n}" data-f="ADx" value="${o.mm.ADx||''}"></td><td><input type="number" class="dg-in" data-dgm="${n}" data-f="AE" value="${o.mm.AE||''}"></td>
+    <td>${won(o.T)}</td><td>${won(o.W+o.X+o.Y+o.Z)}</td><td>${o.AA?won(o.AA):''}</td><td>${won(o.AB)}</td><td>${won(o.AC)}</td><td><b>${won(o.AF)}</b></td><td>${won(o.AO)}</td><td>${won(o.AU)}</td><td><b>${won(o.AW)}</b></td></tr>`}).join('')}</tbody>
+    <tfoot><tr><td colspan="16">직원 ${rows.length}명 합계</td><td>${won(sum('T'))}</td><td>${won(sum('W')+sum('X')+sum('Y')+sum('Z'))}</td><td>${won(sum('AA'))}</td><td>${won(sum('AB'))}</td><td>${won(sum('AC'))}</td><td>${won(sum('AF'))}</td><td>${won(sum('AO'))}</td><td>${won(sum('AU'))}</td><td>${won(sum('AW'))}</td></tr></tfoot></table></div>`}
+$('payView').addEventListener('change',e=>{const t=e.target;if(!t.closest('.dg-t,.py-bar'))return;const v=t.type==='checkbox'?t.checked:t.value;
+  if(t.dataset.dgp)pyDgSave(P=>{const p=P.per[t.dataset.dgp]=P.per[t.dataset.dgp]||{};if(v===''||v===false)delete p[t.dataset.f];else p[t.dataset.f]=t.type==='number'?+v:v});
+  else if(t.dataset.dgm)pyDgSave((P,ym)=>{const p=P.mon[ym][t.dataset.dgm]=P.mon[ym][t.dataset.dgm]||{};if(v==='')delete p[t.dataset.f];else p[t.dataset.f]=+v});
+  else if(t.dataset.dgx)pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{};x[t.dataset.dgx]=t.type==='number'?+v:v});
+  else if(t.dataset.dgr)pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{};x.retire=x.retire||[];x.retire[+t.dataset.dgr][t.dataset.f]=t.dataset.f==='amt'?+v:v})});
+$('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='dgRetAdd')pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{};(x.retire=x.retire||[]).push({name:'',amt:0})});
+  else if(t.dataset.dgrdel!=null)pyDgSave((P,ym)=>{const x=P.mon[ym]._||{};(x.retire||[]).splice(+t.dataset.dgrdel,1)});
+  else if(t.id==='dgDown')pyDgExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
+// ----- 엑셀 -----
+function dgCol(n){let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s} // 0→A
+const DG_COLS=['A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z','AA','AB','AC','AD','AE','AF','AG','AH','AI','AJ','AK','AL','AM','AN','AO','AP','AQ','AR','AS','AT','AU','AV','AW'];
+const DG_HEAD={A:'No',B:'부서명',C:'성 명',D:'구별',E:'입사일',F:'퇴사일',G:'시급',H:'직책시급',I:'평일근로시간',J:'결근·무휴',K:'',L:'년차',M:'지각·조퇴',N:'연장·조식근',O:'휴일근로',P:'휴일연장수당',Q:'심야수당',R:'소급분',S:'기타수당',T:'기본급',U:'년차수당',V:'지각공제',W:'연장·식근·조출수당',X:'휴일근로수당',Y:'휴일연장수당',Z:'심야수당',AA:'직책수당',AB:'기능수당',AC:'교통비',AD:'전월소급분',AE:'기타수당',AF:'직접비계',AG:'연차수당',AH:'퇴직금적립금',AI:'제수당계',AJ:'의료보험',AK:'국민연금',AL:'산재',AM:'고용',AN:'장기요양',AO:'복리후생계',AP:'연차수당',AQ:'관리비',AR:'이윤',AS:'퇴직금',AT:'기숙사비',AU:'기타계',AV:'피복공제',AW:'도급비'};
+const DG_W={A:3,B:7.5,C:7.5,D:3.5,E:6,F:6,G:5.5,H:5.5,I:6,J:4.6,K:4.6,L:4,M:4,N:5.5,O:5.5,P:4.5,Q:5.7,R:4,S:4,T:8.5,U:7,V:6.5,W:8,X:8.5,Y:7,Z:7.5,AA:6.5,AB:7,AC:7,AD:8,AE:7.2,AF:9.5,AJ:7.5,AK:7.5,AL:7,AM:7,AN:6.5,AO:8,AQ:7,AR:7,AU:7.2,AW:10.5};
+const DG_HIDE=['AG','AH','AI','AP','AS','AT','AV'];
+async function pyDgExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');
+  const rows=pyDgRows(),X=pyDgExtra(),M=String(+pyS.from.slice(5,7)).padStart(2,'0'),Y=pyS.from.slice(0,4),wb=new ExcelJS.Workbook();
+  const thin={style:'thin'},hair={style:'hair'},F=c=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+c}}),MON='#,##0_);(#,##0)',HRS='0.0_);[Red](0.0)';
+  // 근태표 (10명씩)
+  const WD='일월화수목금토',days=pyS.days;
+  for(let s=0;s<Math.max(1,Math.ceil(rows.length/10));s++){const ws=wb.addWorksheet(s?`근태표${s}`:'근태표',{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:1,horizontalCentered:true}});
+    ws.mergeCells('A2:AP2');ws.getCell('A2').value=`(주)가나안 ${M}월분`;ws.getCell('A2').font={bold:true,size:16};ws.getCell('A2').alignment={horizontal:'center'};
+    ['셈','이름','성별','부서명','입사일','퇴사일'].forEach((h,k)=>{const c=dgCol(k);ws.mergeCells(`${c}4:${c}6`);const x=ws.getCell(`${c}4`);x.value=h;x.alignment={horizontal:'center',vertical:'middle'}});
+    ws.getCell('G4').value='내용';ws.getCell('G5').value='날짜';ws.getCell('G6').value='요일';
+    days.forEach((d,k)=>{const c=dgCol(7+k),w=new Date(d+'T00:00:00').getDay();ws.getCell(`${c}5`).value=+d.slice(8);ws.getCell(`${c}6`).value=WD[w];if(w===0||pyRes.hol.has(d))ws.getCell(`${c}6`).font={color:{argb:'FFFF0000'}};ws.getColumn(c).width=3.6});
+    const tc=dgCol(7+days.length+1);ws.mergeCells(`${tc}4:${dgCol(7+days.length+2)}5`);ws.getCell(`${tc}4`).value='근태합계';ws.getCell(`${tc}4`).alignment={horizontal:'center'};
+    ['B','D','E','F'].forEach(c=>ws.getColumn(c).width=8);ws.getColumn('G').width=10;
+    rows.slice(s*10,s*10+10).forEach((o,k)=>{const top=7+k*8;['A','B','C','D','E','F'].forEach(c=>ws.mergeCells(`${c}${top}:${c}${top+7}`));
+      ws.getCell(`A${top}`).value=s*10+k+1;ws.getCell(`B${top}`).value=o.r.name;ws.getCell(`D${top}`).value=o.dept;ws.getCell(`E${top}`).value=o.hire;ws.getCell(`F${top}`).value=o.term;
+      ['출근','잔업','특근','특근잔업','야간','지각,조퇴 외','기타',''].forEach((l,j)=>ws.getCell(`G${top+j}`).value=l);
+      let att=0;const tot=[0,0,0,0,0,0];
+      days.forEach((d,j)=>{const c=dgCol(7+j),x=o.r.cells[j],f=pyFinal(x),w=new Date(d+'T00:00:00').getDay(),s0=x?.s?.근태||'';
+        let a=s0?(/년차|연차/.test(s0)?'유급':s0.trim()):f&&(f.기본||f.잔업||f.심야)&&pyKind(d,pyRes.hol)==='평'?(f.night||f.심야>0?'야':'주'):w===0?'주휴':pyRes.hol.has(d)?'유급':'';
+        if(a==='주'||a==='야')att++;ws.getCell(`${c}${top}`).value=a||null;
+        if(f){[f.잔업,f.특근,f.특근잔업,f.심야,-(f.시간공제||0)].forEach((v,q)=>{if(v){ws.getCell(`${c}${top+1+q}`).value=v;tot[q]+=v}});if(f.tr?.length)ws.getCell(`${c}${top+6}`).value=f.tr.join('/')}});
+      const a1=dgCol(7+days.length+1),a2=dgCol(7+days.length+2);ws.getCell(`${a1}${top}`).value='출근일';ws.getCell(`${a2}${top}`).value=att;
+      ['잔업','특근','특근잔업','야간','지각조퇴'].forEach((l,q)=>{ws.getCell(`${a1}${top+1+q}`).value=l;ws.getCell(`${a2}${top+1+q}`).value=tot[q]||null});
+      for(let j=0;j<8;j++)for(let q=0;q<9+days.length;q++){const cc=ws.getCell(`${dgCol(q)}${top+j}`);cc.border={top:j===0?thin:hair,left:thin,right:thin,bottom:j===7?thin:hair};cc.font={size:9};cc.alignment={horizontal:'center',vertical:'middle'}}});
+  }
+  // 청구내역서(생산직)
+  const ws=wb.addWorksheet('청구내역서(생산직)',{pageSetup:{paperSize:9,orientation:'landscape',scale:44,margins:{left:0,right:0,top:0,bottom:0,header:0,footer:0}},views:[{state:'frozen',xSplit:3,ySplit:7}]});
+  DG_COLS.forEach(c=>{ws.getColumn(c).width=DG_W[c]||6;if(DG_HIDE.includes(c))ws.getColumn(c).hidden=true});
+  ws.mergeCells('A1:F3');ws.getCell('A1').value='(주) 가나안산업';ws.mergeCells('G1:N3');ws.getCell('G1').value=`${M}월 도급내역서`;['A1','G1'].forEach(a=>{ws.getCell(a).font={bold:true,size:16};ws.getCell(a).alignment={vertical:'middle',horizontal:'center'}});
+  [['A5:F5','기본 인적사항'],['H5:K5','근무일수'],['L5:R5','근무시간'],['T5:AF5','직접비'],['AH5:AI5','제수당'],['AJ5:AO5','복리후생'],['AP5:AU5','기타계'],['AW5:AW7','도급비']].forEach(([r,t])=>{ws.mergeCells(r);const c=ws.getCell(r.split(':')[0]);c.value=t;c.alignment={horizontal:'center',vertical:'middle'};c.font={bold:true,size:9}});
+  ws.getCell('T6').value='표시:-';[['U6',1],['W6',1.5],['X6',1.5],['Y6',2],['Z6',0.5],['AQ6',DG_R.fee],['AR6',DG_R.fee]].forEach(([a,v])=>{ws.getCell(a).value=v;ws.getCell(a).font={bold:true,color:{argb:'FF0000FF'},size:8}});ws.getCell('AK6').value='4대보험';
+  DG_COLS.forEach((c,k)=>{const x=ws.getCell(`${c}7`);x.value=DG_HEAD[c];x.alignment={horizontal:'center',vertical:'middle',wrapText:true};x.font={size:8};x.fill=F(k<19?'FFFF99':['AF','AI','AO','AU'].includes(c)?'CCFFCC':'C0C0C0');x.border={top:thin,left:thin,right:thin,bottom:{style:'double'}};
+    const y=ws.getCell(`${c}5`);if(!y.fill)y.fill=F(k<19?'FFFF99':'C0C0C0')});
+  ws.getRow(1).height=20.25;ws.getRow(2).height=20.25;ws.getRow(3).height=3.75;ws.getRow(7).height=30.75;
+  const fm=(f,r)=>({formula:f,result:r});let rr=8;
+  const put=(a,v,fmt,fill)=>{const c=ws.getCell(a);c.value=v;if(fmt)c.numFmt=fmt;c.font={size:8,name:'굴림'};c.border={bottom:hair,left:thin,right:thin};c.alignment={vertical:'middle',horizontal:typeof v==='string'?'center':undefined};if(fill)c.fill=F(fill)};
+  rows.forEach((o,k)=>{const r=rr++,g=`G${r}`,yellow=o.pp.noNP||o.pp.noFee?'FFFF00':null;
+    put(`A${r}`,k+1);put(`B${r}`,o.dept);put(`C${r}`,o.r.name);ws.getCell(`C${r}`).font={size:10,bold:true};ws.getCell(`C${r}`).fill=F('E0E0E0');put(`D${r}`,o.gubun||null);put(`E${r}`,o.hire?o.hire.slice(2).replace(/-/g,'.'):null);put(`F${r}`,o.term?o.term.slice(2).replace(/-/g,'.'):null);
+    put(g,o.G,'#,##0_);[Red](#,##0)');put(`H${r}`,o.H||null,'#,##0');put(`I${r}`,o.I,HRS);put(`J${r}`,o.J||null,HRS);put(`K${r}`,null);put(`L${r}`,o.L||null,HRS);
+    [['M',o.M],['N',o.N],['O',o.O],['P',o.P],['Q',o.Q],['R',o.R],['S',null]].forEach(([c,v])=>put(`${c}${r}`,v||null,HRS));
+    put(`T${r}`,fm(`G${r}*I${r}`,o.T),MON);put(`U${r}`,o.U?fm(`G${r}*8*${o.Udays}`,o.U):null,MON);put(`V${r}`,fm(`-G${r}*M${r}`,o.V),'#,##0_ ');
+    put(`W${r}`,fm(`G${r}*N${r}*1.5`,o.W),MON);put(`X${r}`,fm(`G${r}*O${r}*1.5`,o.X),MON);put(`Y${r}`,fm(`G${r}*P${r}*2`,o.Y),MON);put(`Z${r}`,fm(`G${r}*Q${r}*0.5`,o.Z),MON);
+    put(`AA${r}`,fm(`ROUND((I${r}+(N${r}+O${r})*1.5+P${r}*2)*H${r},-1)`,o.AA),MON);put(`AB${r}`,o.AB||null,MON);put(`AC${r}`,o.AC||null,MON);
+    put(`AD${r}`,o.AD?(o.R?fm(`ROUND((G${r}+H${r})*R${r}*1.5,0)${o.mm.ADx?'+'+o.mm.ADx:''}`,o.AD):o.AD):null,MON);put(`AE${r}`,o.AE||null,MON);
+    put(`AF${r}`,fm(`ROUND(SUM(T${r}:AE${r}),-1)`,o.AF),MON,'CCFFCC');['AG','AH'].forEach(c=>put(`${c}${r}`,null));put(`AI${r}`,fm(`SUM(AG${r}:AH${r})`,0),MON,'CCFFCC');
+    put(`AJ${r}`,fm(`AF${r}*${DG_R.hp}`,o.AJ),MON);put(`AK${r}`,o.pp.noNP?null:fm(`AF${r}*${DG_R.np}`,o.AK),MON,o.pp.noNP?'FFFF00':null);put(`AL${r}`,fm(`AF${r}*${DG_R.ia}`,o.AL),MON);put(`AM${r}`,fm(`AF${r}*${DG_R.ei}`,o.AM),MON);put(`AN${r}`,fm(`AJ${r}*${DG_R.lt}`,o.AN),MON);
+    put(`AO${r}`,fm(`ROUND(SUM(AJ${r}:AN${r}),-1)`,o.AO),MON,'CCFFCC');put(`AP${r}`,null);
+    put(`AQ${r}`,o.pp.noFee?null:fm(`ROUND(AF${r}*${DG_R.fee},-1)`,o.AQ),MON,o.pp.noFee?'FFFF00':null);put(`AR${r}`,o.pp.noFee?null:fm(`ROUND(AF${r}*${DG_R.fee},-1)`,o.AR),MON,o.pp.noFee?'FFFF00':null);
+    ['AS','AT'].forEach(c=>put(`${c}${r}`,null));put(`AU${r}`,fm(`ROUND(SUM(AQ${r}:AR${r}),-1)`,o.AU),MON,'CCFFCC');put(`AV${r}`,null);put(`AW${r}`,fm(`ROUND(SUM(AF${r},AI${r},AO${r},AU${r}),-1)-AV${r}`,o.AW),MON);
+    ws.getRow(r).height=16.5;if(k===0)DG_COLS.forEach(c=>ws.getCell(`${c}${r}`).border={...ws.getCell(`${c}${r}`).border,top:{style:'double'}})});
+  rr++;const dr=rr++;const dAF=X.daily,dAU=xr(dAF*DG_R.day,-1),dAW=xr(dAF+dAU,-1);
+  put(`C${dr}`,'일용직');put(`AF${dr}`,dAF||null,MON,'CCFFCC');put(`AU${dr}`,dAF?fm(`ROUND(AF${dr}*${DG_R.day},-1)`,dAU):null,MON,'CCFFCC');put(`AW${dr}`,fm(`ROUND(SUM(AF${dr},AI${dr},AO${dr},AU${dr}),-1)-AV${dr}`,dAW),MON);
+  const sr=rr++,first=8,lastR=dr;put(`C${sr}`,rows.length,'G/표준"명"');ws.getCell(`C${sr}`).value=rows.length;ws.getCell(`C${sr}`).numFmt='0"명"';
+  const S=c=>rows.reduce((a,o)=>a+(o[c]||0),0)+(c==='AF'?dAF:c==='AU'?dAU:c==='AW'?dAW:0);
+  DG_COLS.slice(7).forEach(c=>{const cc=ws.getCell(`${c}${sr}`);cc.value=fm(`SUM(${c}${first}:${c}${lastR})`,S(c));cc.numFmt='#,##0;[Red]#,##0';cc.font={bold:true,size:8};cc.fill=F(['AF','AO','AV','AW'].includes(c)?'969696':'C0C0C0');cc.border={top:thin,bottom:thin,left:thin,right:thin}});
+  ws.getRow(sr).height=21.75;
+  // 퇴직금
+  rr+=2;ws.getCell(`A${rr}`).value=`${M}월 퇴직금`;ws.getCell(`A${rr}`).font={bold:true,size:14};rr++;const rh=rr++;['No','','성 명'].forEach((h,k)=>ws.getCell(`${dgCol(k)}${rh}`).value=h||null);ws.getCell(`AW${rh}`).value='퇴직금';
+  const r0=rr;X.retire.forEach((x,k)=>{const r=rr++;ws.getCell(`A${r}`).value=k+1;ws.getCell(`C${r}`).value=x.name;put(`AW${r}`,+x.amt||0,MON)});
+  const rs=rr++;const retT=X.retire.reduce((a,x)=>a+(+x.amt||0),0);ws.getCell(`C${rs}`).value='소계';put(`AW${rs}`,X.retire.length?fm(`SUM(AW${r0}:AW${rs-1})`,retT):0,MON);
+  rr++;const tot=S('AW')+retT;[['도급비:',fm(`AW${sr}+AW${rs}`,tot)],['부가세:',fm(`AW${rr}*10%`,tot*0.1)],['총액:',fm(`AW${rr}+AW${rr+1}`,tot*1.1)]].forEach(([l,v],k)=>{ws.getCell(`AU${rr+k}`).value=l;put(`AW${rr+k}`,v,MON);ws.getCell(`AW${rr+k}`).font={bold:true}});
+  ws.pageSetup.printArea=`A1:AW${rr+2}`;
+  // 표지 3장
+  const ref=c=>`'청구내역서(생산직)'!${c}${sr}`,dt=new Date(X.date+'T00:00:00'),dtxt=`${dt.getFullYear()} 년   ${String(dt.getMonth()+1).padStart(2,'0')}월  ${String(dt.getDate()).padStart(2,'0')}일`;
+  const cover=(name,title,items,h)=>{const s=wb.addWorksheet(name,{pageSetup:{paperSize:9,orientation:'portrait',scale:93}});['A','L'].forEach(c=>s.getColumn(c).width=4);for(let q=1;q<=10;q++)s.getColumn(q+1).width=8.5;
+    s.mergeCells('B2:K3');s.getCell('B2').value=title;s.getCell('B2').font={name:'휴먼옛체',size:24,bold:true};s.getCell('B2').alignment={horizontal:'center',vertical:'middle'};
+    s.mergeCells('B5:K5');s.getCell('B5').value='업체명 : ㈜폴라리스 세원';s.getCell('B5').font={name:'휴먼옛체',size:15};
+    s.mergeCells('B7:G7');s.mergeCells('H7:K7');s.getCell('B7').value='구    분';s.getCell('H7').value='금    액';['B7','H7'].forEach(a=>{const c=s.getCell(a);c.fill=F('C0C0C0');c.font={name:'휴먼옛체',size:18,bold:true};c.alignment={horizontal:'center',vertical:'middle'}});s.getRow(7).height=h;
+    items.forEach(([l,v,bold],k)=>{const r=8+k;s.mergeCells(`B${r}:G${r}`);s.mergeCells(`H${r}:K${r}`);s.getCell(`B${r}`).value=l;s.getCell(`H${r}`).value=v;s.getCell(`H${r}`).numFmt='#,##0';
+      s.getCell(`B${r}`).font={name:'휴먼옛체',size:15,bold:!!bold};s.getCell(`H${r}`).font={name:'휴먼옛체',size:bold?20:18,bold:!!bold};s.getCell(`B${r}`).alignment={horizontal:'center',vertical:'middle'};s.getCell(`H${r}`).alignment={horizontal:'right',vertical:'middle'};if(bold){s.getCell(`B${r}`).fill=F('C0C0C0');s.getCell(`H${r}`).fill=F('C0C0C0')}s.getRow(r).height=h;
+      for(let q=2;q<=11;q++)s.getCell(`${dgCol(q-1)}${r}`).border={top:bold?{style:'double'}:thin,bottom:thin,left:q===2?thin:undefined,right:q===11?thin:undefined}});
+    const e=8+items.length+1;s.mergeCells(`B${e+1}:K${e+1}`);s.getCell(`B${e+1}`).value='상기와 같이 도급비를 청구합니다.';s.mergeCells(`I${e+3}:K${e+3}`);s.getCell(`I${e+3}`).value=dtxt;s.mergeCells(`B${e+6}:K${e+6}`);s.getCell(`B${e+6}`).value='주 식 회 사   가 나 안 산 업';
+    [`B${e+1}`,`I${e+3}`,`B${e+6}`].forEach(a=>{s.getCell(a).font={name:'휴먼옛체',size:15};s.getCell(a).alignment={horizontal:'center'}});s.getCell(`B${e+6}`).font={name:'휴먼옛체',size:20,bold:true}};
+  const AF=S('AF'),AO=S('AO'),AU=S('AU'),sub=xr(AF+AO+AU,-1);
+  cover('표지(도급비)',`${M}월분 도급비 청구`,[['직  접  비',fm(ref('AF'),AF)],['복 리 후 생 비',fm(ref('AO'),AO)],['기  타  계',fm(ref('AU'),AU)],['피복비공제',fm(ref('AV'),0)],['소     계',fm('ROUND(H8+H9+H10-H11,-1)',sub),1],['부  가  세',fm('H12*10%',sub*0.1)],['합     계',fm('H12+H13',sub*1.1),1]],40.5);
+  cover('표지(퇴직금)',`${M}월분 퇴직금 청구`,[['퇴  직  금',fm(`'청구내역서(생산직)'!AW${rs}`,retT)],['소     계',fm('H8',retT),1],['부  가  세',fm('H9*10%',retT*0.1)],['합     계',fm('H9+H10',retT*1.1),1]],50.25);
+  const tsub=xr(AF+AO+AU+retT,-1);
+  cover('표지(합계)',`${M}월분 도급비 청구`,[['직  접  비',fm(`'표지(도급비)'!H8`,AF)],['복 리 후 생 비',fm(`'표지(도급비)'!H9`,AO)],['기  타  계',fm(`'표지(도급비)'!H10`,AU)],['퇴  직  금',fm(`'표지(퇴직금)'!H8`,retT)],['피복비공제',fm(`'표지(도급비)'!H11`,0)],['소     계',fm('ROUND(H8+H9+H10+H11-H12,-1)',tsub),1],['부  가  세',fm('H13*10%',tsub*0.1)],['합     계',fm('H13+H14',tsub*1.1),1]],36.75);
+  const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`${Y}년 ${M}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 })();
