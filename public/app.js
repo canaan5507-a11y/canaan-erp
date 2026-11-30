@@ -2982,6 +2982,7 @@ async function renderInterviewView(){
 const IV_COLS='id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw,import_batch,updated_at';
 let ivHasNames=true; // v096: created_by_name·updated_by_name 칸 (SQL v096)
 function ivSrcText(r){const by=r.created_by_name;if(r.import_batch!=='v094_엑셀')return by?by:'직접 추가';return `엑셀 ${r.src_sheet}`}
+function ivTone(r){const t=String((r.result||'')+' '+(r.memo||'')).replace(/\s+/g,'');if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격/.test(t))return 'red';if(/대기/.test(t))return 'blue';return ''} // v096: 결과 색
 function ivEditText(r){return r.updated_at?((r.updated_by_name||'')+' 고침 '+String(r.updated_at).slice(5,10).replace('-','/')).trim():''}
 let ivRows=new Map();
 async function ivSearch(){
@@ -2998,14 +2999,14 @@ async function ivSearch(){
   if(error){$('ivResults').innerHTML=`<div class="calendar-setup-notice">검색하지 못했습니다: ${esc(error.message||error)}</div>`;return}
   const rows=data||[];ivRows=new Map(rows.map(r=>[String(r.id),r]));
   const phCount=new Map();rows.forEach(r=>{if(r.phone_digits&&r.phone_digits.length>=10)phCount.set(r.phone_digits,(phCount.get(r.phone_digits)||0)+1)});
-  $('ivSummary').textContent=`${q?`'${raw}' 검색`:'전체'}${co?' · '+co:''} · ${rows.length}건${rows.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다`;
+  $('ivSummary').innerHTML=`${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${rows.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다 <span class="iv-legend"><i class="iv-red">취소·탈락</i><i class="iv-blue">대기</i><i class="iv-gray">연락두절</i></span>`;
   if(!rows.length){$('ivResults').innerHTML='<div class="empty iv-hint">찾는 기록이 없습니다.</div>';return}
   // v096: 엑셀처럼 표로
   const td=(v,c)=>`<td${c?` class="${c}"`:''}>${esc(v||'')}</td>`;
   $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th><th>이름</th><th>전화번호</th><th>나이</th><th>성별</th><th>비자</th><th>지원 회사</th><th>사는 곳</th><th>경로</th><th>지원일</th><th>면접일</th><th>결과</th><th class="iv-memo">메모</th><th>출처</th></tr></thead><tbody>${rows.map((r,i)=>{
     const emp=ivEmpOf(r.phone);const dup=r.phone_digits&&phCount.get(r.phone_digits)>1;
     const tip=r.raw&&r.raw!==r.memo?` title="엑셀 원문: ${esc(r.raw)}"`:'';
-    return `<tr data-iv-edit="${r.id}"${tip}><td class="iv-n">${i+1}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}">${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.company)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
+    const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}">${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.company)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
 }
 // v095: 고치기·추가
 let ivEditId=null;

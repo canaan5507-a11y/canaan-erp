@@ -1754,3 +1754,15 @@ body.site-locked .iv-nav{display:none!important}
 .iv-sheet .iv-srcc small{display:block;color:#2563eb}
 @media(max-width:600px){.iv-sheet-wrap{max-height:calc(100vh - 200px)}.iv-sheet{font-size:12px}.iv-sheet td.iv-memo{min-width:200px}}
 .iv-sheet td.iv-memo{min-width:220px;max-width:320px}
+/* v096: 결과별 색 (취소·탈락 빨강, 대기 파랑, 연락두절 회색) */
+.iv-sheet tbody tr.iv-red td{background:#fef2f2}
+.iv-sheet tbody tr.iv-blue td{background:#eff6ff}
+.iv-sheet tbody tr.iv-gray td{background:#f1f5f9;color:#64748b}
+.iv-sheet tbody tr.iv-red:hover td,.iv-sheet tbody tr.iv-blue:hover td,.iv-sheet tbody tr.iv-gray:hover td{filter:brightness(.97)}
+.iv-sheet tr.iv-red td:nth-child(12),.iv-sheet tr.iv-red td:nth-child(13){color:#b91c1c;font-weight:800}
+.iv-sheet tr.iv-blue td:nth-child(12),.iv-sheet tr.iv-blue td:nth-child(13){color:#1d4ed8;font-weight:800}
+.iv-sheet tr.iv-gray td:nth-child(12),.iv-sheet tr.iv-gray td:nth-child(13){color:#475569;font-weight:800}
+.iv-legend{display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle}
+.iv-legend i{font-style:normal;font-size:11px;padding:1px 7px;border-radius:99px;font-weight:800}
+.iv-legend .iv-red{background:#fee2e2;color:#b91c1c}.iv-legend .iv-blue{background:#dbeafe;color:#1d4ed8}.iv-legend .iv-gray{background:#e2e8f0;color:#475569}
+.iv-sheet tbody tr.iv-red td{background:#fee2e2}.iv-sheet tbody tr.iv-blue td{background:#dbeafe}.iv-sheet tbody tr.iv-gray td{background:#e5e7eb}
