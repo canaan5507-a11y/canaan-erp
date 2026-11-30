@@ -1872,3 +1872,10 @@ body.site-locked .iv-nav{display:none!important}
 .iv-fpop .iv-flist{overflow:auto;flex:1;min-height:60px}
 .iv-fpop .iv-fbtn{display:flex;gap:6px;justify-content:flex-end}.iv-fpop .iv-fbtn button{font:inherit;font-size:13px;padding:6px 12px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}
 .iv-fpop .iv-fbtn button.primary{background:#0f172a;color:#fff;border-color:#0f172a}.iv-fpop .iv-fbtn [data-a=clear]{margin-right:auto;color:#b91c1c}
+/* v102: 지금 직원=초록 줄, 퇴사자=빨강 줄 */
+.iv-sheet tbody tr.iv-in td{background:#dcfce7}
+.iv-sheet tbody tr.iv-out td{background:#fecaca}
+.iv-sheet tr.iv-in td:nth-child(12){color:#15803d;font-weight:800}
+.iv-sheet tr.iv-out td:nth-child(12){color:#991b1b;font-weight:800}
+.iv-tone-f .iv-in{background:#dcfce7;color:#15803d}.iv-tone-f .iv-out{background:#fecaca;color:#991b1b}
+.iv-dup-note{color:#c2410c}

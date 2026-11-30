@@ -2963,7 +2963,6 @@ window.addEventListener('resize',()=>{if(idr&&idr.box&&!$('idrModal').classList.
 // v094: 면접DB (홍채민-DB 2024 + 김보경-DB 2026 합친 표 erp_interview_db) — 이름·전화번호 검색
 let ivCompanies=null,ivTotal=null,ivSetupErr='',ivSeq=0;
 const ivDigits=v=>String(v||'').replace(/\D/g,'');
-function ivEmpOf(ph){const d=ivDigits(ph);if(d.length<10)return null;return employees.find(e=>ivDigits(e.phone)===d)||null}
 async function ivLoadMeta(){
   if(ivTotal!==null||ivSetupErr)return;
   const {count,error}=await sb.from('erp_interview_db').select('id',{count:'exact',head:true});
@@ -2984,7 +2983,14 @@ const IV_COLS='id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender
 let ivHasHidden=true; // v098: hidden_at (지운 기록 숨김, SQL v098)
 let ivHasNames=true; // v096: created_by_name·updated_by_name 칸 (SQL v096)
 function ivSrcText(r){const by=r.created_by_name;if(r.import_batch!=='v094_엑셀')return by?by:'직접 추가';return `엑셀 ${r.src_sheet}`}
-function ivTone(r){const t=String((r.result||'')+' '+(r.memo||'')).replace(/\s+/g,'');if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격/.test(t))return 'red';if(/대기/.test(t))return 'blue';return ''} // v096: 결과 색
+let ivEmpCache={src:null,map:null};
+function ivEmpOf(ph){const d=ivDigits(ph);if(d.length<10)return null;if(ivEmpCache.src!==employees||ivEmpCache.n!==(employees||[]).length){const m=new Map();(employees||[]).forEach(e=>{const k=ivDigits(e.phone);if(k.length>=10&&(!m.has(k)||isTerminated(m.get(k))))m.set(k,e)});ivEmpCache={src:employees,n:(employees||[]).length,map:m}}return ivEmpCache.map.get(d)||null} // v102: 빠르게(전화번호 표)
+// v102: 지금 직원=초록(입사), 퇴사자=빨강(퇴사). 메모 '보류'·'예정'도 대기
+function ivTone(r){const emp=ivEmpOf(r.phone);if(emp)return isTerminated(emp)?'out':'in';
+  const res=String(r.result||'').replace(/\s+/g,''),t=res+' '+String(r.memo||'').replace(/\s+/g,'');
+  if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격|거절/.test(t))return 'red';
+  if(/퇴사/.test(res))return 'out';if(/입사|출근/.test(res)&&!/예정/.test(res))return 'in';
+  if(/대기|보류|예정/.test(t))return 'blue';return ''}
 function ivEditText(r){return r.updated_at?((r.updated_by_name||'')+' 고침 '+String(r.updated_at).slice(5,10).replace('-','/')).trim():''}
 let ivRows=new Map();
 async function ivSearch(){
@@ -3005,7 +3011,7 @@ async function ivSearch(){
 // v099: 결과별로 골라 보기 (전체/대기/취소·탈락/연락두절)
 let ivLast=null,ivToneSel='';
 try{ivToneSel=localStorage.getItem('erp_iv_tone')||''}catch(e){}
-const IV_TONES=[['','전체'],['blue','대기'],['red','취소·탈락'],['gray','연락두절']];
+const IV_TONES=[['','전체'],['in','직원(입사)'],['out','퇴사'],['blue','대기'],['red','취소·탈락'],['gray','연락두절']];
 // v101: 머리글 눌러 엑셀처럼 거르기·정렬
 const IV_FCOLS=[['company','지원 회사'],['name','이름'],['phone','전화번호'],['age','나이'],['gender','성별'],['visa','비자'],['area','사는 곳'],['channel','경로'],['apply_date','지원일'],['interview_date','면접일'],['result','결과'],['memo','메모'],['src','출처']];
 let ivColF={},ivSortK=null;
@@ -3044,19 +3050,19 @@ window.addEventListener('scroll',e=>{const p=$('ivFilterPop');if(p&&!p.contains(
 $('ivResults').addEventListener('click',e=>{const th=e.target.closest('[data-iv-col]');if(!th)return;e.stopPropagation();const p=$('ivFilterPop');if(p&&p.dataset.col===th.dataset.ivCol)ivCloseF();else ivOpenF(th)},true);
 function ivDraw(){
   if(!ivLast)return;const {q,raw,co,LIM}=ivLast,all=ivLast.rows;
-  const cnt={'':all.length,blue:0,red:0,gray:0};all.forEach(r=>{const t=ivTone(r);if(t)cnt[t]++});
+  const cnt={'':all.length,in:0,out:0,blue:0,red:0,gray:0};all.forEach(r=>{const t=ivTone(r);if(t)cnt[t]++});
   if(!IV_TONES.some(t=>t[0]===ivToneSel))ivToneSel='';
   const base=ivToneSel?all.filter(r=>ivTone(r)===ivToneSel):all;const rows=ivSortRows(base.filter(r=>ivPassF(r,null)));ivRows=new Map(all.map(r=>[String(r.id),r]));
   const chips=`<span class="iv-tone-f">${IV_TONES.map(([k,l])=>`<button type="button" data-iv-tone="${k}" class="${k?'iv-'+k:'iv-all'}${ivToneSel===k?' on':''}">${l} ${cnt[k]}</button>`).join('')}</span>`;
   const phCount=new Map();all.forEach(r=>{if(r.phone_digits&&r.phone_digits.length>=10)phCount.set(r.phone_digits,(phCount.get(r.phone_digits)||0)+1)});
-  $('ivSummary').innerHTML=`${chips}<span class="iv-sum-t">${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${all.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다</span>${ivFActive()?` <button type="button" class="iv-fclear" data-iv-fclear="1">머리글 거르기 풀기</button>`:''}`;
+  $('ivSummary').innerHTML=`${chips}<span class="iv-sum-t">${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${all.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다 · <b class="iv-dup-note">주황 번호</b> = 같은 번호가 여러 줄(여러 번 지원)</span>${ivFActive()?` <button type="button" class="iv-fclear" data-iv-fclear="1">머리글 거르기 풀기</button>`:''}`;
   if(!all.length){$('ivResults').innerHTML='<div class="empty iv-hint">찾는 기록이 없습니다.</div>';return}
   // v096: 엑셀처럼 표로
   const td=(v,c)=>`<td${c?` class="${c}"`:''}>${esc(v||'')}</td>`;
   $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th>${IV_FCOLS.map(([k,l])=>ivTh(k,l)).join('')}</tr></thead><tbody>${rows.length?'':`<tr class="iv-none"><td colspan="14">조건에 맞는 기록이 없습니다.</td></tr>`}${rows.map((r,i)=>{
     const emp=ivEmpOf(r.phone);const dup=r.phone_digits&&phCount.get(r.phone_digits)>1;
     const tip=r.raw&&r.raw!==r.memo?` title="엑셀 원문: ${esc(r.raw)}"`:'';
-    const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-co">${esc(r.company||'')}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}">${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
+    const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-co">${esc(r.company||'')}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}"${dup?` title="같은 번호가 ${phCount.get(r.phone_digits)}줄 있습니다 (여러 번 지원)"`:''}>${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}${r.updated_at?`<small>${esc(ivEditText(r))}</small>`:''}</td></tr>`}).join('')}</tbody></table></div>`;
 }
 // v095: 고치기·추가
 let ivEditId=null;
