@@ -1879,3 +1879,12 @@ body.site-locked .iv-nav{display:none!important}
 .iv-sheet tr.iv-out td:nth-child(12){color:#991b1b;font-weight:800}
 .iv-tone-f .iv-in{background:#dcfce7;color:#15803d}.iv-tone-f .iv-out{background:#fecaca;color:#991b1b}
 .iv-dup-note{color:#c2410c}
+/* v103: 면접DB 설명은 눌러야 보이게 */
+.iv-help{margin:0 0 8px;font-size:13px;color:#64748b}
+.iv-help summary{cursor:pointer;display:inline-block;padding:3px 10px;border:1px solid #e2e8f0;border-radius:99px;background:#fff;font-weight:600;list-style:none}
+.iv-help summary::-webkit-details-marker{display:none}
+.iv-help[open] summary{background:#f1f5f9}
+.iv-help p{margin:8px 0 0;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;line-height:1.6}
+.iv-sheet td:nth-child(10),.iv-sheet td:nth-child(11){white-space:normal}
+.iv-sheet .iv-srcc small{white-space:normal;word-break:keep-all;overflow-wrap:normal;font-size:11px}
+@media(min-width:901px){.iv-sheet th:nth-child(14){width:96px}}
