@@ -2979,34 +2979,66 @@ async function renderInterviewView(){
   if(ivSetupErr){$('ivSummary').textContent='';$('ivResults').innerHTML=`<div class="calendar-setup-notice">${esc(ivSetupErr)}</div>`;return}
   ivSearch();
 }
+const IV_COLS='id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw,import_batch,updated_at';
+let ivRows=new Map();
 async function ivSearch(){
   const raw=String($('ivSearch').value||'').trim(),co=$('ivCompany').value,seq=++ivSeq;
   const q=raw.replace(/[,()%*\\"']/g,' ').trim(),d=ivDigits(raw),hasName=/[가-힣a-zA-Z]/.test(q);
-  if(!q||(!hasName&&d.length<3)){$('ivSummary').textContent=`전체 ${(ivTotal||0).toLocaleString()}건`+(ivCompanies?.length?` · ${ivCompanies.length}개 회사`:'');$('ivResults').innerHTML='<div class="empty iv-hint">이름(2글자 이상) 또는 전화번호(3자리 이상)를 넣고 검색하세요.</div>';return}
-  if(hasName&&q.replace(/\s/g,'').length<2&&d.length<3){$('ivResults').innerHTML='<div class="empty iv-hint">이름은 2글자 이상 넣어 주세요.</div>';return}
-  $('ivResults').innerHTML='<div class="empty">찾는 중…</div>';
-  let qb=sb.from('erp_interview_db').select('id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw');
+  if(q&&!hasName&&d.length<3){$('ivResults').innerHTML='<div class="empty iv-hint">전화번호는 3자리 이상 넣어 주세요.</div>';return}
+  $('ivResults').innerHTML='<div class="empty iv-hint">찾는 중…</div>';
+  let qb=sb.from('erp_interview_db').select(IV_COLS);
   const ors=[];if(hasName)ors.push(`name.ilike.*${q.replace(/\s+/g,'*')}*`);if(d.length>=3)ors.push(`phone_digits.like.*${d}*`);
-  qb=qb.or(ors.join(','));if(co)qb=qb.eq('company',co);
-  const {data,error}=await qb.order('id',{ascending:true}).limit(500);
+  if(ors.length)qb=qb.or(ors.join(','));if(co)qb=qb.eq('company',co);
+  const LIM=q?500:3000;
+  const {data,error}=await qb.order('id',{ascending:false}).limit(LIM);
   if(seq!==ivSeq||currentTab!=='면접')return;
   if(error){$('ivResults').innerHTML=`<div class="calendar-setup-notice">검색하지 못했습니다: ${esc(error.message||error)}</div>`;return}
-  const rows=data||[];
-  // 같은 전화번호(없으면 이름)끼리 묶기
+  const rows=data||[];ivRows=new Map(rows.map(r=>[String(r.id),r]));
   const groups=new Map();rows.forEach(r=>{const k=r.phone_digits&&r.phone_digits.length>=10?'p'+r.phone_digits:'n'+(r.name||'')+'|'+r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
-  $('ivSummary').textContent=`'${raw}' 검색 · ${groups.size}명 · 기록 ${rows.length}건${rows.length>=500?' (500건까지만 보여줍니다. 더 자세히 넣어 주세요)':''}`;
-  if(!rows.length){$('ivResults').innerHTML='<div class="empty">찾는 기록이 없습니다.</div>';return}
+  $('ivSummary').textContent=`${q?`'${raw}' 검색`:'전체'}${co?' · '+co:''} · ${groups.size}명 · 기록 ${rows.length}건${rows.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''}`;
+  if(!rows.length){$('ivResults').innerHTML='<div class="empty iv-hint">찾는 기록이 없습니다.</div>';return}
   const pick=(list,f)=>{for(const r of list){if(r[f])return r[f]}return ''};
+  const F=[['age','나이',v=>v+'세'],['gender','성별'],['visa','비자'],['area','사는 곳'],['channel','경로'],['apply_date','지원일'],['interview_date','면접일'],['result','결과']];
   $('ivResults').innerHTML=[...groups.values()].map(list=>{
     const names=[...new Set(list.map(r=>r.name).filter(Boolean))];const ph=pick(list,'phone');const emp=ivEmpOf(ph);
-    const info=[pick(list,'age')?pick(list,'age')+'세':'',pick(list,'gender'),pick(list,'visa'),pick(list,'area')].filter(Boolean);
     const empB=emp?`<span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사자':'현재 직원'} · ${esc(siteOf(emp))}</span>`:'';
     return `<article class="iv-card"><div class="iv-head"><div><b class="iv-name">${esc(names.join(' / ')||'(이름 없음)')}</b>${ph?` <a class="iv-ph" href="tel:${esc(ivDigits(ph))}">${esc(ph)}</a>`:' <span class="iv-noph">전화번호 없음</span>'}</div><div class="iv-badges">${empB}${list.length>1?`<span class="b bl">기록 ${list.length}건</span>`:''}</div></div>
-      ${info.length?`<div class="iv-info">${info.map(esc).join(' · ')}</div>`:''}
-      <ul class="iv-recs">${list.map(r=>{const dt=[r.apply_date&&('지원 '+r.apply_date),r.interview_date&&('면접 '+r.interview_date)].filter(Boolean).join(' · ');const txt=[r.result,r.channel,r.memo].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' / ');
-        return `<li><div class="iv-rec-top">${r.company?`<span class="b wt">${esc(r.company)}</span>`:''}${dt?`<span class="iv-dt">${esc(dt)}</span>`:''}<span class="iv-src">${esc(r.src_file)} · ${esc(r.src_sheet)}</span></div>${txt?`<div class="iv-txt">${esc(txt)}</div>`:''}</li>`}).join('')}</ul></article>`}).join('');
+      <ul class="iv-recs">${list.map(r=>{const src=r.import_batch==='v094_엑셀'?`${r.src_file} · ${r.src_sheet} ${r.src_cell}`:'ERP에서 직접 추가';
+        const kv=F.filter(([f])=>r[f]).map(([f,l,fn])=>`<span><i>${l}</i>${esc(fn?fn(r[f]):r[f])}</span>`).join('');
+        return `<li><div class="iv-rec-top">${r.company?`<span class="b wt">${esc(r.company)}</span>`:''}${r.name&&names.length>1?`<b>${esc(r.name)}</b>`:''}<span class="iv-src">${esc(src)}${r.updated_at?' · 고침':''}</span><button type="button" class="ghost iv-edit-btn" data-iv-edit="${r.id}">고치기</button></div>
+          ${kv?`<div class="iv-kv">${kv}</div>`:''}${r.memo?`<div class="iv-txt"><i>메모</i>${esc(r.memo)}</div>`:''}${r.raw&&r.raw!==r.memo?`<div class="iv-raw-line"><i>엑셀 원문</i>${esc(r.raw)}</div>`:''}</li>`}).join('')}</ul></article>`}).join('');
 }
+// v095: 고치기·추가
+let ivEditId=null;
+const IV_FIELDS=[['ivfName','name'],['ivfPhone','phone'],['ivfCompany','company'],['ivfAge','age'],['ivfGender','gender'],['ivfVisa','visa'],['ivfArea','area'],['ivfChannel','channel'],['ivfResult','result'],['ivfApply','apply_date'],['ivfInterview','interview_date'],['ivfMemo','memo']];
+function ivFmtPhone(v){const d=ivDigits(v);if(d.length===11)return `${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`;if(d.length===10)return `${d.slice(0,3)}-${d.slice(3,6)}-${d.slice(6)}`;return String(v||'').trim()}
+function ivOpen(r){
+  ivEditId=r?r.id:null;$('ivModalTitle').textContent=r?'면접 기록 고치기':'면접 기록 새로 추가';$('ivfMsg').textContent='';
+  IV_FIELDS.forEach(([id,f])=>{$(id).value=r?(r[f]||''):''});
+  if(!r){const q=String($('ivSearch').value||'').trim();if(/[가-힣a-zA-Z]/.test(q))$('ivfName').value=q;else if(ivDigits(q).length>=10)$('ivfPhone').value=ivFmtPhone(q);$('ivfCompany').value=$('ivCompany').value||'';$('ivfApply').value=ymdLocal(today())}
+  $('ivfSrc').value=r?(r.import_batch==='v094_엑셀'?`${r.src_file} · ${r.src_sheet} ${r.src_cell}`:'ERP에서 직접 추가'):'ERP에서 직접 추가';
+  const showRaw=!!(r&&r.raw);show($('ivfRawBox'),showRaw);$('ivfRaw').textContent=showRaw?r.raw:'';
+  $('ivCoList').innerHTML=(ivCompanies||[]).map(c=>`<option value="${esc(c)}">`).join('');
+  show($('ivModal'),true);setTimeout(()=>$('ivfName').focus(),30);
+}
+function ivClose(){show($('ivModal'),false);ivEditId=null}
+async function ivSave(e){
+  e.preventDefault();const obj={};IV_FIELDS.forEach(([id,f])=>{const v=String($(id).value||'').trim();obj[f]=v||null});
+  if(!obj.name){$('ivfMsg').textContent='이름을 넣어 주세요.';return}
+  if(obj.phone)obj.phone=ivFmtPhone(obj.phone);if(obj.age)obj.age=ivDigits(obj.age)||null;
+  $('ivSave').disabled=true;$('ivfMsg').textContent='저장 중…';
+  try{
+    const res=ivEditId?await sb.from('erp_interview_db').update(obj).eq('id',ivEditId).select('id'):await sb.from('erp_interview_db').insert(obj).select('id');
+    if(res.error)throw res.error;if(!res.data||!res.data.length)throw new Error('저장 권한이 없습니다. (v095 SQL 설치가 필요하거나 전체 회사 계정이 아닙니다)');
+    const added=!ivEditId;ivClose();ivTotal=null;ivSetupErr='';await ivLoadMeta();
+    if(added&&!String($('ivSearch').value||'').trim())$('ivSearch').value=obj.phone||obj.name;
+    ivSearch();
+  }catch(err){$('ivfMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
+  finally{$('ivSave').disabled=false}
+}
+$('ivAdd').onclick=()=>ivOpen(null);$('ivClose').onclick=ivClose;$('ivCancel').onclick=ivClose;$('ivEditForm').onsubmit=ivSave;
+$('ivResults').addEventListener('click',e=>{const b=e.target.closest('[data-iv-edit]');if(b){const r=ivRows.get(b.dataset.ivEdit);if(r)ivOpen(r)}});
 $('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
-{let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(ivSearch,350)}}
+{let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{const v=String($('ivSearch').value||'').trim();if(!v||/[가-힣a-zA-Z]{2,}/.test(v)||ivDigits(v).length>=3)ivSearch()},350)}}
 $('ivCompany').onchange=ivSearch;
 })();

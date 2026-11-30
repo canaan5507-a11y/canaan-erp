@@ -1717,3 +1717,21 @@ body.site-locked .company-chips{display:none}
 .iv-txt{font-size:13px;margin-top:3px;white-space:pre-wrap;word-break:break-word}
 @media(max-width:600px){.iv-results{grid-template-columns:1fr}.iv-tools select{flex:1 1 auto}.iv-src{margin-left:0;width:100%}}
 body.site-locked .iv-nav{display:none!important}
+/* v095: 면접DB 모든 칸 보기·고치기 */
+.iv-tools #ivAdd{white-space:nowrap}
+.iv-rec-top .iv-edit-btn{padding:4px 10px;font-size:12px}
+.iv-kv{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;margin-top:5px}
+.iv-kv i,.iv-txt i,.iv-raw-line i{font-style:normal;color:#94a3b8;font-size:11px;font-weight:700;margin-right:4px}
+.iv-raw-line{font-size:12px;color:#64748b;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.iv-modal-card{width:min(760px,96vw)}
+.iv-edit{margin-top:12px}
+.iv-raw{font-size:12px;color:#475569;background:#f8fafc;border-radius:10px;padding:9px 11px}
+.iv-raw div{white-space:pre-wrap;word-break:break-word;margin-top:4px}
+@media(max-width:600px){.iv-tools #ivAdd{flex:1 1 100%}}
+.iv-tools button{min-height:42px}
+.iv-rec-top .iv-edit-btn{margin-left:4px;min-height:0}
+@media(max-width:600px){.iv-rec-top{display:grid;grid-template-columns:auto 1fr auto;align-items:center}.iv-rec-top .iv-src{grid-column:1/-1;grid-row:2;width:auto}.iv-rec-top .iv-edit-btn{grid-column:3;grid-row:1;justify-self:end}}
+@media(max-width:600px){#ivModal{padding:10px}.iv-modal-card{width:100%;padding:16px}.form-grid.iv-edit{grid-template-columns:1fr 1fr}.form-grid.iv-edit .wide,.form-grid.iv-edit label:first-child,.form-grid.iv-edit label:nth-child(2){grid-column:1/-1}}
+#ivModal .iv-modal-card{box-sizing:border-box;overflow-x:hidden}
+#ivModal .iv-edit label,#ivModal .iv-edit input,#ivModal .iv-edit select,#ivModal .iv-edit textarea{min-width:0;width:100%;box-sizing:border-box}
+@media(max-width:600px){#ivModal .iv-modal-card{padding:16px!important}#ivModal .form-grid.iv-edit{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
