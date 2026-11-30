@@ -3409,9 +3409,17 @@ function pyCompute(){
   pyRes={rows,extraG,hol}}
 function pyFinal(x){ // 고른 결과로 그날 값
   if(!x)return null;if(x.pick==='g'&&!x.c.none)return{...x.c};return{...x.s,tr:x.st,night:(x.s.심야>0)&&pyKind(x.d,pyRes.hol)==='평'}} // 기본은 세원 파일 값(사용자 결정), '기록대로' 고른 날만 출퇴근 계산값
-function pyNightWeeks(row){const hol=pyRes.hol,days=pyS.days,wk=new Map();
-  days.forEach((d,i)=>{const dt=new Date(d+'T00:00:00'),w=dt.getDay();if(w===0||w===6||hol.has(d))return;const mon=new Date(dt);mon.setDate(dt.getDate()-(w-1));const k=pyYmd(mon);const a=wk.get(k)||[];const x=row.cells[i];a.push(!!(x&&(x.c.none?pyFinal(x)?.night:x.c.night)));wk.set(k,a)});
-  return[...wk.entries()].map(([k,a])=>({k,a,ok:a.length>=3&&a.every(Boolean)}))}
+// 야간 만근 주(9월 도급비·4~10월과 맞춰 봄): 월~금 한 주는 평일이 3일 이상 들어 있는 달에 지급(9/28~30 주는 9월, 9/1~4 주도 9월).
+// 그 달 안의 평일만 봄. 공휴일·연차·유급·안 나온 날은 빼고(9월 신건수: 야간 3일+쉰 2일도 1주), 나머지 날이 모두 야간이면 1주 = 100,000(AB 5만 + AC 5만). 야간·주간이 섞인 주는 '일할 확인'으로 표시만.
+function pyNightWeeks(row){const hol=pyRes.hol,y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-1,first=new Date(y,m,1),last=new Date(y,m+1,0),idx=new Map(pyS.days.map((d,i)=>[d,i])),pref=pyPref();
+  const st=d=>{if(hol.has(d))return'h';const i=idx.get(d),x=i!=null?row.cells[i]:null;if(x&&/(년차|연차|유급|경조|휴가)/.test(x.s.근태||''))return'h';
+    if(x&&!x.c.none)return x.c.night?'n':'d';if(x)return pyFinal(x)?.night?'n':(x.s.기본||x.s.잔업||x.s.특근?'d':'-');
+    const io=row.g?.days[d];if(io&&io.i){const c=pyCalc(d,io,hol,pref);return c.none?'-':c.night?'n':'d'}return'-'};
+  const out=[];const mon=new Date(first);mon.setDate(first.getDate()-((first.getDay()+6)%7));
+  for(;mon<=last;mon.setDate(mon.getDate()+7)){const wd=[0,1,2,3,4].map(k=>{const d=new Date(mon);d.setDate(mon.getDate()+k);return d}).filter(d=>d.getMonth()===m);if(wd.length<3)continue;
+    const a=wd.map(d=>st(pyYmd(d))),work=a.filter(v=>v==='n'||v==='d');const n=work.filter(v=>v==='n').length;
+    out.push({k:pyYmd(mon),a,ok:n>0&&n===work.length,part:n>0&&n<work.length})}
+  return out}
 const pyFmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
 function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i.toTimeString().slice(0,5):'-'}~${x.io.o?x.io.o.toTimeString().slice(0,5):'-'}`:'가치업 기록 없음';
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
@@ -3448,19 +3456,19 @@ function renderPayView(){
   else{
     const rows=R.rows.map(r=>{const c={조:0,정:0,잔:0};r.cells.forEach(x=>{const f=pyFinal(x);if(f)(f.tr||[]).forEach(k=>c[k]++)});
       const sf={조:r.sum.조출||0,정:r.sum.정퇴||0,잔:r.sum.잔퇴||0};const sd={조:0,정:0,잔:0};r.cells.forEach(x=>x&&x.st.forEach(k=>sd[k]++));
-      const wk=pyNightWeeks(r),nw=wk.filter(w=>w.ok).length,amt=nw*PY_NIGHT_WEEK,ab=Math.floor(amt/2/10)*10;
-      return{r,c,sf,sd,wk,nw,amt,ab,ac:amt-ab,money:c.조*PY_TR.조+c.정*PY_TR.정+c.잔*PY_TR.잔}});
+      const wk=pyNightWeeks(r),nw=wk.filter(w=>w.ok).length,amt=nw*PY_NIGHT_WEEK,ab=amt/2,money=c.조*PY_TR.조+c.정*PY_TR.정+c.잔*PY_TR.잔;
+      return{r,c,sf,sd,wk,nw,amt,ab,ac:amt-ab+money,money}});
     const cell=(k,o)=>{const a=o.c[k],b=o.sd[k],s=o.sf[k];const bad=a!==b||(s!==b&&o.r.sum.조출!=null);return`<td class="${bad?'ng':''}">${a}${a!==b?`<small>세원 ${b}</small>`:''}${s!==b&&o.r.sum.조출!=null?`<small>합계칸 ${s}</small>`:''}</td>`};
     const T=rows.reduce((a,o)=>(a.m+=o.money,a.n+=o.amt,a),{m:0,n:0});
-    $('pyOut').innerHTML=`<p class="py-help">맞춘 결과(고른 것 반영)로 센 횟수입니다. 조기·잔업교통비 5,000원, 정시교통비 2,000원. 야간교통비는 평일(공휴일 빼고) 야간을 다 한 주마다 100,000원, 합계를 반씩 두 칸(AB·AC)에 넣습니다. 주 칸: ● 야간 ○ 아님.</p>
+    $('pyOut').innerHTML=`<p class="py-help">맞춘 결과(고른 것 반영)로 센 횟수입니다. 조기·잔업교통비 5,000원, 정시교통비 2,000원. 야간교통비는 평일 야간을 다 한 주마다 100,000원(AB 50,000 + AC 50,000). 한 주는 평일이 3일 이상 들어 있는 달에 셉니다(예: 9/28~30 주는 9월). 공휴일·연차는 빼고 봅니다. 주 칸: ● 야간 ○ 주간 – 쉬는 날, <span class="pt">주황</span> = 야간·주간이 섞인 주(일할인지 확인). AC 칸에는 조·정·잔 금액도 더합니다.</p>
     <div class="py-bar"><span>교통비 합계 <b>${T.m.toLocaleString()}원</b> · 야간교통비 합계 <b>${T.n.toLocaleString()}원</b></span><button type="button" class="primary sm" id="pyTrX">교통비 엑셀 받기</button></div>
-    <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 세원 파일과 다름)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주</th><th colspan="2">야간교통비</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB</th><th>AC</th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b></td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.ok?'ok':''}" title="${esc(w.k)} 주">${w.a.map(v=>v?'●':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 세원 파일과 다름)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주</th><th colspan="2">도급비 칸</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB 기능수당<br><small>야간 반</small></th><th>AC 교통비<br><small>야간 반+조정잔</small></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b></td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.ok?'ok':w.part?'pt':''}" title="${esc(w.k)} 주${w.part?' · 야간·주간 섞임(일할 확인)':''}">${w.a.map(v=>v==='n'?'●':v==='h'?'–':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주${o.wk.some(w=>w.part)?'<small class="pt">일할 확인</small>':''}</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
     pyRes.tr=rows}}
 async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');const wb=new ExcelJS.Workbook(),W='일월화수목금토',ym=pyS.from.slice(0,7).replace('-','');
   if(kind==='list'){const ws=wb.addWorksheet('다른 날');ws.addRow(['날짜','이름','출근','퇴근','다른 칸','세원 잔업','세원 특근','세원 특잔','세원 심야','세원 공제','세원 교통비','기록 잔업','기록 특근','기록 특잔','기록 심야','기록 공제','기록 교통비','고른 것']);
     pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;const t=d=>d?d.toTimeString().slice(0,5):'';ws.addRow([`${x.d}(${W[new Date(x.d+'T00:00:00').getDay()]})`,r.name,t(x.io?.i),t(x.io?.o),x.diff.join(','),...PY_F.map(f=>x.s[f]||0),x.st.join('/'),...PY_F.map(f=>x.c[f]||0),x.c.none?x.c.code:x.c.tr.join('/'),x.pick==='g'?'기록대로':x.pick==='s'?'세원대로':''])}))
     ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=11)}
-  else{renderPayView();const ws=wb.addWorksheet('교통비');ws.addRow(['이름','조기','정시','잔업','조·정·잔 금액','야간 만근 주','야간교통비 AB','야간교통비 AC']);(pyRes.tr||[]).forEach(o=>ws.addRow([o.r.name,o.c.조,o.c.정,o.c.잔,o.money,o.nw,o.ab,o.ac]));ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=13)}
+  else{renderPayView();const ws=wb.addWorksheet('교통비');ws.addRow(['이름','조기','정시','잔업','조·정·잔 금액','야간 만근 주','AB 기능수당(야간 반)','AC 교통비(야간 반+조정잔)','일할 확인']);(pyRes.tr||[]).forEach(o=>ws.addRow([o.r.name,o.c.조,o.c.정,o.c.잔,o.money,o.nw,o.ab,o.ac,o.wk.some(w=>w.part)?'야간·주간 섞인 주 있음':'']));ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=13)}
   const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'가치업 맞춰보기':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 async function pyLoadS(f){if(!f)return;pyMsg('세원 파일을 읽는 중…');try{pyS=pyParseS(await pyRows(f));$('pyNameS').textContent=`✓ ${f.name} · ${pyS.ppl.length}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
 async function pyLoadG(files){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');try{const m=pyG||new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');pyG=m;$('pyNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
