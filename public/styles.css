@@ -1693,3 +1693,27 @@ body.site-locked .company-chips{display:none}
 .leave-roster th.lsort i.si{display:inline-flex;flex-direction:column;justify-content:center;vertical-align:middle;margin-left:4px;line-height:1;gap:1px}
 .leave-roster th.lsort i.si b{font-size:9px;line-height:9px;font-weight:400;color:#a3b1c2}
 .leave-roster th.lsort i.si.asc b:first-child,.leave-roster th.lsort i.si.desc b:last-child{color:#1d4ed8}
+
+/* v094: 면접DB */
+.iv-tools{display:flex;gap:8px;flex-wrap:wrap;padding:12px;margin-bottom:10px;background:#fff;border:1px solid #e2e8f0;border-radius:16px}
+.iv-tools input{flex:1 1 280px;min-width:0;font-size:16px;padding:11px 12px}
+.iv-tools select{flex:0 0 auto;min-width:130px}
+.iv-tools button{flex:0 0 auto;padding:0 18px}
+.iv-summary{font-size:13px;color:#64748b;font-weight:800;margin:4px 4px 10px}
+.iv-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px;align-items:start}
+.iv-hint{grid-column:1/-1}
+.iv-card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:12px 14px}
+.iv-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.iv-name{font-size:17px}
+.iv-ph{font-weight:800;color:#1d4ed8;text-decoration:none;white-space:nowrap;margin-left:6px}
+.iv-noph{font-size:12px;color:#94a3b8;margin-left:6px}
+.iv-badges{display:flex;gap:4px;flex-wrap:wrap}
+.iv-info{font-size:13px;color:#475569;margin-top:4px}
+.iv-recs{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.iv-recs li{background:#f8fafc;border-radius:10px;padding:7px 9px}
+.iv-rec-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
+.iv-dt{color:#334155;font-weight:700}
+.iv-src{margin-left:auto;color:#94a3b8}
+.iv-txt{font-size:13px;margin-top:3px;white-space:pre-wrap;word-break:break-word}
+@media(max-width:600px){.iv-results{grid-template-columns:1fr}.iv-tools select{flex:1 1 auto}.iv-src{margin-left:0;width:100%}}
+body.site-locked .iv-nav{display:none!important}
