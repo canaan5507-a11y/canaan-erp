@@ -2988,7 +2988,7 @@ function ivEmpOf(ph){const d=ivDigits(ph);if(d.length<10)return null;if(ivEmpCac
 // v102: 지금 직원=초록(입사), 퇴사자=빨강(퇴사). 메모 '보류'·'예정'도 대기
 function ivTone(r){const emp=ivEmpOf(r.phone);if(emp)return isTerminated(emp)?'out':'in';
   const res=String(r.result||'').replace(/\s+/g,''),t=res+' '+String(r.memo||'').replace(/\s+/g,'');
-  if(/연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray';if(/취소|포기|탈락|불합격|거절/.test(t))return 'red';
+  if(/부재|연락두절|연락안됨|연락안됌|연락X|연락x/.test(t))return 'gray'; /* v105: 연락두절 → 부재로 통일 */if(/취소|포기|탈락|불합격|거절/.test(t))return 'red';
   if(/퇴사/.test(res))return 'out';if(/입사|출근/.test(res)&&!/예정/.test(res))return 'in';
   if(/대기|보류|예정/.test(t))return 'blue';return ''}
 function ivEditText(r){if(!r.updated_at)return '';const m=String(r.updated_at).slice(5,10).split('-');return ((r.updated_by_name||'')+' 수정'+(+m[0])+'/'+(+m[1])).trim()} // v103: '가나안 수정11/30'
@@ -3011,7 +3011,7 @@ async function ivSearch(){
 // v099: 결과별로 골라 보기 (전체/대기/취소·탈락/연락두절)
 let ivLast=null,ivToneSel='';
 try{ivToneSel=localStorage.getItem('erp_iv_tone')||''}catch(e){}
-const IV_TONES=[['','전체'],['in','직원(입사)'],['out','퇴사'],['blue','대기'],['red','취소·탈락'],['gray','연락두절']];
+const IV_TONES=[['','전체'],['in','직원(입사)'],['out','퇴사'],['blue','대기'],['red','취소·탈락'],['gray','부재']];
 // v101: 머리글 눌러 엑셀처럼 거르기·정렬
 const IV_FCOLS=[['company','지원 회사'],['name','이름'],['phone','전화번호'],['age','나이'],['gender','성별'],['visa','비자'],['area','사는 곳'],['channel','경로'],['apply_date','지원일'],['interview_date','면접일'],['result','결과'],['memo','메모'],['src','출처']];
 let ivColF={},ivSortK=null;
