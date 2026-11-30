@@ -3000,10 +3000,21 @@ async function ivSearch(){
     if(ivHasHidden&&/hidden_at/.test(m)){ivHasHidden=false;continue}if(ivHasNames&&/by_name/.test(m)){ivHasNames=false;continue}break}
   if(seq!==ivSeq||currentTab!=='면접')return;
   if(error){$('ivResults').innerHTML=`<div class="calendar-setup-notice">검색하지 못했습니다: ${esc(error.message||error)}</div>`;return}
-  const rows=data||[];ivRows=new Map(rows.map(r=>[String(r.id),r]));
-  const phCount=new Map();rows.forEach(r=>{if(r.phone_digits&&r.phone_digits.length>=10)phCount.set(r.phone_digits,(phCount.get(r.phone_digits)||0)+1)});
-  $('ivSummary').innerHTML=`${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${rows.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다 <span class="iv-legend"><i class="iv-red">취소·탈락</i><i class="iv-blue">대기</i><i class="iv-gray">연락두절</i></span>`;
-  if(!rows.length){$('ivResults').innerHTML='<div class="empty iv-hint">찾는 기록이 없습니다.</div>';return}
+  ivLast={rows:data||[],q,raw,co,LIM};ivDraw();
+}
+// v099: 결과별로 골라 보기 (전체/대기/취소·탈락/연락두절)
+let ivLast=null,ivToneSel='';
+try{ivToneSel=localStorage.getItem('erp_iv_tone')||''}catch(e){}
+const IV_TONES=[['','전체'],['blue','대기'],['red','취소·탈락'],['gray','연락두절']];
+function ivDraw(){
+  if(!ivLast)return;const {q,raw,co,LIM}=ivLast,all=ivLast.rows;
+  const cnt={'':all.length,blue:0,red:0,gray:0};all.forEach(r=>{const t=ivTone(r);if(t)cnt[t]++});
+  if(!IV_TONES.some(t=>t[0]===ivToneSel))ivToneSel='';
+  const rows=ivToneSel?all.filter(r=>ivTone(r)===ivToneSel):all;ivRows=new Map(all.map(r=>[String(r.id),r]));
+  const chips=`<span class="iv-tone-f">${IV_TONES.map(([k,l])=>`<button type="button" data-iv-tone="${k}" class="${k?'iv-'+k:'iv-all'}${ivToneSel===k?' on':''}">${l} ${cnt[k]}</button>`).join('')}</span>`;
+  const phCount=new Map();all.forEach(r=>{if(r.phone_digits&&r.phone_digits.length>=10)phCount.set(r.phone_digits,(phCount.get(r.phone_digits)||0)+1)});
+  $('ivSummary').innerHTML=`${chips}<span class="iv-sum-t">${esc(q?`'${raw}' 검색`:'전체')}${co?' · '+esc(co):''} · ${rows.length}건${all.length>=LIM?` (${LIM}건까지만 보여줍니다. 더 자세히 넣어 주세요)`:''} · 줄을 누르면 고칠 수 있습니다</span>`;
+  if(!rows.length){$('ivResults').innerHTML=`<div class="empty iv-hint">${all.length?'이 결과인 기록이 없습니다.':'찾는 기록이 없습니다.'}</div>`;return}
   // v096: 엑셀처럼 표로
   const td=(v,c)=>`<td${c?` class="${c}"`:''}>${esc(v||'')}</td>`;
   $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th><th>지원 회사</th><th>이름</th><th>전화번호</th><th>나이</th><th>성별</th><th>비자</th><th>사는 곳</th><th>경로</th><th>지원일</th><th>면접일</th><th>결과</th><th class="iv-memo">메모</th><th>출처</th></tr></thead><tbody>${rows.map((r,i)=>{
@@ -3057,6 +3068,7 @@ $('ivResults').addEventListener('click',e=>{const b=e.target.closest('[data-iv-e
 $('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
 {let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{const v=String($('ivSearch').value||'').trim();if(!v||/[가-힣a-zA-Z]{2,}/.test(v)||ivDigits(v).length>=3)ivSearch()},350)}}
 $('ivCompany').onchange=ivSearch;
+$('ivSummary').addEventListener('click',e=>{const b=e.target.closest('[data-iv-tone]');if(!b)return;ivToneSel=b.dataset.ivTone;try{localStorage.setItem('erp_iv_tone',ivToneSel)}catch(_){}ivDraw()}); // v099
 
 // ===== v097: 삼우1·2공장 입퇴사·부서이동 공문 자동 만들기 (양식: ㈜시온산업 → ㈜ 삼우) =====
 const NT_SITES=['삼우1공장','삼우2공장'];
