@@ -1032,7 +1032,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('leaveUseModal
 
 // ===== 가나안ERP (v001): 회사 구분 · 대시보드 · 서류 체크 · 부서 관리 · 엑셀 가져오기 =====
 const COMPANIES=['세원','대한전선','삼우1공장','삼우2공장','충주','석문']; // v052: 삼우 4곳 추가
-const TAB_LABELS={'대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식'};
+const TAB_LABELS={'대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB'};
 function siteOf(e){return e?.site||'세원'}
 // v053: 회사 칩 여러 개 같이 보기 (companyPick 2곳 이상이면 currentCompany='전체' + 고른 회사만)
 let companyPick=[];
@@ -1042,7 +1042,7 @@ function dashName(e){return (currentCompany==='전체'?`<span class="dn-co">${es
 function companyLabel(){return companyPick.length?companyPick.join(' + '):currentCompany==='전체'?'전체 회사':currentCompany}
 function tabLabel(){return TAB_LABELS[currentTab]||currentTab}
 function updateHeader(){
-  $('companyChips')?.classList.toggle('forms-hide',currentTab==='서식'); // v066: 서류 양식은 자체 회사 버튼 사용
+  $('companyChips')?.classList.toggle('forms-hide',currentTab==='서식'||currentTab==='면접'); // v066: 서류 양식은 자체 회사 버튼 사용
   if($('pageTitle'))$('pageTitle').textContent=tabLabel();
   if($('subtitle'))$('subtitle').textContent=`${companyLabel()} · ${today().getFullYear()}년 ${today().getMonth()+1}월 ${today().getDate()}일`;
   {const m=document.querySelector('#companyChips [data-company="__multi"]');if(m){m.classList.toggle('on',chipMulti);m.textContent=chipMulti?'같이 보기 ✓':'같이 보기'}}
@@ -1057,7 +1057,7 @@ function setCompany(c,pick){if(lockedSite){c=lockedSite;pick=null}companyPick=pi
 // v053: 칩을 누르면 더하기/빼기 (전체 회사 칩은 처음으로)
 let chipMulti=false; // v060: '같이 보기'를 켰을 때만 여러 회사 같이 고르기
 function toggleCompanyChip(c){if(c==='__multi'){chipMulti=!chipMulti;if(!chipMulti&&companyPick.length)setCompany('전체');else updateHeader();return}if(lockedSite||c==='전체'||!COMPANIES.includes(c)||!chipMulti)return setCompany(c);const cur=companyPick.length?[...companyPick]:currentCompany==='전체'?[]:[currentCompany];const next=cur.includes(c)?cur.filter(x=>x!==c):[...cur,c];if(next.length>1)return setCompany('전체',next);setCompany(next[0]||'전체')}
-function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
+function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
 function showErpView(id){
   hideErpViews();
   show($('statsSection'),false);show($('employeeSection'),false);show($('toolbarSection'),false);
@@ -1629,7 +1629,7 @@ function initLeaveView(){
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
 }
-function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
+function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
 function cardHtml(e){
   const mainPhoto=e.photo_url||'';
   const photo=mainPhoto
@@ -2959,4 +2959,54 @@ $('idrRn').oninput=()=>{idrRnInfo();const d=digitsOf($('idrRn').value);if(d.leng
 $('idrRnAlt').onclick=e=>{const b=e.target.closest('[data-idr-alt]');if(b)idrSetRn(b.dataset.idrAlt,false)};
 $('idrBox').addEventListener('pointerdown',e=>idrDrag(e,e.target.id==='idrHandle'?'size':'move'));
 window.addEventListener('resize',()=>{if(idr&&idr.box&&!$('idrModal').classList.contains('hidden'))idrPlaceBox()});
+// v094: 면접DB (홍채민-DB 2024 + 김보경-DB 2026 합친 표 erp_interview_db) — 이름·전화번호 검색
+let ivCompanies=null,ivTotal=null,ivSetupErr='',ivSeq=0;
+const ivDigits=v=>String(v||'').replace(/\D/g,'');
+function ivEmpOf(ph){const d=ivDigits(ph);if(d.length<10)return null;return employees.find(e=>ivDigits(e.phone)===d)||null}
+async function ivLoadMeta(){
+  if(ivTotal!==null||ivSetupErr)return;
+  const {count,error}=await sb.from('erp_interview_db').select('id',{count:'exact',head:true});
+  if(error){ivSetupErr=/erp_interview_db|relation|schema cache|does not exist/i.test(error.message||'')?'면접DB 표가 아직 없습니다. Supabase에서 가나안ERP_v094_1_설치.sql, 2_자료넣기.sql을 실행해 주세요.':('면접DB를 불러오지 못했습니다: '+(error.message||error));return}
+  ivTotal=count||0;
+  const {data}=await sb.rpc('erp_interview_companies');ivCompanies=(data||[]).map(r=>r.company).filter(Boolean);
+  const sel=$('ivCompany');const cur=sel.value;sel.innerHTML='<option value="">모든 회사</option>'+ivCompanies.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');sel.value=ivCompanies.includes(cur)?cur:'';
+}
+async function renderInterviewView(){
+  if(currentTab!=='면접')return;
+  if(lockedSite){setTimeout(()=>goTab('대시보드'),0);return} // 한 회사만 보는 계정은 못 봄
+  showErpView('interviewView');show($('addBtn'),false);
+  await ivLoadMeta();if(currentTab!=='면접')return;
+  if(ivSetupErr){$('ivSummary').textContent='';$('ivResults').innerHTML=`<div class="calendar-setup-notice">${esc(ivSetupErr)}</div>`;return}
+  ivSearch();
+}
+async function ivSearch(){
+  const raw=String($('ivSearch').value||'').trim(),co=$('ivCompany').value,seq=++ivSeq;
+  const q=raw.replace(/[,()%*\\"']/g,' ').trim(),d=ivDigits(raw),hasName=/[가-힣a-zA-Z]/.test(q);
+  if(!q||(!hasName&&d.length<3)){$('ivSummary').textContent=`전체 ${(ivTotal||0).toLocaleString()}건`+(ivCompanies?.length?` · ${ivCompanies.length}개 회사`:'');$('ivResults').innerHTML='<div class="empty iv-hint">이름(2글자 이상) 또는 전화번호(3자리 이상)를 넣고 검색하세요.</div>';return}
+  if(hasName&&q.replace(/\s/g,'').length<2&&d.length<3){$('ivResults').innerHTML='<div class="empty iv-hint">이름은 2글자 이상 넣어 주세요.</div>';return}
+  $('ivResults').innerHTML='<div class="empty">찾는 중…</div>';
+  let qb=sb.from('erp_interview_db').select('id,src_file,src_sheet,src_cell,name,phone,phone_digits,age,gender,visa,company,area,channel,apply_date,interview_date,result,memo,raw');
+  const ors=[];if(hasName)ors.push(`name.ilike.*${q.replace(/\s+/g,'*')}*`);if(d.length>=3)ors.push(`phone_digits.like.*${d}*`);
+  qb=qb.or(ors.join(','));if(co)qb=qb.eq('company',co);
+  const {data,error}=await qb.order('id',{ascending:true}).limit(500);
+  if(seq!==ivSeq||currentTab!=='면접')return;
+  if(error){$('ivResults').innerHTML=`<div class="calendar-setup-notice">검색하지 못했습니다: ${esc(error.message||error)}</div>`;return}
+  const rows=data||[];
+  // 같은 전화번호(없으면 이름)끼리 묶기
+  const groups=new Map();rows.forEach(r=>{const k=r.phone_digits&&r.phone_digits.length>=10?'p'+r.phone_digits:'n'+(r.name||'')+'|'+r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
+  $('ivSummary').textContent=`'${raw}' 검색 · ${groups.size}명 · 기록 ${rows.length}건${rows.length>=500?' (500건까지만 보여줍니다. 더 자세히 넣어 주세요)':''}`;
+  if(!rows.length){$('ivResults').innerHTML='<div class="empty">찾는 기록이 없습니다.</div>';return}
+  const pick=(list,f)=>{for(const r of list){if(r[f])return r[f]}return ''};
+  $('ivResults').innerHTML=[...groups.values()].map(list=>{
+    const names=[...new Set(list.map(r=>r.name).filter(Boolean))];const ph=pick(list,'phone');const emp=ivEmpOf(ph);
+    const info=[pick(list,'age')?pick(list,'age')+'세':'',pick(list,'gender'),pick(list,'visa'),pick(list,'area')].filter(Boolean);
+    const empB=emp?`<span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사자':'현재 직원'} · ${esc(siteOf(emp))}</span>`:'';
+    return `<article class="iv-card"><div class="iv-head"><div><b class="iv-name">${esc(names.join(' / ')||'(이름 없음)')}</b>${ph?` <a class="iv-ph" href="tel:${esc(ivDigits(ph))}">${esc(ph)}</a>`:' <span class="iv-noph">전화번호 없음</span>'}</div><div class="iv-badges">${empB}${list.length>1?`<span class="b bl">기록 ${list.length}건</span>`:''}</div></div>
+      ${info.length?`<div class="iv-info">${info.map(esc).join(' · ')}</div>`:''}
+      <ul class="iv-recs">${list.map(r=>{const dt=[r.apply_date&&('지원 '+r.apply_date),r.interview_date&&('면접 '+r.interview_date)].filter(Boolean).join(' · ');const txt=[r.result,r.channel,r.memo].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' / ');
+        return `<li><div class="iv-rec-top">${r.company?`<span class="b wt">${esc(r.company)}</span>`:''}${dt?`<span class="iv-dt">${esc(dt)}</span>`:''}<span class="iv-src">${esc(r.src_file)} · ${esc(r.src_sheet)}</span></div>${txt?`<div class="iv-txt">${esc(txt)}</div>`:''}</li>`}).join('')}</ul></article>`}).join('');
+}
+$('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
+{let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(ivSearch,350)}}
+$('ivCompany').onchange=ivSearch;
 })();
