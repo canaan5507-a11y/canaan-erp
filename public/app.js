@@ -1032,7 +1032,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('leaveUseModal
 
 // ===== 가나안ERP (v001): 회사 구분 · 대시보드 · 서류 체크 · 부서 관리 · 엑셀 가져오기 =====
 const COMPANIES=['세원','대한전선','삼우1공장','삼우2공장','충주','석문']; // v052: 삼우 4곳 추가
-const TAB_LABELS={'대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB'};
+const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB'};
 function siteOf(e){return e?.site||'세원'}
 // v053: 회사 칩 여러 개 같이 보기 (companyPick 2곳 이상이면 currentCompany='전체' + 고른 회사만)
 let companyPick=[];
@@ -1042,7 +1042,7 @@ function dashName(e){return (currentCompany==='전체'?`<span class="dn-co">${es
 function companyLabel(){return companyPick.length?companyPick.join(' + '):currentCompany==='전체'?'전체 회사':currentCompany}
 function tabLabel(){return TAB_LABELS[currentTab]||currentTab}
 function updateHeader(){
-  $('companyChips')?.classList.toggle('forms-hide',currentTab==='서식'||currentTab==='면접'); // v066: 서류 양식은 자체 회사 버튼 사용
+  $('companyChips')?.classList.toggle('forms-hide',currentTab==='서식'||currentTab==='면접'||currentTab==='공문'); // v066: 서류 양식은 자체 회사 버튼 사용
   if($('pageTitle'))$('pageTitle').textContent=tabLabel();
   if($('subtitle'))$('subtitle').textContent=`${companyLabel()} · ${today().getFullYear()}년 ${today().getMonth()+1}월 ${today().getDate()}일`;
   {const m=document.querySelector('#companyChips [data-company="__multi"]');if(m){m.classList.toggle('on',chipMulti);m.textContent=chipMulti?'같이 보기 ✓':'같이 보기'}}
@@ -1051,13 +1051,14 @@ function updateHeader(){
   const seeSite=x=>currentCompany==='전체'?pickOk(x):currentCompany===x;const navOnly={'피복':'대한전선','락커':'세원'};
   document.querySelectorAll('#tabs button[data-site]').forEach(b=>{const need=navOnly[b.dataset.site];if(need)b.classList.toggle('hidden',!seeSite(need))});
   if(navOnly[currentTab]&&!seeSite(navOnly[currentTab])){setTimeout(()=>goTab('대시보드'),0)}
+  {const ok=seeSite('삼우1공장')||seeSite('삼우2공장');document.querySelectorAll('#tabs button[data-site="공문"]').forEach(b=>b.classList.toggle('hidden',!ok));if(currentTab==='공문'&&!ok)setTimeout(()=>goTab('대시보드'),0)} // v097: 입퇴사 공문은 삼우를 볼 때만
   const cs=$('companySelect');if(cs){let o=cs.querySelector('option[value="__pick"]');if(companyPick.length){if(!o){o=document.createElement('option');o.value='__pick';cs.appendChild(o)}o.textContent=companyPick.join(' + ');cs.value='__pick'}else{if(o)o.remove();cs.value=currentCompany}}
 }
 function setCompany(c,pick){if(lockedSite){c=lockedSite;pick=null}companyPick=pick&&pick.length>1?COMPANIES.filter(x=>pick.includes(x)):[];currentCompany=companyPick.length?'전체':COMPANIES.includes(c)?c:'전체';if(currentTab==='달력')renderCalendar();else if(currentTab==='연차현황')renderAnnualLeaveHistory();else render();updateHeader()}
 // v053: 칩을 누르면 더하기/빼기 (전체 회사 칩은 처음으로)
 let chipMulti=false; // v060: '같이 보기'를 켰을 때만 여러 회사 같이 고르기
 function toggleCompanyChip(c){if(c==='__multi'){chipMulti=!chipMulti;if(!chipMulti&&companyPick.length)setCompany('전체');else updateHeader();return}if(lockedSite||c==='전체'||!COMPANIES.includes(c)||!chipMulti)return setCompany(c);const cur=companyPick.length?[...companyPick]:currentCompany==='전체'?[]:[currentCompany];const next=cur.includes(c)?cur.filter(x=>x!==c):[...cur,c];if(next.length>1)return setCompany('전체',next);setCompany(next[0]||'전체')}
-function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
+function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView','noticeView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
 function showErpView(id){
   hideErpViews();
   show($('statsSection'),false);show($('employeeSection'),false);show($('toolbarSection'),false);
@@ -1629,7 +1630,7 @@ function initLeaveView(){
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
 }
-function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
+function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
 function cardHtml(e){
   const mainPhoto=e.photo_url||'';
   const photo=mainPhoto
@@ -3041,4 +3042,62 @@ $('ivResults').addEventListener('click',e=>{const b=e.target.closest('[data-iv-e
 $('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
 {let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{const v=String($('ivSearch').value||'').trim();if(!v||/[가-힣a-zA-Z]{2,}/.test(v)||ivDigits(v).length>=3)ivSearch()},350)}}
 $('ivCompany').onchange=ivSearch;
+
+// ===== v097: 삼우1·2공장 입퇴사·부서이동 공문 자동 만들기 (양식: ㈜시온산업 → ㈜ 삼우) =====
+const NT_SITES=['삼우1공장','삼우2공장'];
+let ntCo='',ntDoc=null;
+const ntFactory=site=>String(site||'').replace(/^삼우(\d)공장$/,'삼우 $1공장');
+const ntDept=d=>{d=String(d||'').trim();return d?(/부서$/.test(d)?d:d+'부서'):''};
+const ntDateK=k=>{const m=String(k||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}년 ${m[2]}월 ${m[3]}일`:''};
+function ntSitesSeen(){return NT_SITES.filter(x=>currentCompany==='전체'?pickOk(x):currentCompany===x)}
+function ntPeople(){const ss=ntSitesSeen().filter(x=>!ntCo||x===ntCo);return employees.filter(e=>ss.includes(siteOf(e)))}
+function ntSend(){return $('ntSendDate').value||localDateKey(today())}
+function ntManager(){return String($('ntManager').value||'').trim()||'홍채민'}
+function ntBody(d){
+  const f=ntFactory(d.site),dp=ntDept(d.dept),nm=d.name;
+  if(d.kind==='퇴사'){const done=d.date<ntSend();return {title:`${f} 퇴사자에 관한 공문`,line:`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${ntDateK(d.hire)} 입사, ${ntDateK(d.date)} ${done?'퇴사함을':'퇴사예정임을'} 알려드립니다.`}}
+  if(d.kind==='입사'){const w=d.re?'재입사':'입사',done=d.date<ntSend();return {title:`${f} 입사자에 관한 공문`,line:`${f} ${dp?dp+'에 ':''}${nm}님 ${ntDateK(d.date)} ${done?w+'함을':w+'예정임을'} 알려드립니다.`}}
+  return {title:`${f} 근로자 부서 이동에 관한 공문`,line:`${f} ${dp?dp+' ':''}근로자 ${nm}님 ${d.reason?d.reason+' ':''}${ntDateK(d.date)} ${f} ${ntDept(d.to)}로 이동 예정임을 알려드립니다.`};
+}
+function ntPaperHtml(d){const b=ntBody(d),f=ntFactory(d.site);
+  return `<div class="ntp-title">공 문</div>
+<div class="ntp-head">경기도 평택시 평택 5로 20번길 37 광안빌딩 3F<br>TEL : 031-617-9366 FAX : 031-617-9367 담당자 : <span contenteditable="true">${esc(ntManager())}</span></div>
+<div class="ntp-meta"><div>발신일자 : <span contenteditable="true">${esc(ntDateK(ntSend()))}</span></div><div>수<i></i>신 : ㈜ 삼우</div><div>제<i></i>목 : <span contenteditable="true">${esc(b.title)}</span></div></div>
+<hr class="ntp-hr">
+<div class="ntp-body"><p>1. 귀 사의 무궁한 발전을 기원합니다.</p><p class="ntp-sec">2. ${esc(f)}</p><p class="ntp-item">(1) <span contenteditable="true">${esc(b.line)}</span></p><p>3. 평소 저희 ㈜시온산업에 대한 귀사의 관심과 도움에 대하여 진심으로 감사드립니다.</p></div>
+<hr class="ntp-hr ntp-hr2"><div class="ntp-sign">㈜시온산업</div>`}
+function ntOpen(d){ntDoc=d;$('ntPvName').textContent=`${d.site} ${d.name} ${d.kind==='이동'?'부서 이동':d.kind==='입사'&&d.re?'재입사':d.kind} 공문`;show($('ntReWrap'),d.kind==='입사');$('ntRe').checked=!!d.re;$('ntPaper').innerHTML=ntPaperHtml(d);show($('ntPreview'),true);$('ntPreview').scrollIntoView({behavior:'smooth',block:'start'})}
+function ntRow(e,kind){const k=kind==='퇴사'?e.termination_date:e.hire_date,dd=daysUntil(k);
+  const badge=dd>0?`<span class="b wt">${dd}일 뒤</span>`:dd===0?'<span class="b wt">오늘</span>':`<span class="b gy">${-dd}일 전</span>`;
+  return `<div class="nt-row"><div><b>${esc(e.name)}</b> <small>${esc(siteOf(e))} · ${esc(e.department||'부서 미지정')}</small><div class="nt-sub">${kind==='퇴사'?`입사 ${esc(fmtDate(e.hire_date))} → 퇴사 <b>${esc(fmtDate(k))}</b>`:`입사 <b>${esc(fmtDate(k))}</b>`} ${badge}</div></div><button type="button" class="ghost" data-nt="${kind}" data-id="${esc(e.id)}">공문 보기</button></div>`}
+function ntSortList(a,key){const t=localDateKey(today());const up=a.filter(e=>e[key]>=t).sort((x,y)=>x[key].localeCompare(y[key])),past=a.filter(e=>e[key]<t).sort((x,y)=>y[key].localeCompare(x[key]));return [...up,...past]}
+function renderNoticeView(){
+  if(currentTab!=='공문')return;showErpView('noticeView');show($('addBtn'),false);
+  const ss=ntSitesSeen();if(ntCo&&!ss.includes(ntCo))ntCo='';
+  $('ntCo').innerHTML=(ss.length>1?[['','모두'],...ss.map(x=>[x,x])]:ss.map(x=>[x,x])).map(([v,l])=>`<button type="button" data-ntco="${esc(v)}" class="${(ntCo===v||ss.length===1)?'on':''}">${esc(l)}</button>`).join('');
+  if(!$('ntSendDate').value)$('ntSendDate').value=localDateKey(today());
+  if(!$('ntManager').value)$('ntManager').value=readPref('erp_nt_manager','홍채민');
+  const t=localDateKey(today()),ppl=ntPeople();
+  const quit=ntSortList(ppl.filter(e=>e.termination_date&&e.termination_date>=addDaysKey(t,-60)),'termination_date');
+  const hire=ntSortList(ppl.filter(e=>e.hire_date&&e.hire_date>=addDaysKey(t,-30)&&(!e.termination_date||e.termination_date>=e.hire_date)),'hire_date');
+  $('ntQuit').innerHTML=quit.length?quit.map(e=>ntRow(e,'퇴사')).join(''):'<div class="dash-empty">퇴사일이 들어간 사람이 없습니다. 직원 수정 창에서 퇴사일을 넣으면 여기에 나옵니다.</div>';
+  $('ntHire').innerHTML=hire.length?hire.map(e=>ntRow(e,'입사')).join(''):'<div class="dash-empty">최근·예정 입사자가 없습니다.</div>';
+  const act=ppl.filter(e=>!isTerminated(e)).sort((a,b)=>a.name.localeCompare(b.name,'ko')),cur=$('ntMoveEmp').value;
+  $('ntMoveEmp').innerHTML='<option value="">직원 선택</option>'+act.map(e=>`<option value="${esc(e.id)}">${esc(e.name)} (${esc(siteOf(e))}${e.department?' · '+esc(e.department):''})</option>`).join('');
+  if(act.some(e=>e.id===cur))$('ntMoveEmp').value=cur;
+  const depts=new Set();(typeof deptRows!=='undefined'?deptRows:[]).forEach(r=>{if(ss.includes(r.site)&&r.name)depts.add(r.name)});ppl.forEach(e=>{if(e.department)depts.add(String(e.department).trim())});
+  $('ntDeptList').innerHTML=[...depts].sort((a,b)=>a.localeCompare(b,'ko')).map(d=>`<option value="${esc(d)}">`).join('');
+  if(!$('ntMoveDate').value)$('ntMoveDate').value=t;
+}
+$('ntCo').onclick=ev=>{const b=ev.target.closest('[data-ntco]');if(!b)return;ntCo=b.dataset.ntco;renderNoticeView()};
+$('noticeView').addEventListener('click',ev=>{const b=ev.target.closest('[data-nt]');if(!b)return;const e=employees.find(x=>x.id===b.dataset.id);if(!e)return;
+  ntOpen(b.dataset.nt==='퇴사'?{kind:'퇴사',site:siteOf(e),name:e.name,dept:e.department,hire:e.hire_date,date:e.termination_date}:{kind:'입사',site:siteOf(e),name:e.name,dept:e.department,date:e.hire_date,re:false})});
+$('ntMoveEmp').onchange=()=>{const e=employees.find(x=>x.id===$('ntMoveEmp').value);$('ntMoveFrom').value=e?.department||''};
+$('ntMoveForm').onsubmit=ev=>{ev.preventDefault();const e=employees.find(x=>x.id===$('ntMoveEmp').value);if(!e)return alert('직원을 골라 주세요.');const to=$('ntMoveTo').value.trim();if(!to)return alert('옮길 부서를 넣어 주세요.');
+  ntOpen({kind:'이동',site:siteOf(e),name:e.name,dept:$('ntMoveFrom').value.trim(),to,date:$('ntMoveDate').value,reason:$('ntMoveReason').value.trim()})};
+$('ntRe').onchange=()=>{if(ntDoc){ntDoc.re=$('ntRe').checked;ntOpen(ntDoc)}};
+['ntSendDate','ntManager'].forEach(id=>$(id).addEventListener('change',()=>{if(id==='ntManager')writePref('erp_nt_manager',ntManager());renderNoticeView();if(ntDoc&&!$('ntPreview').classList.contains('hidden'))$('ntPaper').innerHTML=ntPaperHtml(ntDoc)}));
+$('ntClose').onclick=()=>{show($('ntPreview'),false);ntDoc=null};
+$('ntPrint').onclick=()=>{if(!ntDoc)return;const old=document.title;document.title=$('ntPvName').textContent;document.body.classList.add('print-nt');
+  const done=()=>{document.body.classList.remove('print-nt');document.title=old;window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);window.print();setTimeout(()=>{if(!matchMedia('print').matches)done()},1500)};
 })();

@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp091">
+<link rel="stylesheet" href="styles.css?v=erp097">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -37,7 +37,7 @@
     <div class="nav-grp">인사</div>
     <button data-site="직원">직원 목록</button><button data-site="퇴사예정">퇴사예정</button><button data-site="퇴사자">퇴사자</button><button data-site="부서">부서 관리</button><button data-site="피복">피복 관리</button><button data-site="락커">락커 관리</button><button data-site="기숙사">기숙사 현황</button><button data-site="면접" class="iv-nav">면접DB</button>
     <div class="nav-grp">노무</div>
-    <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button>
+    <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button>
     <div class="nav-grp">도구</div>
     <button data-site="서명">서명 만들기</button>
     <div class="nav-grp">바로가기</div>
@@ -124,6 +124,27 @@
     <form id="ivForm" class="iv-tools" autocomplete="off"><input id="ivSearch" type="search" inputmode="search" placeholder="이름 또는 전화번호 (비워두고 검색 = 전체)"><select id="ivCompany" aria-label="지원 회사"><option value="">모든 회사</option></select><button type="submit">검색</button><button type="button" id="ivAdd" class="primary">＋ 새로 추가</button></form>
     <div id="ivSummary" class="iv-summary"></div>
     <div id="ivResults" class="iv-results"></div>
+  </section>
+  <section id="noticeView" class="nt-view hidden"><!-- v097: 삼우 입퇴사·부서이동 공문 -->
+    <div class="view-head"><div><h2>입퇴사 공문</h2><p>삼우1공장·2공장 직원의 입사·퇴사 날짜를 보고 공문을 자동으로 만듭니다. [공문 보기]를 누르면 양식 그대로 나오고, [인쇄 / PDF 저장]으로 뽑으면 됩니다. 문장은 종이 위에서 눌러서 바로 고칠 수 있습니다.</p></div></div>
+    <div class="nt-bar"><div id="ntCo" class="forms-co-tabs"></div><label>발신일자 <input type="date" id="ntSendDate"></label><label>담당자 <input id="ntManager" maxlength="20" placeholder="홍채민"></label></div>
+    <div class="nt-grid">
+      <div class="nt-box"><h3>퇴사 공문 <small>퇴사일 지난 60일 ~ 예정</small></h3><div id="ntQuit"></div></div>
+      <div class="nt-box"><h3>입사 공문 <small>입사일 지난 30일 ~ 예정</small></h3><div id="ntHire"></div></div>
+      <div class="nt-box nt-move"><h3>부서 이동 공문</h3>
+        <form id="ntMoveForm" autocomplete="off">
+          <label>직원<select id="ntMoveEmp" required></select></label>
+          <label>지금 부서<input id="ntMoveFrom" list="ntDeptList" placeholder="예: 슬리터"></label>
+          <label>옮길 부서<input id="ntMoveTo" list="ntDeptList" required placeholder="예: 나사"></label>
+          <label>이동일<input type="date" id="ntMoveDate" required></label>
+          <label class="nt-wide">사유<input id="ntMoveReason" value="회사 요청으로 인하여"></label>
+          <button type="submit" class="primary nt-wide">공문 만들기</button>
+        </form><datalist id="ntDeptList"></datalist></div>
+    </div>
+    <div id="ntPreview" class="nt-preview hidden">
+      <div class="nt-pv-bar"><b id="ntPvName"></b><label id="ntReWrap" class="hidden"><input type="checkbox" id="ntRe"> 재입사</label><button type="button" id="ntPrint" class="primary">인쇄 / PDF 저장</button><button type="button" id="ntClose" class="ghost">닫기</button></div>
+      <div id="ntPaper" class="nt-paper"></div>
+    </div>
   </section>
   <section id="formsView" class="forms-view hidden">
     <div class="view-head"><div><h2>서류 양식</h2><p>회사마다 근로계약서·기숙사계약서·취업규칙·시말서 같은 양식 파일을 올려두고 필요할 때 받아서 씁니다. 폴더 이름을 누르면 고칠 수 있고, 맨 아래에서 폴더를 더 만들 수 있습니다. 파일을 폴더 칸에 끌어다 놓아도 올라갑니다. (PDF·한글·워드·엑셀·사진, 한 파일 20MB까지)</p></div></div>
@@ -606,6 +627,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp096"></script>
+<script src="app.js?v=erp097"></script>
 
 </body></html>
