@@ -1735,3 +1735,34 @@ body.site-locked .iv-nav{display:none!important}
 #ivModal .iv-modal-card{box-sizing:border-box;overflow-x:hidden}
 #ivModal .iv-edit label,#ivModal .iv-edit input,#ivModal .iv-edit select,#ivModal .iv-edit textarea{min-width:0;width:100%;box-sizing:border-box}
 @media(max-width:600px){#ivModal .iv-modal-card{padding:16px!important}#ivModal .form-grid.iv-edit{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+/* v096: 면접DB 엑셀처럼 표 */
+.iv-results{display:block}
+.iv-sheet-wrap{overflow:auto;max-height:calc(100vh - 260px);background:#fff;border:1px solid #cbd5e1;border-radius:8px}
+.iv-sheet{border-collapse:collapse;font-size:13px;width:max-content;min-width:100%}
+.iv-sheet th,.iv-sheet td{border:1px solid #e2e8f0;padding:5px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+.iv-sheet thead th{position:sticky;top:0;z-index:2;background:#eef2f7;font-weight:800;color:#334155;border-bottom:2px solid #cbd5e1}
+.iv-sheet .iv-n{background:#f1f5f9;color:#94a3b8;text-align:right;font-size:11px;position:sticky;left:0;z-index:1}
+.iv-sheet thead .iv-n{z-index:3}
+.iv-sheet tbody tr{cursor:pointer}
+.iv-sheet tbody tr:nth-child(even) td{background:#fafbfd}
+.iv-sheet tbody tr:hover td{background:#eff6ff}
+.iv-sheet .iv-nm{font-weight:800}
+.iv-sheet .iv-nm .b{font-size:10px;padding:1px 5px}
+.iv-sheet .iv-dup{color:#c2410c;font-weight:800}
+.iv-sheet td.iv-memo{white-space:normal;min-width:260px;max-width:420px;word-break:break-word}
+.iv-sheet .iv-srcc{color:#64748b;font-size:12px}
+.iv-sheet .iv-srcc small{display:block;color:#2563eb}
+@media(max-width:600px){.iv-sheet-wrap{max-height:calc(100vh - 200px)}.iv-sheet{font-size:12px}.iv-sheet td.iv-memo{min-width:200px}}
+.iv-sheet td.iv-memo{min-width:220px;max-width:320px}
+/* v096: 결과별 색 (취소·탈락 빨강, 대기 파랑, 연락두절 회색) */
+.iv-sheet tbody tr.iv-red td{background:#fef2f2}
+.iv-sheet tbody tr.iv-blue td{background:#eff6ff}
+.iv-sheet tbody tr.iv-gray td{background:#f1f5f9;color:#64748b}
+.iv-sheet tbody tr.iv-red:hover td,.iv-sheet tbody tr.iv-blue:hover td,.iv-sheet tbody tr.iv-gray:hover td{filter:brightness(.97)}
+.iv-sheet tr.iv-red td:nth-child(12),.iv-sheet tr.iv-red td:nth-child(13){color:#b91c1c;font-weight:800}
+.iv-sheet tr.iv-blue td:nth-child(12),.iv-sheet tr.iv-blue td:nth-child(13){color:#1d4ed8;font-weight:800}
+.iv-sheet tr.iv-gray td:nth-child(12),.iv-sheet tr.iv-gray td:nth-child(13){color:#475569;font-weight:800}
+.iv-legend{display:inline-flex;gap:6px;margin-left:8px;vertical-align:middle}
+.iv-legend i{font-style:normal;font-size:11px;padding:1px 7px;border-radius:99px;font-weight:800}
+.iv-legend .iv-red{background:#fee2e2;color:#b91c1c}.iv-legend .iv-blue{background:#dbeafe;color:#1d4ed8}.iv-legend .iv-gray{background:#e2e8f0;color:#475569}
+.iv-sheet tbody tr.iv-red td{background:#fee2e2}.iv-sheet tbody tr.iv-blue td{background:#dbeafe}.iv-sheet tbody tr.iv-gray td{background:#e5e7eb}
