@@ -393,8 +393,11 @@ function populateLeaveEmployeeSelect(selectedId=''){
   const select=$('calendarLeaveEmployee');
   // v080: 회사/현장을 고르면 그 회사 직원만 목록에 보임 (수정 중인 일정의 직원은 회사가 달라도 남김)
   const site=$('calendarEventSite').value;
-  const active=employees.filter(e=>!isTerminated(e)&&(!site||site==='전체'||siteOf(e)===site||String(e.id)===String(selectedId))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ko'));
-  select.innerHTML='<option value="">직원 선택</option>'+active.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}${e.department?` · ${esc(e.department)}`:''}</option>`).join('');
+  // v127: 퇴사자도 일정 시작일에 아직 다니던 사람(퇴사일 ≥ 시작일)이면 목록에 보임 — 퇴사 전 결근·연차를 넣으려고(사용자 12-01, 김용신 11/3·11/5 결근)
+  const st=$('calendarEventStart')?.value||'',endOf=e=>String(e.termination_date||'').slice(0,10),
+    inRange=e=>!isTerminated(e)||(st&&endOf(e)&&endOf(e)>=st);
+  const active=employees.filter(e=>(inRange(e)||String(e.id)===String(selectedId))&&(!site||site==='전체'||siteOf(e)===site||String(e.id)===String(selectedId))).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ko'));
+  select.innerHTML='<option value="">직원 선택</option>'+active.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}${e.department?` · ${esc(e.department)}`:''}${isTerminated(e)&&endOf(e)?` (퇴사 ${esc(endOf(e).slice(5).replace('-','/'))})`:''}</option>`).join('');
   if(selectedId)select.value=String(selectedId);
 }
 // v082: 반차 = 연차 0.5일 차감. DB에는 가나안요청 연동과 같게 종류 '연차' + 사용일수 0.5 + 제목 'OOO 오전/오후 반차'로 저장
@@ -2457,6 +2460,7 @@ $('calendarEventStart').addEventListener('change',()=>{const st=$('calendarEvent
 function leaveRangeDays(st,en){const a=parseDate(st),b=parseDate(en||st);if(!a||!b||b<a)return 1;let n=0;for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1)){const w=d.getDay();if(w!==0&&w!==6)n++}return Math.max(1,n)} // 평일(월~금)만 셈
 function syncLeaveDaysFromRange(){if($('calendarEventType').value!=='연차')return;$('calendarLeaveDays').value=String(leaveRangeDays($('calendarEventStart').value,$('calendarEventEnd').value))}
 $('calendarEventStart').addEventListener('change',syncLeaveDaysFromRange);
+$('calendarEventStart').addEventListener('change',()=>{const cur=$('calendarLeaveEmployee').value;populateLeaveEmployeeSelect(cur);if(cur&&![...$('calendarLeaveEmployee').options].some(o=>o.value===cur))$('calendarLeaveEmployee').value=''}); // v127: 날짜 바꾸면 그날 다니던 퇴사자도 목록에
 $('calendarEventEnd').addEventListener('change',syncLeaveDaysFromRange);
 $('leaveHistorySearch').addEventListener('input',renderAnnualLeaveHistory);
 $('leaveHistoryYear').addEventListener('change',renderAnnualLeaveHistory);
@@ -4023,7 +4027,7 @@ function swGender(v){v=String(v||'').trim();return/^(남|m|male)/i.test(v)?'남'
 function swPeople(plant,ym){const out=[],dh=swIsDh(plant),site=dh?'대한전선':`삼우${plant}공장`,end=`${ym}-31`;
   (swG?[...swG.values()]:[]).forEach(g=>{if(!swGOk(g,plant))return;if(![...g.recs.keys()].some(k=>k.startsWith(ym+'-')))return;
     const nm=swNorm(g.name),e=employees.find(x=>siteOf(x)===site&&swNorm(x.name)===nm)||(dh?null:employees.find(x=>String(siteOf(x)).startsWith('삼우')&&swNorm(x.name)===nm));
-    const ed=e?.end_date&&String(e.end_date).slice(0,10)<=end?String(e.end_date).slice(0,10):'';
+    const td=String(e?.termination_date||'').slice(0,10),ed=td&&td<=end?td:''; // v127: 직원 퇴사일 칸은 termination_date (예전엔 없는 end_date를 봐서 퇴사자도 퇴사 뒤 날짜가 「?」였음)
     const st=((swPref().set||{})[plant]||{})[nm]||{},korGuess=e?!String(e.visa||'').trim():/^[가-힣]{3}$/.test(g.name)&&/^[김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민진나엄원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉경사부황보]/.test(g.name);
     out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):(g.dept||e?.department||''),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||Number(e?.hourly_wage)||g.wage||'',emp:!!e,
       kor:st.kor??korGuess,dorm:st.dorm??true,aa:+st.aa||0,ac:+st.ac||0,h:+st.h||0,set:!!Object.keys(st).length})});
