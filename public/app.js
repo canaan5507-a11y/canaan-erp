@@ -1054,7 +1054,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('leaveUseModal
 
 // ===== 가나안ERP (v001): 회사 구분 · 대시보드 · 서류 체크 · 부서 관리 · 엑셀 가져오기 =====
 const COMPANIES=['세원','대한전선','삼우1공장','삼우2공장','충주','석문']; // v052: 삼우 4곳 추가
-const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB','식비':'식비 상세','급여':'급여 · 세원','삼우근태1':'급여 · 삼우1공장','삼우근태2':'급여 · 삼우2공장','대한근태c':'급여 · 대한전선 출하반','대한근태p':'급여 · 대한전선 포장반'};
+const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB','식비':'식비 상세','급여':'급여 · 세원','삼우근태1':'급여 · 삼우1공장','삼우근태2':'급여 · 삼우2공장','대한근태':'급여 · 대한전선','대한근태c':'급여 · 대한전선 출하반','대한근태p':'급여 · 대한전선 포장반'};
 function siteOf(e){return e?.site||'세원'}
 // v053: 회사 칩 여러 개 같이 보기 (companyPick 2곳 이상이면 currentCompany='전체' + 고른 회사만)
 let companyPick=[];
@@ -3644,6 +3644,13 @@ class PyXS{constructor(xml){this.d=new DOMParser().parseFromString(xml,'applicat
     else{c.setAttribute('t','inlineStr');const is=this.el('is'),t=this.el('t');t.setAttribute('xml:space','preserve');t.textContent=String(v);is.appendChild(t);c.appendChild(is)}}
   val(ref,v){const c=this.cell(ref);let ve=[...c.children].find(x=>x.localName==='v');if(!ve){ve=this.el('v');c.appendChild(ve)}if(typeof v==='number'&&isFinite(v)){c.removeAttribute('t');ve.textContent=String(xr(v,6))}else{c.setAttribute('t','str');ve.textContent=v??''}}
   hide(n){this.row(n).setAttribute('hidden','1')}
+  // v127: 열 숨기기(1부터 센 열 번호 a~b) — 30일·31일 없는 달의 빈 날짜 열. 기존 <col> 범위는 쪼개서 숨길 부분만 hidden
+  hideCols(a,b){if(a>b)return;let cs=this.d.getElementsByTagNameNS(this.ns,'cols')[0];if(!cs){cs=this.el('cols');this.sd.parentNode.insertBefore(cs,this.sd)}
+    const out=[],cov=new Set();for(const c of [...cs.children]){const mn=+c.getAttribute('min'),mx=+c.getAttribute('max');if(mx<a||mn>b){out.push(c);continue}
+      const part=(x,y,h)=>{if(x>y)return;const n=c.cloneNode(true);n.setAttribute('min',x);n.setAttribute('max',y);if(h)n.setAttribute('hidden','1');out.push(n);if(h)for(let i=x;i<=y;i++)cov.add(i)};
+      part(mn,a-1,false);part(Math.max(mn,a),Math.min(mx,b),true);part(b+1,mx,false)}
+    for(let i=a;i<=b;i++)if(!cov.has(i)){const n=this.el('col');n.setAttribute('min',i);n.setAttribute('max',i);n.setAttribute('width','9');n.setAttribute('hidden','1');n.setAttribute('customWidth','1');out.push(n)}
+    out.sort((x,y)=>+x.getAttribute('min')-+y.getAttribute('min'));while(cs.firstChild)cs.removeChild(cs.firstChild);out.forEach(n=>cs.appendChild(n))}
   xml(){return new XMLSerializer().serializeToString(this.d)}}
 // 근태표 출근 칸 글자: 주·야·주휴·유급·결근·무급·무휴 (세원 파일 근태 글자 + 그날 값)
 function pyDayCode(x,ymd,hol){const s=x?.s||{},k=s.근태||'',g=x&&x.pick==='g'&&!x.c.none,f=pyFinal(x),w=new Date(ymd+'T00:00:00').getDay();
@@ -3777,7 +3784,7 @@ async function pyDgExcel(){await pyZipLib();
   for(let si=0;si<4;si++){const x=await open(sheets[si]);
     for(let r=4;r<=86;r++){const ref={평:x.s(refC.평+r),토:x.s(refC.토+r),휴:x.s(refC.휴+r)};for(let d=1;d<=31;d++){const col=xlCol(6+d),k=d<=last?kindOf(d):'평';if(k!==tKind(d)&&ref[k]!=null)x.cell(col+r).setAttribute('s',ref[k])}}
     for(let d=1;d<=31;d++){const col=xlCol(6+d);if(d<=last){x.set(col+'5',d);x.set(col+'6',W[new Date(Y,M-1,d).getDay()])}else{x.set(col+'5','');x.set(col+'6','')}}
-    x.set('AN6',last);
+    x.set('AN6',last);x.hideCols(8+last,38); // v127: 30일·31일 없는 달은 빈 날짜 열 숨김(H=1일 … AL=31일)
     for(let b=0;b<10;b++){const o=rows[si*10+b],r0=7+b*8;if(!o)continue;const cm=new Map(o.r.cells.filter(Boolean).map(c=>[c.d,c]));
       x.set('A'+r0,si*10+b+1);x.set('B'+r0,o.r.name);x.set('C'+r0,o.gubun||o.emp?.gender||'');x.set('D'+r0,o.dept);
       if(o.hire)x.set('E'+r0,xlSerial(o.hire));if(o.term)x.set('F'+r0,xlSerial(o.term));
@@ -3993,7 +4000,8 @@ async function swLoadG(files,into){let n=0;for(const f of files){const sh=await 
 // v120: 이 달 삼우 파일이 없으면 기본 틀(public/tpl/samwoo1·2.xlsx = 26년 10월 파일에서 사람·값·메모를 지운 빈 틀)에
 // 가치업 그 공장 사람(+ERP 직원 목록의 입사일·퇴사일·성별)을 넣어 그 달 파일을 만듦. 날짜·요일·공휴일 색·날수(AN6)·글상자 월도 그 달로.
 const SW_TPL_ROWS={'1':16,'2':31};let swGenBusy=false;
-function isSwTab(){return currentTab==='삼우근태1'||currentTab==='삼우근태2'||currentTab==='대한근태c'||currentTab==='대한근태p'} // v123: 삼우 1·2공장 메뉴 따로
+function isSwTab(){return currentTab==='삼우근태1'||currentTab==='삼우근태2'||currentTab==='대한근태'||currentTab==='대한근태c'||currentTab==='대한근태p'}
+let dhTeamSel=(()=>{try{return localStorage.getItem('erp_dh_team')==='p'?'p':'c'}catch(e){return'c'}})(); // v127: 급여 메뉴 '대한전선' 하나 — 안에서 출하반·포장반 고름(사용자 12-01) // v123: 삼우 1·2공장 메뉴 따로
 const swBy={};const SW_NAMEB0='없으면 비워 두세요 (가치업만 넣어도 기본 틀로 만듦)';
 // v125: 대한전선 근태내역서 (출하반·포장반) — 삼우 근태표 화면을 같이 씀. plant 'c'=출하반 'p'=포장반
 const DH_TEAM={c:'출하반',p:'포장반'};function swIsDh(pl){return pl==='c'||pl==='p'}
@@ -4006,7 +4014,7 @@ function dhDeptName(d){d=String(d||'');return/통신/.test(d)?'통신':/애나�
 function dhTeamOf(g){const nm=swNorm(g.name),e=employees.find(x=>siteOf(x)==='대한전선'&&swNorm(x.name)===nm);if(!e&&!/대한전선|매니저/.test(g.src||'')||/삼우|세원/.test(g.src||''))return'';
   const d=String(g.dept||'')+' '+String(g.title||'')+' '+String(g.src||'');if(/사무|대표/.test(d))return'';return/포장|마킹/.test(d)||/포장|마킹/.test(String(e?.department||''))?'p':'c'}
 function swGOk(g,plant){if(swIsDh(plant))return dhTeamOf(g)===plant;const gp=swGPlant(g);return!(gp&&gp!==plant)}
-function swPlantNow(){return currentTab==='대한근태c'?'c':currentTab==='대한근태p'?'p':currentTab==='삼우근태2'?'2':currentTab==='삼우근태1'?'1':currentCompany==='삼우2공장'?'2':currentCompany==='삼우1공장'?'1':(swB?.plant||'1')}
+function swPlantNow(){return currentTab==='대한근태'?dhTeamSel:currentTab==='대한근태c'?'c':currentTab==='대한근태p'?'p':currentTab==='삼우근태2'?'2':currentTab==='삼우근태1'?'1':currentCompany==='삼우2공장'?'2':currentCompany==='삼우1공장'?'1':(swB?.plant||'1')}
 function swGPlant(g){return(String(g.src||'').match(/삼우\s*([12])\s*공장/)||[])[1]||''}
 function swAutoYm(plant){const cnt=new Map();(swG?[...swG.values()]:[]).forEach(g=>{if(!swGOk(g,plant))return;g.recs.forEach((r,d)=>{const k=d.slice(0,7);cnt.set(k,(cnt.get(k)||0)+1)})});
   const n=new Date();n.setDate(1);n.setMonth(n.getMonth()-1);const prev=swYmd(n).slice(0,7);if(cnt.get(prev))return prev;return[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||prev}
@@ -4020,23 +4028,24 @@ function swPeople(plant,ym){const out=[],dh=swIsDh(plant),site=dh?'대한전선'
     out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):(g.dept||e?.department||''),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||Number(e?.hourly_wage)||g.wage||'',emp:!!e,
       kor:st.kor??korGuess,dorm:st.dorm??true,aa:+st.aa||0,ac:+st.ac||0,h:+st.h||0,set:!!Object.keys(st).length})});
   out.sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));return out}
-async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);const res=await fetch(`tpl/${dh?'daehan':'samwoo'+plant}.xlsx?v=erp126`);if(!res.ok)throw new Error('기본 틀을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
+async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);const res=await fetch(`tpl/${dh?'daehan':'samwoo'+plant}.xlsx?v=erp127`);if(!res.ok)throw new Error('기본 틀을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer()),{path}=await swPaths(zip);const Y=+ym.slice(0,4),M=+ym.slice(5),last=new Date(Y,M,0).getDate(),W='일월화수목금토',MM=String(M).padStart(2,'0');
   const saved=(swPref().hol||{})[plant+'|'+ym],hol=new Set(saved||[...PY_HOL,...SW_HOL_EXTRA].filter(d=>d.startsWith(ym+'-')));
-  const ppl=swPeople(plant,ym),SD=swStyles(await zip.file('xl/styles.xml').async('string')),fc=new Map();
-  const withFill=(s,fid)=>{s=s||'0';const k=s+'|'+fid;if(fc.has(k))return fc.get(k);const xf=SD.xfs[+s];if(!xf||(xf.getAttribute('fillId')||'0')===String(fid)){fc.set(k,s);return s}
-    const n=xf.cloneNode(true);n.setAttribute('fillId',String(fid));n.setAttribute('applyFill','1');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);fc.set(k,id);return id};
+  const ppl=swPeople(plant,ym),SD=swStyles(await zip.file('xl/styles.xml').async('string'));
   const names=SW_SHEETS.filter(n=>path[n]),WS={};for(const n of names)WS[n]=new PyXS(await zip.file(path[n]).async('string'));
   // v126: 틀(26년 10월)의 칸 모양 3가지를 줄마다 가져옴 — H=1일(목) 평일 · K=4일(일) 일요일·공휴일(빨간 글씨·주황 칠) · Q=10일(토) 토요일(파란 칠·검정 글씨)
   // 예전엔 J(3일 토·개천절) 색을 모든 주말에 칠해서 토요일이 빨갛게, 틀에서 공휴일이던 날은 평일인데도 빨간 글씨가 남았음
-  const fc2=new Map(),restyle=(s,ps)=>{s=s||'0';ps=ps||'0';const k=s+'|'+ps;if(fc2.has(k))return fc2.get(k);const xf=SD.xfs[+s],px=SD.xfs[+ps];if(!xf||!px){fc2.set(k,s);return s}
-    const fi=px.getAttribute('fillId')||'0',fo=px.getAttribute('fontId')||'0';if((xf.getAttribute('fillId')||'0')===fi&&(xf.getAttribute('fontId')||'0')===fo){fc2.set(k,s);return s}
+  // v127: 토·일 색을 세원 파일과 똑같이 통일 — 토요일 하늘색(CCFFFF)·검정 글씨, 일요일·공휴일 살구색(FFCC99)·빨간 글씨 (사용자 12-01 "색상은 전부 통일")
+  const addFill=rgb=>{const fe=SD.q('fills'),f=SD.d.createElementNS(SD.ns,'fill'),pf=SD.d.createElementNS(SD.ns,'patternFill'),fg=SD.d.createElementNS(SD.ns,'fgColor'),bg=SD.d.createElementNS(SD.ns,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb',rgb);bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fe.appendChild(f);fe.setAttribute('count',fe.children.length);return String(fe.children.length-1)};
+  const UF={b:addFill('FFCCFFFF'),r:addFill('FFFFCC99')};
+  const fc2=new Map(),restyle=(s,ps,cls)=>{s=s||'0';ps=ps||'0';const k=s+'|'+ps+'|'+cls;if(fc2.has(k))return fc2.get(k);const xf=SD.xfs[+s],px=SD.xfs[+ps];if(!xf||!px){fc2.set(k,s);return s}
+    let fi=px.getAttribute('fillId')||'0';const fo=px.getAttribute('fontId')||'0';if(fi!=='0'&&UF[cls])fi=UF[cls];if((xf.getAttribute('fillId')||'0')===fi&&(xf.getAttribute('fontId')||'0')===fo){fc2.set(k,s);return s}
     const n=xf.cloneNode(true);n.setAttribute('fillId',fi);n.setAttribute('fontId',fo);n.setAttribute('applyFill','1');n.setAttribute('applyFont','1');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);fc2.set(k,id);return id};
   const cap=dh?names.length*10:Math.min(names.length*10,SW_TPL_ROWS[plant]||99),fmtD=d=>dh?String(d).slice(0,10).replace(/-/g,'.'):swYYMMDD(d);
   names.forEach((n,si)=>{const x=WS[n],PR={};for(let r=4;r<=86;r++)PR[r]={n:x.s('H'+r),r:x.s('K'+r),b:x.s('Q'+r)};
     for(let d=1;d<=31;d++){const col=xlCol(6+d),w=new Date(Y,M-1,d).getDay(),ok=d<=last,hd=hol.has(`${ym}-${String(d).padStart(2,'0')}`),cls=!ok?'n':(w===0||hd)?'r':w===6?'b':'n';
-      x.set(col+'5',ok?d:'');x.set(col+'6',ok?W[w]:'');for(let r=4;r<=86;r++){const c=x.cell(col+r);c.setAttribute('s',restyle(c.getAttribute('s'),PR[r][cls]))}}
-    x.set('AN6',last);
+      x.set(col+(dh?'6':'5'),ok?d:'');x.set(col+(dh?'5':'6'),ok?W[w]:'');for(let r=4;r<=86;r++){const c=x.cell(col+r);c.setAttribute('s',restyle(c.getAttribute('s'),PR[r][cls],cls))}} // 대한전선 틀은 5줄=요일·6줄=날짜
+    x.set('AN6',last);x.hideCols(8+last,38); // v127: 빈 날짜 열 숨김
     for(let k=0;k<10;k++){const i=si*10+k,pp=i<cap?ppl[i]:null,r=7+k*8;if(!pp)continue;x.set('B'+r,pp.name);if(pp.gender)x.set('C'+r,pp.gender);if(pp.dept)x.set('D'+r,pp.dept);if(pp.hire)x.set('E'+r,fmtD(pp.hire));if(pp.end)x.set('F'+r,fmtD(pp.end))}
     zip.file(path[n],x.xml())});
   const BN='청구내역서(생산직)';if(path[BN]){const bx=new PyXS(await zip.file(path[BN]).async('string'));
@@ -4156,6 +4165,7 @@ async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=awai
   const WS={};for(const n of Object.keys(path))WS[n]=new PyXS(await zip.file(path[n]).async('string'));
   swRes.all.forEach(t=>{const x=WS[t.s.name];t.ch.forEach(k=>{const[i,d]=k.split(':').map(Number),ref=xlCol(t.s.cols.get(d))+(t.e.row+i),val=t.f[i][d];
     if(val===''||val==null)x.clear(ref);else x.set(ref,val);if(i===0&&val==='?'){const c=x.cell(ref);c.setAttribute('s',toNoFill(c.getAttribute('s')))}})});
+  {const Y=+swB.ym.slice(0,4),M=+swB.ym.slice(5),last=new Date(Y,M,0).getDate();swB.sheets.forEach(sh=>{const x=WS[sh.name],c1=sh.cols.get(1);if(x&&c1!=null&&last<31)x.hideCols(c1+1+last,c1+31)})} // v127: 30일·31일 없는 달은 빈 날짜 열 숨김
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err,cr.errs);
   Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
   let wbx=await zip.file('xl/workbook.xml').async('string');wbx=/<calcPr\b/.test(wbx)?wbx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/,(m,a,sl)=>`<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/,'')} fullCalcOnLoad="1"${sl?'/':''}>`):wbx.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');zip.file('xl/workbook.xml',wbx);
@@ -4163,8 +4173,16 @@ async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=awai
   let rl=await zip.file('xl/_rels/workbook.xml.rels').async('string');rl=rl.replace(/<Relationship [^>]*Target="[^"]*calcChain\.xml"[^>]*\/>/,'');zip.file('xl/_rels/workbook.xml.rels',rl);
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=swB.gen?swB.file:swB.file.replace(/\.(xlsx|xlsm)$/i,'')+'_근태자동.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return cr}
+// v127: 대한전선 출하반·포장반 두 파일 한 번에 받기 — 가치업은 하나, 반마다 근태내역서(올린 파일 또는 기본 틀)
+function dhSwapTo(pl){if(swB&&swB.plant===pl)return;if(swB&&swB.plant)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl]}
+async function dhExportBoth(){const cur=dhTeamSel,ym=swB?.ym;const no=[];
+  try{for(const pl of ['c','p']){dhTeamSel=pl;dhSwapTo(pl);
+    if(!swB){if(!swG){no.push(DH_TEAM[pl]);continue}swB=await swMakeBook(pl,ym||swAutoYm(pl));swB.label=`✓ 기본 틀로 만듦 · 대한전선 ${DH_TEAM[pl]} ${+swB.ym.slice(5)}월 · ${swB.genPeople.length}명`}
+    swRes=swCompute();await swExport();await new Promise(r=>setTimeout(r,800))}}
+  finally{dhTeamSel=cur;dhSwapTo(cur);$('swNameB').textContent=swB?.label||SW_NAMEB0}
+  if(no.length)alert(`${no.join('·')}은 근태내역서도 가치업도 없어 못 만들었습니다.`)}
 function swCellLabel(t,d,src){const v=src||t.f,a=v[0][d],n=[v[1][d]&&'잔'+v[1][d],v[2][d]&&'특'+v[2][d],v[3][d]&&'특잔'+v[3][d],v[4][d]&&'야'+v[4][d],v[5][d]&&'지'+v[5][d]].filter(Boolean);return{a:String(a??''),n}}
-let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('swView');show($('addBtn'),false);setTimeout(swSaveUi,0);if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 ${DH_TEAM[pl]} 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"가치업 근무기록만 넣으면 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":D.dataset.sw}}{const b=$("swDropB")?.querySelector("b");if(b)b.textContent=swIsDh(pl)?"① 이 달 근태내역서 (있으면)":"① 이 달 삼우 파일 (있으면)"}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}show($('swBody'),!!swB);if(!swB)return;
+let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('swView');show($('addBtn'),false);setTimeout(swSaveUi,0);if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl))}$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":D.dataset.sw}}{const b=$("swDropB")?.querySelector("b");if(b)b.textContent=swIsDh(pl)?"① 이 달 근태내역서 (있으면)":"① 이 달 삼우 파일 (있으면)"}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}show($('swBody'),!!swB);if(!swB)return;
   swRes=swCompute();const R=swRes,W='일월화수목금토',p=swPref();
   $('swMonth').value=swB.ym;
   const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
@@ -4212,7 +4230,7 @@ let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('s
        const cls=(df?(df.pick==='g'?'pk':df.pick==='f'?'pf':'ng'):L.a==='?'?'sq':x?'pk':'')+(hd.has(d)?' hf':'');
        return`<td class="${cls}"${df?' data-swgo="1"':hd.has(d)?' data-swgo="half"':''}${tip?` title="${esc(tip)}"`:''}>${esc(L.a)}${L.n.length?`<i>${L.n.join(' ')}</i>`:''}</td>`}).join('');
      return sep+`<tr><td class="nm">${esc(t.e.name)}<small>${esc(t.e.dept)}${t.e.retire?' · 퇴사 '+esc(t.e.retire.slice(5).replace('-','/')):''}</small>${t.g?'':' <small class="ng">가치업 없음</small>'}</td>${tds}<td class="cnt ${nq?'ng':'ok'}">${nq||'✓'}</td></tr>`}).join('')}</tbody></table></div>`}
-async function swLoadBookUi(f){if(!f)return;swMsg('삼우 파일을 읽는 중…');try{swB=await swLoadBook(f);swB.label=`✓ ${f.name} · ${swB.sheets.reduce((a,s)=>a+s.emps.filter(e=>e.name).length,0)}명`;$('swNameB').textContent=swB.label;swMsg('');{const tb=(swB.dh?'대한근태':'삼우근태')+swB.plant;if(swB.plant&&swB.plant!==swPlantNow()&&$('tabs').querySelector(`button[data-site="${tb}"]`)&&!$('tabs').querySelector(`button[data-site="${tb}"]`).classList.contains('hidden')){goTab(tb);return}}}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
+async function swLoadBookUi(f){if(!f)return;swMsg('삼우 파일을 읽는 중…');try{const old=swB;swB=await swLoadBook(f);if(old&&old.plant&&old.plant!==swB.plant)swBy[old.plant]=old;if(swB.dh&&currentTab==='대한근태'&&(swB.plant==='c'||swB.plant==='p')){dhTeamSel=swB.plant;try{localStorage.setItem('erp_dh_team',dhTeamSel)}catch(e){}}swB.label=`✓ ${f.name} · ${swB.sheets.reduce((a,s)=>a+s.emps.filter(e=>e.name).length,0)}명`;$('swNameB').textContent=swB.label;swMsg('');{const tb=(swB.dh?'대한근태':'삼우근태')+swB.plant;if(swB.plant&&swB.plant!==swPlantNow()&&$('tabs').querySelector(`button[data-site="${tb}"]`)&&!$('tabs').querySelector(`button[data-site="${tb}"]`).classList.contains('hidden')){goTab(tb);return}}}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
 async function swLoadGUi(files){files=[...(files||[])];if(!files.length)return;swMsg('가치업 기록을 읽는 중…');try{const m=swG||new Map();let n=0;for(const f of files)n+=await swLoadG([f],m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');swG=m;$('swNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;swMsg('')}catch(e){swMsg(e.message||String(e),true)}if(swG&&(!swB||swB.gen)){await swGen(swB?.gen?swB.ym:'');return}renderSwView()}
 $('swFileB').onchange=e=>{swLoadBookUi(e.target.files[0]);e.target.value=''};
 $('swFileG').onchange=e=>{swLoadGUi(e.target.files);e.target.value=''};
@@ -4220,6 +4238,8 @@ $('swFileG').onchange=e=>{swLoadGUi(e.target.files);e.target.value=''};
 ['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{if(isSwTab()&&e.dataTransfer?.types?.includes('Files'))e.preventDefault()}));
 $('swView').addEventListener('click',async e=>{const go=e.target.closest('td[data-swgo]');if(go){swTab=go.dataset.swgo==='half'?'half':'list';renderSwView();return}const t=e.target.closest('button');if(!t)return;
   if(t.dataset.swtab){swTab=t.dataset.swtab;renderSwView();return}
+  if(t.dataset.dht){if(swGenBusy||swBusy)return;dhTeamSel=t.dataset.dht;try{localStorage.setItem('erp_dh_team',dhTeamSel)}catch(e){}renderSwView();return}
+  if(t.id==='swX2'){if(swBusy||swGenBusy)return;swBusy=true;t.disabled=true;const old=t.textContent;t.textContent='만드는 중…';try{await dhExportBoth()}catch(err){alert('엑셀 만들기 실패: '+(err.message||err))}finally{swBusy=false;t.disabled=false;t.textContent=old;renderSwView()}return}
   if(t.dataset.swp){const p=swPref();p.dec=p.dec||{};if(!t.dataset.v||p.dec[t.dataset.swp]===t.dataset.v)delete p.dec[t.dataset.swp];else p.dec[t.dataset.swp]=t.dataset.v;swSavePref(p);renderSwView();return}
   if(t.id==='swPairReset'){const p=swPref();Object.keys(p.pair||{}).forEach(k=>{if(k.startsWith(swB.plant+'|'))delete p.pair[k]});swSavePref(p);renderSwView();return}
   if(t.id==='swAllG'){const p=swPref();p.dec=p.dec||{};swRes.diffs.forEach(x=>{if(!x.pick)p.dec[x.key]='g'});swSavePref(p);renderSwView();return}
