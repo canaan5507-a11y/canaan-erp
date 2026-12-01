@@ -3006,7 +3006,7 @@ async function ivSearch(){
     if(ivHasHidden&&/hidden_at/.test(m)){ivHasHidden=false;continue}if(ivHasNames&&/by_name/.test(m)){ivHasNames=false;continue}break}
   if(seq!==ivSeq||currentTab!=='면접')return;
   if(error){$('ivResults').innerHTML=`<div class="calendar-setup-notice">검색하지 못했습니다: ${esc(error.message||error)}</div>`;return}
-  ivLast={rows:data||[],q,raw,co,LIM};ivDraw();
+  ivLast={rows:data||[],q,raw,co,LIM};ivDraw();if(ivFlashIds.size){const f=document.querySelector('.iv-sheet tr.iv-flash');if(f)f.scrollIntoView({block:'center'});setTimeout(()=>{ivFlashIds=new Set();document.querySelectorAll('.iv-sheet tr.iv-flash').forEach(t=>t.classList.remove('iv-flash'))},4000)}
 }
 // v099: 결과별로 골라 보기 (전체/대기/취소·탈락/연락두절)
 let ivLast=null,ivToneSel='';
@@ -3062,7 +3062,7 @@ function ivDraw(){
   $('ivResults').innerHTML=`<div class="iv-sheet-wrap"><table class="iv-sheet"><thead><tr><th class="iv-n">#</th>${IV_FCOLS.map(([k,l])=>ivTh(k,l)).join('')}</tr></thead><tbody>${rows.length?'':`<tr class="iv-none"><td colspan="14">조건에 맞는 기록이 없습니다.</td></tr>`}${rows.map((r,i)=>{
     const emp=ivEmpOf(r.phone);const dup=r.phone_digits&&phCount.get(r.phone_digits)>1;
     const tip=r.raw&&r.raw!==r.memo?` title="엑셀 원문: ${esc(r.raw)}"`:'';
-    const tone=ivTone(r);return `<tr data-iv-edit="${r.id}"${tip}${tone?` class="iv-${tone}"`:''}><td class="iv-n">${i+1}</td><td class="iv-co">${esc(r.company||'')}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}"${dup?` title="같은 번호가 ${phCount.get(r.phone_digits)}줄 있습니다 (여러 번 지원)"`:''}>${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}</td></tr>`}).join('')}</tbody></table></div>`;
+    const tone=ivTone(r);const fl=ivFlashIds.has(String(r.id));return `<tr data-iv-edit="${r.id}"${tip} class="${tone?'iv-'+tone:''}${fl?' iv-flash':''}"><td class="iv-n">${i+1}</td><td class="iv-co">${esc(r.company||'')}</td><td class="iv-nm">${esc(r.name||'')}${emp?` <span class="b ${isTerminated(emp)?'gy':'ok'}">${isTerminated(emp)?'퇴사':'직원'}</span>`:''}</td><td class="iv-pc${dup?' iv-dup':''}"${dup?` title="같은 번호가 ${phCount.get(r.phone_digits)}줄 있습니다 (여러 번 지원)"`:''}>${esc(r.phone||'')}</td>${td(r.age)}${td(r.gender)}${td(r.visa)}${td(r.area)}${td(r.channel)}${td(r.apply_date)}${td(r.interview_date)}${td(r.result)}<td class="iv-memo">${esc(r.memo||'')}</td><td class="iv-srcc">${esc(ivSrcText(r))}</td></tr>`}).join('')}</tbody></table></div>`;
 }
 // v095: 고치기·추가
 let ivEditId=null;
@@ -3076,7 +3076,51 @@ function ivOpen(r){
   const showRaw=!!(r&&r.raw);show($('ivfRawBox'),showRaw);$('ivfRaw').textContent=showRaw?r.raw:'';
   $('ivCoList').innerHTML=(ivCompanies||[]).map(c=>`<option value="${esc(c)}">`).join('');
   show($('ivDel'),!!r&&myAccount?.role==='관리자'&&ivHasHidden);
-  show($('ivModal'),true);setTimeout(()=>$('ivfName').focus(),30);
+  $('ivfPaste').value='';$('ivfPasteInfo').innerHTML='';ivPasteRows=[];show($('ivfPasteBox'),!r); // v117
+  show($('ivModal'),true);setTimeout(()=>$(r?'ivfName':'ivfPaste').focus(),30);
+}
+// v117: 붙여넣기 자동 입력 — '*세원*' 줄은 회사, '이하나 35세/여 010-7501-3903 (주야간 검사)' 줄은 한 사람
+let ivPasteRows=[],ivFlashIds=new Set();
+function ivParsePaste(text){
+  const out=[];let co='';
+  String(text||'').split(/\r?\n/).forEach(line0=>{
+    let line=line0.replace(/[\u200b\ufeff]/g,'').trim();if(!line)return;
+    const cm=line.match(/^[*＊\[【]+\s*([^*＊\]】]+?)\s*[*＊\]】]+$/);if(cm){co=cm[1].trim();return}
+    line=line.replace(/^(?:\d{1,2}[.)]|[-•·▶])\s+/,'');
+    const ph=line.match(/(01[016789])[\s.\-]?(\d{3,4})[\s.\-]?(\d{4})/);
+    const ag=line.match(/(\d{2})\s*(?:세|살)/)||line.match(/(?:^|\s)(\d{2})(?=\s*\/\s*[남여])/);
+    if(!ph&&!ag)return; // 사람 줄이 아니면 건너뜀
+    const r={company:co||null,name:null,age:null,gender:null,phone:null,memo:null};
+    let rest=line;
+    if(ph){r.phone=ivFmtPhone(ph[0]);rest=rest.replace(ph[0],' ')}
+    if(ag){r.age=ag[1];rest=rest.replace(ag[0],' ')}
+    const gm=rest.match(/(?:^|[\s\/,(])(남|여)(?:자|성)?(?=$|[\s\/,)])/);if(gm){r.gender=gm[1];rest=rest.replace(gm[0],' ')}
+    const paren=[];rest=rest.replace(/[(（]([^)）]*)[)）]/g,(m,x)=>{if(x.trim())paren.push(x.trim());return ' '});
+    rest=rest.replace(/[\/,·]+/g,' ').replace(/\s+/g,' ').trim();
+    const nm=rest.match(/^[가-힣]{2,5}|^[A-Za-z][A-Za-z ]{1,30}[A-Za-z]/);if(nm){r.name=nm[0].trim();rest=rest.slice(nm[0].length).trim()}
+    const memo=[];if(paren.length)memo.push('지원: '+paren.join(', '));if(rest)memo.push(rest);r.memo=memo.join(' / ')||null;
+    out.push(r);
+  });
+  return out;
+}
+function ivPasteChanged(){
+  const rows=ivParsePaste($('ivfPaste').value);ivPasteRows=rows;const info=$('ivfPasteInfo');
+  if(!String($('ivfPaste').value||'').trim()){info.innerHTML='';return}
+  if(!rows.length){info.innerHTML='<span class="error">사람 줄을 찾지 못했습니다. 전화번호나 나이(35세)가 있는 줄을 넣어 주세요.</span>';return}
+  const have=new Set(((ivLast&&ivLast.rows)||[]).map(x=>x.phone_digits).filter(Boolean));
+  if(rows.length===1){const r=rows[0];
+    $('ivfName').value=r.name||'';$('ivfPhone').value=r.phone||'';if(r.company)$('ivfCompany').value=r.company;$('ivfAge').value=r.age||'';$('ivfGender').value=r.gender||'';$('ivfMemo').value=r.memo||'';
+    info.innerHTML=`<span class="ok">아래 칸에 자동으로 넣었습니다. 확인하고 [저장]을 누르세요.</span>${r.phone&&have.has(ivDigits(r.phone))?' <b class="iv-dup">이 전화번호는 이미 있습니다</b>':''}`;return}
+  info.innerHTML=`<b>${rows.length}명</b>을 찾았습니다. 확인하고 [${rows.length}명 모두 저장]을 누르세요.<div class="iv-paste-list"><table><thead><tr><th>회사</th><th>이름</th><th>나이</th><th>성별</th><th>전화번호</th><th>메모</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r.company||'')}</td><td>${esc(r.name||'')}</td><td>${esc(r.age||'')}</td><td>${esc(r.gender||'')}</td><td${r.phone&&have.has(ivDigits(r.phone))?' class="iv-dup" title="이미 있는 번호"':''}>${esc(r.phone||'')}</td><td>${esc(r.memo||'')}</td></tr>`).join('')}</tbody></table></div><button type="button" class="primary" id="ivfPasteAll">${rows.length}명 모두 저장</button>`;
+}
+async function ivPasteSaveAll(){
+  const rows=ivPasteRows.filter(r=>r.name);if(!rows.length){$('ivfMsg').textContent='이름이 있는 줄이 없습니다.';return}
+  const apply=String($('ivfApply').value||'').trim()||ymdLocal(today());
+  const arr=rows.map(r=>({name:r.name,phone:r.phone,company:r.company||(String($('ivfCompany').value||'').trim()||null),age:r.age,gender:r.gender,memo:r.memo,apply_date:apply}));
+  const b=$('ivfPasteAll');if(b)b.disabled=true;$('ivfMsg').textContent='저장 중…';
+  try{const res=await sb.from('erp_interview_db').insert(arr).select('id');if(res.error)throw res.error;if(!res.data||!res.data.length)throw new Error('저장 권한이 없습니다.');
+    ivClose();ivTotal=null;await ivLoadMeta();$('ivSearch').value='';ivFlashIds=new Set(res.data.map(x=>String(x.id)));ivSearch();
+  }catch(err){$('ivfMsg').textContent='저장하지 못했습니다: '+(err.message||err);if(b)b.disabled=false}
 }
 function ivClose(){show($('ivModal'),false);ivEditId=null}
 async function ivSave(e){
@@ -3088,8 +3132,7 @@ async function ivSave(e){
     const res=ivEditId?await sb.from('erp_interview_db').update(obj).eq('id',ivEditId).select('id'):await sb.from('erp_interview_db').insert(obj).select('id');
     if(res.error)throw res.error;if(!res.data||!res.data.length)throw new Error('저장 권한이 없습니다. (v095 SQL 설치가 필요하거나 전체 회사 계정이 아닙니다)');
     const added=!ivEditId;ivClose();ivTotal=null;ivSetupErr='';await ivLoadMeta();
-    if(added&&!String($('ivSearch').value||'').trim())$('ivSearch').value=obj.phone||obj.name;
-    ivSearch();
+    $('ivSearch').value='';ivFlashIds=new Set((res.data||[]).map(x=>String(x.id)));ivSearch(); // v117: 저장하고 나면 전체 목록
   }catch(err){$('ivfMsg').textContent='저장하지 못했습니다: '+(err.message||err)}
   finally{$('ivSave').disabled=false}
 }
@@ -3106,6 +3149,7 @@ async function ivDelete(){
 }
 $('ivDel').onclick=ivDelete;
 $('ivAdd').onclick=()=>ivOpen(null);$('ivClose').onclick=ivClose;$('ivCancel').onclick=ivClose;$('ivEditForm').onsubmit=ivSave;
+$('ivfPaste').addEventListener('input',ivPasteChanged);$('ivfPasteInfo').addEventListener('click',e=>{if(e.target.closest('#ivfPasteAll'))ivPasteSaveAll()}); // v117
 $('ivResults').addEventListener('click',e=>{const b=e.target.closest('[data-iv-edit]');if(b){const r=ivRows.get(b.dataset.ivEdit);if(r)ivOpen(r)}});
 $('ivForm').onsubmit=e=>{e.preventDefault();ivSearch()};
 {let t;$('ivSearch').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{const v=String($('ivSearch').value||'').trim();if(!v||/[가-힣a-zA-Z]{2,}/.test(v)||ivDigits(v).length>=3)ivSearch()},350)}}
