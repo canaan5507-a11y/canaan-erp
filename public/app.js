@@ -3523,7 +3523,7 @@ function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
 function renderPayView(){
   if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);
-  pySaveUi();show($('pyBody'),!!pyS);if(!pyS)return;
+  pySaveUi();show($('pyBody'),!!pyS);if(!pyS)return;autoSaveLater('py');
   pyCompute();const p=pyPref(),R=pyRes;
   let tot=0,same=0,bad=0,open=0;R.rows.forEach(r=>r.g&&r.cells.forEach(x=>{if(!x)return;tot++;if(x.diff.length){bad++;if(!x.pick)open++}else same++}));
   const gN=pyG?pyG.size:0;
@@ -3908,6 +3908,21 @@ async function pyExportS(kind){if(kind==='final')return pyDgExcel();if(!window.E
 // v113: 급여 달마다 중간저장 — 넣은 파일 내용(세원·가치업)·고른 것·사람별 설정을 그 달(세원 파일 시작 달) 이름으로 DB erp_pay_months에 저장, 나중에 불러와 이어서 하기
 // 같은 달 다시 저장하면 덮어씀. 가치업 '계좌' 칸은 저장 안 함. 저장 표가 없으면(SQL 설치 전) 안내만.
 const PY_SITE='세원';let pySaved=null,pySavedBusy=false,pySavedErr='';
+// v131: 자동 중간저장 — 고르거나 바꾸면 3초 뒤 저절로 저장(사용자 12-01 "자동저장되게"). 다른 사람·다른 기기가 저장해 둔 달은 덮어쓰지 않게,
+// 그 달 저장본이 이미 있으면 이 화면에서 불러오거나 [중간저장]을 한 번 누른 뒤부터만 자동저장
+const AUTO={own:new Set(),sig:{},t:{}};
+const autoHm=()=>{const d=new Date();return`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+function autoSaveLater(kind){clearTimeout(AUTO.t[kind]);AUTO.t[kind]=setTimeout(()=>autoSaveNow(kind).catch(e=>console.warn('자동저장',e)),3000)}
+async function autoSaveNow(kind){
+  if(kind==='py'){if(!pyS||pySavedErr||pySaved===null||currentTab!=='급여')return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();if(AUTO.sig[key]===sig)return;
+    if(pySaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){pySaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
+    return pySaveMonth(true)}
+  if(!isSwTab()||!swB||!swG||swSavedErr||swSaved===null||swGenBusy||swBusy||swSavedSite!==swSite())return;const P=swB.plant||swPlantNow();if(P!==swPlantNow())return;
+  const ym=swB.ym,key=swSite()+'|'+ym,sig=swSig();if(AUTO.sig[key]===sig)return;
+  if(swSaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){swSaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
+  return swSaveMonth(true)}
+function pySig(){const ym=pyYm();return JSON.stringify([ym,pyS?.file||'',pyS?.ppl?.length||0,pyG?.size||0,pyPrefOf(ym,pyS.from)])}
+function swSig(){const P=swB.plant||swPlantNow();return JSON.stringify([swB.ym,swB.gen?'':swB.file,swG?.size||0,swPrefOf(P,swB.ym)])}
 function pyPack(v){if(v instanceof Date)return{$d:v.toISOString()};if(v instanceof Map){const o={$m:[...v.entries()].map(([k,x])=>[k,pyPack(x)])};if(v.raw)o.raw=pyPack(v.raw);return o}
   if(Array.isArray(v))return v.map(pyPack);if(v&&typeof v==='object'){const o={};for(const k in v)o[k]=pyPack(v[k]);return o}return v===undefined?null:v}
 function pyUnpack(v){if(Array.isArray(v))return v.map(pyUnpack);if(v&&typeof v==='object'){if('$d' in v)return new Date(v.$d);if('$m' in v){const m=new Map(v.$m.map(([k,x])=>[k,pyUnpack(x)]));if(v.raw)m.raw=pyUnpack(v.raw);return m}
@@ -3918,7 +3933,7 @@ async function pyListSaved(){if(pySavedBusy)return;pySavedBusy=true;
   try{const {data,error}=await sb.from('erp_pay_months').select('ym,saved_by,saved_at').eq('site',PY_SITE).order('ym',{ascending:false});
     if(error)throw error;pySaved=data||[];pySavedErr=''}
   catch(e){pySaved=[];pySavedErr=/erp_pay_months|relation|schema cache|does not exist/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':'저장 목록을 못 불러왔습니다: '+(e.message||e)}
-  pySavedBusy=false;pySaveUi()}
+  pySavedBusy=false;pySaveUi();if(pyS)autoSaveLater('py')}
 function pySaveUi(){const sel=$('pySaved');if(!sel)return;if(pySaved===null){pyListSaved();return}
   const cur=sel.value,ym=pyYm(),f=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
   sel.innerHTML=`<option value="">${pySaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+pySaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(f(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
@@ -3929,23 +3944,23 @@ function pyPrefOf(ym,from){const p=pyPref(),dec={};Object.entries(p.dec||{}).for
   return{dec,pair:p.pair||{},hol:p.hol||null,jung:p.jung||'',per:p.per||{},mon:(p.mon||{})[ym]||{}}}
 function pyNoAccount(g){if(!g?.raw)return; // 가치업 원본 줄에서 계좌 칸 비우기
   g.raw.forEach(rw=>{const idx=(rw.H||[]).map((h,i)=>/계좌/.test(String(h??''))?i:-1).filter(i=>i>=0);if(!idx.length)return;rw.rows.forEach(r=>idx.forEach(i=>{if(r)r[i]=null}))})}
-async function pySaveMonth(){if(!pyS)return;const ym=pyYm();
-  if(pySaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
+async function pySaveMonth(auto){if(!pyS)return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();
+  if(!auto&&!AUTO.own.has(key)&&pySaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
   pyNoAccount(pyG);
   const data={v:1,s:pyPack(pyS),g:pyG?pyPack(pyG):null,nameS:$('pyNameS').textContent,nameG:pyG?$('pyNameG').textContent:'',pref:pyPrefOf(ym,pyS.from)};
-  pySaveMsg('저장하는 중…');$('pySave').disabled=true;
+  pySaveMsg(auto?'자동 저장하는 중…':'저장하는 중…');$('pySave').disabled=true;
   try{const {error}=await sb.from('erp_pay_months').upsert({site:PY_SITE,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
-    pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(`✓ ${+ym.slice(5)}월 저장했습니다`,'ok')}
+    AUTO.own.add(key);AUTO.sig[key]=sig;pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){pySaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('pySave').disabled=false}}
 async function pyLoadMonth(){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
   if(pyS&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   pySaveMsg('불러오는 중…');
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',PY_SITE).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
-    const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;
+    const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;AUTO.own.add(PY_SITE+'|'+ym);
     const p=pyPref(),q=D.pref||{};p.dec=p.dec||{};Object.keys(p.dec).forEach(k=>{if(k.startsWith(pyS.from+'|'))delete p.dec[k]});Object.assign(p.dec,q.dec||{});
     p.pair={...(p.pair||{}),...(q.pair||{})};if(q.hol)p.hol=q.hol;if(q.jung)p.jung=q.jung;p.per={...(p.per||{}),...(q.per||{})};p.mon=p.mon||{};p.mon[ym]=q.mon||{};pySavePref(p);
     $('pyNameS').textContent=D.nameS||`✓ ${pyS.file||'세원 파일'} · ${pyS.ppl.length}명`;$('pyNameG').textContent=pyG?(D.nameG||`✓ 가치업 · ${pyG.size}명`):'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
-    pyMsg('');renderPayView();pySaveMsg(`✓ ${+ym.slice(5)}월 저장본을 불러왔습니다 (${(()=>{const d=new Date(data.saved_at);return`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`})()} 저장${data.saved_by?' · '+data.saved_by:''})`,'ok')}
+    AUTO.sig[PY_SITE+'|'+ym]=pySig();pyMsg('');renderPayView();pySaveMsg(`✓ ${+ym.slice(5)}월 저장본을 불러왔습니다 (${(()=>{const d=new Date(data.saved_at);return`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`})()} 저장${data.saved_by?' · '+data.saved_by:''})`,'ok')}
   catch(e){pySaveMsg('불러오지 못함: '+(e.message||e),'bad')}}
 $('pySave').onclick=()=>pySaveMonth();
 $('pyLoadSaved').onclick=()=>pyLoadMonth();
@@ -4007,7 +4022,7 @@ async function swLoadBook(f){if(!/\.xlsx$|\.xlsm$/i.test(f.name))throw new Error
 async function swLoadG(files,into){let n=0;for(const f of files){const sh=await pyRows(f);for(const s of sh){const rows=s.rows||[];const recs=[];let wage=0;
     for(let i=2-(s.r0||0);i<rows.length;i++){const r=rows[i]||[],c0=s.c0||0,A=r[0-c0],D=r[3-c0],E=r[4-c0];if(A==null||A===''||D==null||D===''||E==null||E==='')continue;
       const d=A instanceof Date?A:typeof A==='number'?new Date(Date.UTC(1899,11,30)+A*864e5):pyDate(A);const i0=D instanceof Date?D:pyDate(D),o0=E instanceof Date?E:pyDate(E);if(!d||!i0||!o0||isNaN(d)||isNaN(i0)||isNaN(o0))continue;
-      const day=A instanceof Date||typeof A!=='number'?swYmd(new Date(d.getTime()+30000)):swToYmd(A);if(String(r[8-c0]??'').trim()==='시급'&&+r[9-c0]>0)wage=+r[9-c0];recs.push({d:day,i:new Date(i0.getTime()+500-((i0.getTime()+500)%1000)),o:new Date(o0.getTime()+500-((o0.getTime()+500)%1000))})}
+      const day=A instanceof Date||typeof A!=='number'?swYmd(new Date(d.getTime()+30000)):swToYmd(A);{const k=r.findIndex(v=>String(v??'').trim()==='시급'),w=k>=0?swNum(r[k+1]):0;if(w>0)wage=w}recs.push({d:day,i:new Date(i0.getTime()+500-((i0.getTime()+500)%1000)),o:new Date(o0.getTime()+500-((o0.getTime()+500)%1000))})}
     if(!recs.length)continue;const isDh=dhSheet(s.name),nm=isDh?dhSplitName(s.name):swSplitName(s.name);if(!nm.name)continue;
     if(/^none$/i.test(nm.dept||''))nm.dept='';const key=isDh?String(s.name).replace(/_[\d\s-]{8,}$/,'').trim():s.name.split('_')[0].trim(),pl=(s.name.match(/삼우\s*([12])\s*공장/)||[])[1]||'';
     // v120: 같은 사람이 시트 두 개(예 「무하메드 None」 9월 · 「무하메드 도금」 10월)면 하나로 합침
@@ -4037,12 +4052,13 @@ function swAutoYm(plant){const cnt=new Map();(swG?[...swG.values()]:[]).forEach(
   const n=new Date();n.setDate(1);n.setMonth(n.getMonth()-1);const prev=swYmd(n).slice(0,7);if(cnt.get(prev))return prev;return[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||prev}
 const swYYMMDD=s=>s?`${String(s).slice(2,4)}.${String(s).slice(5,7)}.${String(s).slice(8,10)}`:'';
 function swGender(v){v=String(v||'').trim();return/^(남|m|male)/i.test(v)?'남':/^(여|f|female)/i.test(v)?'여':v}
+const swNum=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=+String(v??'').replace(/[^\d.]/g,'');return isFinite(n)?n:0}; // v130: '10,320원' 같은 글자 시급도 숫자로
 function swPeople(plant,ym){const out=[],dh=swIsDh(plant),site=dh?'대한전선':`삼우${plant}공장`,end=`${ym}-31`;
   (swG?[...swG.values()]:[]).forEach(g=>{if(!swGOk(g,plant))return;if(![...g.recs.keys()].some(k=>k.startsWith(ym+'-')))return;
     const nm=swNorm(g.name),e=employees.find(x=>siteOf(x)===site&&swNorm(x.name)===nm)||(dh?null:employees.find(x=>String(siteOf(x)).startsWith('삼우')&&swNorm(x.name)===nm));
     const td=String(e?.termination_date||'').slice(0,10),ed=td&&td<=end?td:''; // v127: 직원 퇴사일 칸은 termination_date (예전엔 없는 end_date를 봐서 퇴사자도 퇴사 뒤 날짜가 「?」였음)
     const st=((swPref().set||{})[plant]||{})[nm]||{},korGuess=e?!String(e.visa||'').trim():/^[가-힣]{3}$/.test(g.name)&&/^[김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민진나엄원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉경사부황보]/.test(g.name);
-    out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):(g.dept||e?.department||''),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||Number(e?.hourly_wage)||g.wage||'',emp:!!e,
+    out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):(g.dept||e?.department||''),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||swNum(e?.hourly_wage)||g.wage||'',emp:!!e,
       kor:st.kor??korGuess,dorm:st.dorm??true,aa:+st.aa||0,ac:+st.ac||0,h:+st.h||0,set:!!Object.keys(st).length})});
   out.sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));return out}
 async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);const res=await fetch(`tpl/${dh?'daehan':'samwoo'+plant}.xlsx?v=erp127`);if(!res.ok)throw new Error('기본 틀을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
@@ -4204,7 +4220,7 @@ async function dhExportBoth(){const cur=dhTeamSel,ym=swB?.ym;const no=[];
   finally{dhTeamSel=cur;dhSwapTo(cur);$('swNameB').textContent=swB?.label||SW_NAMEB0}
   if(no.length)alert(`${no.join('·')}은 근태내역서도 가치업도 없어 못 만들었습니다.`)}
 function swCellLabel(t,d,src){const v=src||t.f,a=v[0][d],n=[v[1][d]&&'잔'+v[1][d],v[2][d]&&'특'+v[2][d],v[3][d]&&'특잔'+v[3][d],v[4][d]&&'야'+v[4][d],v[5][d]&&'지'+v[5][d]].filter(Boolean);return{a:String(a??''),n}}
-let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('swView');show($('addBtn'),false);setTimeout(swSaveUi,0);if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl))}$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":D.dataset.sw}}{const b=$("swDropB")?.querySelector("b");if(b)b.textContent=swIsDh(pl)?"① 이 달 근태내역서 (있으면)":"① 이 달 삼우 파일 (있으면)"}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}show($('swBody'),!!swB);if(!swB)return;
+let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('swView');show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl))}$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":D.dataset.sw}}{const b=$("swDropB")?.querySelector("b");if(b)b.textContent=swIsDh(pl)?"① 이 달 근태내역서 (있으면)":"① 이 달 삼우 파일 (있으면)"}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}show($('swBody'),!!swB);if(!swB)return;
   swRes=swCompute();const R=swRes,W='일월화수목금토',p=swPref();
   $('swMonth').value=swB.ym;
   const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
@@ -4212,7 +4228,7 @@ let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('s
   const holIn=[...R.hol].filter(d=>d.startsWith(swB.ym)).sort();
   $('swOpts').innerHTML=`<span class="py-hol">공휴일: ${holIn.length?holIn.map(d=>`<b>${+d.slice(8)}일(${W[new Date(d+'T00:00:00').getDay()]})</b>`).join(' '):'없음'} <button type="button" class="ghost sm" id="swHolEdit">공휴일 고치기</button></span>
    ${swB.dh?'':`<label title="주간 8:00 · 슬리터 7:00(기본 8시간) · 야간 20:00 전에 찍은 시간은 근무로 안 셈"><input type="checkbox" id="swFromStart"${p.fromStart!==false?' checked':''}> 정해진 출근시간 전 일찍 온 시간은 빼기</label>`}`;
-  const warns=[...R.warn];if(swB.gen){const no=swB.genPeople.filter(x=>!x.emp);if(no.length)warns.push(`ERP 직원 목록에 없어 입사일·성별을 비운 사람: ${no.map(x=>x.name).join(', ')}`);if(swB.genOver.length)warns.push(`틀 자리(${swB.dh?swB.sheets.length*10:SW_TPL_ROWS[swB.plant]}명)가 모자라 빠진 사람: ${swB.genOver.map(x=>x.name).join(', ')}`);}
+  const warns=[...R.warn];if(swB.gen){const no=swB.genPeople.filter(x=>!x.emp);if(no.length)warns.push(`ERP 직원 목록에 없어 입사일·성별을 비운 사람: ${no.map(x=>x.name).join(', ')}`);{const nw=swB.genPeople.filter(x=>!x.wage);if(nw.length)warns.push(`시급을 못 찾은 사람(ERP 직원 시급·가치업 시급 둘 다 없음, 청구내역서 시급 칸이 비어 있음): ${nw.map(x=>x.name).join(', ')}`)}if(swB.genOver.length)warns.push(`틀 자리(${swB.dh?swB.sheets.length*10:SW_TPL_ROWS[swB.plant]}명)가 모자라 빠진 사람: ${swB.genOver.map(x=>x.name).join(', ')}`);}
   $('swWarn').innerHTML=(warns.length?`<div class="py-pair">${warns.map(esc).join('<br>')}</div>`:'')+
     (R.skipped.length?`<div class="py-pair"><b>건너뛴 가치업 시트 ${R.skipped.length}개</b> (근태표에 같은 이름 없음) ${R.skipped.map(g=>`<span class="py-extra" title="${esc(g.src)}">${esc(g.name||g.src)}</span>`).join(' · ')}${R.other.length?` <small style="color:#64748b">· 다른 공장 ${R.other.length}명은 뺐습니다</small>`:''}</div>`:R.other.length?`<p class="py-help">가치업 파일의 다른 ${swB.dh?'반(·사무)':'공장'} ${R.other.length}명은 뺐습니다.</p>`:'')+
     (swG&&R.noG.length?`<div class="py-pair"><b>가치업 기록을 못 찾은 사람</b> ${R.noG.map(t=>`<label>${esc(t.e.name)} <small>(${esc(t.s.name)})</small> → <select data-swpair="${esc(swB.plant+'|'+t.s.name+'|'+t.e.name)}"><option value="">(가치업에 없음)</option>${R.skipped.concat(R.other).map(g=>`<option value="${esc(g.key)}">${esc(g.name||g.src)}${R.other.includes(g)?' (다른 공장)':''}</option>`).join('')}</select></label>`).join(' ')}</div>`:'')+
@@ -4285,7 +4301,7 @@ function swTime(t){const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d
 async function swListSaved(){if(swSavedBusy)return;swSavedBusy=true;const site=swSite();
   try{const {data,error}=await sb.from('erp_pay_months').select('ym,saved_by,saved_at').eq('site',site).order('ym',{ascending:false});if(error)throw error;swSaved=data||[];swSavedErr=''}
   catch(e){swSaved=[];swSavedErr=/erp_pay_months|relation|schema cache|does not exist/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':'저장 목록을 못 불러왔습니다: '+(e.message||e)}
-  swSavedSite=site;swSavedBusy=false;swSaveUi()}
+  swSavedSite=site;swSavedBusy=false;swSaveUi();if(swB&&swG)autoSaveLater('sw')}
 function swSaveUi(){const sel=$('swSaved');if(!sel)return;if(swSaved===null||swSavedSite!==swSite()){if(!swSavedBusy){swSaved=null;swSaveMsg('');swListSaved()}return}
   const cur=sel.value,ym=swB?.ym||'';
   sel.innerHTML=`<option value="">${swSaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+swSaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(swTime(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
@@ -4294,13 +4310,13 @@ function swSaveUi(){const sel=$('swSaved');if(!sel)return;if(swSaved===null||swS
   if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
 function swPrefOf(P,ym){const p=swPref(),pick=(o,pre)=>{const r={};Object.entries(o||{}).forEach(([k,v])=>{if(k.startsWith(pre))r[k]=v});return r};
   return{dec:pick(p.dec,`${P}|${ym}|`),pair:pick(p.pair,`${P}|`),set:(p.set||{})[P]||{},hol:(p.hol||{})[`${P}|${ym}`]||null,fromStart:p.fromStart}}
-async function swSaveMonth(){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`;
-  if(swSaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
+async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`,key=site+'|'+ym,sig=swSig();
+  if(!auto&&!AUTO.own.has(key)&&swSaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
   const g=new Map();swG.forEach((v,k)=>g.set(k,{...v}));
   const data={v:1,plant:P,ym,gen:!!swB.gen,g:pyPack(g),nameG:$('swNameG').textContent,file:!swB.gen&&swB.buf?{name:swB.file,b64:swB64(swB.buf)}:null,pref:swPrefOf(P,ym)};
-  swSaveMsg('저장하는 중…');$('swSave').disabled=true;
+  swSaveMsg(auto?'자동 저장하는 중…':'저장하는 중…');$('swSave').disabled=true;
   try{const {error}=await sb.from('erp_pay_months').upsert({site,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
-    swSaved=null;await swListSaved();$('swSaved').value=ym;swSaveMsg(`✓ ${+ym.slice(5)}월 저장했습니다`,'ok')}
+    AUTO.own.add(key);AUTO.sig[key]=sig;swSaved=null;await swListSaved();$('swSaved').value=ym;swSaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){swSaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('swSave').disabled=false}}
 async function swLoadMonth(){const ym=$('swSaved').value,site=swSite();if(!ym)return swSaveMsg('불러올 달을 고르세요','bad');
   if(swB&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
@@ -4310,9 +4326,10 @@ async function swLoadMonth(){const ym=$('swSaved').value,site=swSite();if(!ym)re
     p.dec=p.dec||{};Object.keys(p.dec).forEach(k=>{if(k.startsWith(`${P}|${ym}|`))delete p.dec[k]});Object.assign(p.dec,q.dec||{});
     p.pair={...(p.pair||{}),...(q.pair||{})};p.set=p.set||{};p.set[P]={...(p.set[P]||{}),...(q.set||{})};if(q.hol){p.hol=p.hol||{};p.hol[`${P}|${ym}`]=q.hol}if(q.fromStart!==undefined)p.fromStart=q.fromStart;swSavePref(p);
     swG=D.g?pyUnpack(D.g):null;$('swNameG').textContent=swG?(D.nameG||`✓ 가치업 · ${swG.size}명`):'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
-    delete swBy[P];const when=`${swTime(data.saved_at)} 저장${data.saved_by?' · '+data.saved_by:''}`;
+    delete swBy[P];AUTO.own.add(site+'|'+ym);const when=`${swTime(data.saved_at)} 저장${data.saved_by?' · '+data.saved_by:''}`;
     if(D.file?.b64){swB=await swLoadBook(new File([swUnB64(D.file.b64)],D.file.name));swB.ym=ym;swB.label=`✓ ${D.file.name} (저장본)`;$('swNameB').textContent=swB.label;renderSwView()}
     else{swB=null;await swGen(ym)}
+    if(swB&&swG)AUTO.sig[site+'|'+ym]=swSig();
     swSaveMsg(`✓ ${+ym.slice(5)}월 저장본을 불러왔습니다 (${when})`,'ok')}
   catch(e){swSaveMsg('불러오지 못함: '+(e.message||e),'bad')}}
 $('swSave').onclick=()=>swSaveMonth();
