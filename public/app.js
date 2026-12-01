@@ -3762,7 +3762,7 @@ function pySst(xml){if(!xml)return[];const d=new DOMParser().parseFromString(xml
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
-  const rows=pyDgRows().sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
+  const pyHw=o=>/화성/.test(o.dept||'')?1:0,rows=pyDgRows().sort((a,b)=>pyHw(a)-pyHw(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
   if(rows.length>40)alert(`근태표는 40명까지만 들어갑니다. ${rows.length-40}명은 근태표에 빠지니 확인해 주세요.`);
   // 시트 이름 → 파일
