@@ -3440,7 +3440,7 @@ function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
 function renderPayView(){
   if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);
-  show($('pyBody'),!!pyS);if(!pyS)return;
+  pySaveUi();show($('pyBody'),!!pyS);if(!pyS)return;
   pyCompute();const p=pyPref(),R=pyRes;
   let tot=0,same=0,bad=0,open=0;R.rows.forEach(r=>r.g&&r.cells.forEach(x=>{if(!x)return;tot++;if(x.diff.length){bad++;if(!x.pick)open++}else same++}));
   const gN=pyG?pyG.size:0;
@@ -3559,7 +3559,7 @@ $('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(
   else if(t.id==='dgDown')pyDgExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
 // ----- 엑셀 -----
 // v111: 최종본 「YYYY년 MM월 도급비(생산직)」 = 실제 10월 파일에서 이름·숫자를 지운 틀(public/tpl/sewon-dogeupbi.xlsx)에 그달 값만 채움.
-// 서식·수식·글상자·숨김 칸은 틀 그대로. 엑셀이 열 때 다시 계산(fullCalcOnLoad). 근태표 4장 × 10명 = 40명, 청구내역서 60줄까지.
+// 서식·수식·글상자·숨김 칸은 틀 그대로. 수식 값은 미리 계산해 넣고(v112), 엑셀이 열 때도 다시 계산(fullCalcOnLoad). 근태표 4장 × 10명 = 40명, 청구내역서 60줄까지.
 let pyZipP=null;
 function pyZipLib(){if(window.JSZip)return Promise.resolve();if(!pyZipP)pyZipP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';s.onload=ok;s.onerror=()=>{pyZipP=null;no(new Error('엑셀 만들기 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.appendChild(s)});return pyZipP}
 const xlCol=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26}return s};
@@ -3585,17 +3585,111 @@ function pyDayCode(x,ymd,hol){const s=x?.s||{},k=s.근태||'',g=x&&x.pick==='g'&
   if(w===0)return'주휴';if(w===6)return'';if(hol.has(ymd))return'유급';
   const worked=(s.기본||0)>0||g||(f&&(f.잔업||f.심야||f.특근||f.시간공제));if(!worked)return'';
   return(f?.night||(f?.심야||0)>0)?'야':'주'}
+// v112: 엑셀 수식 값 미리 계산 — 받은 파일을 엑셀 '제한된 보기'·휴대폰·미리보기처럼 다시 계산 안 하는 곳에서 열어도 합계가 보이게, 틀의 모든 수식을 여기서 계산해 값(<v>)으로 같이 넣음.
+// 엑셀에서 열면 원래대로 다시 계산(fullCalcOnLoad)하므로 결과는 같음. 틀에 쓰는 함수만: IF·IFERROR·AND·OR·NOT·SUM·SUMIF·COUNTIF·ISNUMBER·MATCH·INDEX·ROUND·MAX·MIN·ABS
+const XE=e=>({e});const xIsE=v=>v&&typeof v==='object'&&'e' in v;
+function xTok(f){const T=[];let i=0;const re={sp:/^\s+/,str:/^"((?:[^"]|"")*)"/,ref:/^(?:(?:'((?:[^']|'')+)'|([^\s!(),'"=<>+\-*/&^%:;{}]+))!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])/,fn:/^([A-Z][A-Z0-9._]*)\(/,num:/^(\d+(?:\.\d+)?(?:E[+-]?\d+)?)/i,bool:/^(TRUE|FALSE)(?![A-Za-z0-9_(])/,op:/^(<>|<=|>=|[-+*/^&=<>%(),])/};
+  while(i<f.length){const r=f.slice(i);let m;
+    if(m=r.match(re.sp)){i+=m[0].length;continue}
+    if(m=r.match(re.str))T.push({t:'s',v:m[1].replace(/""/g,'"')});
+    else if(m=r.match(re.bool))T.push({t:'b',v:m[1]==='TRUE'});
+    else if(m=r.match(re.ref))T.push({t:'r',sh:(m[1]||'').replace(/''/g,"'")||m[2]||null,a:m[3].replace(/\$/g,''),b:(m[4]||m[3]).replace(/\$/g,'')});
+    else if(m=r.match(re.fn))T.push({t:'f',v:m[1].replace(/^_xlfn\./,'')});
+    else if(m=r.match(re.num))T.push({t:'n',v:+m[1]});
+    else if(m=r.match(re.op))T.push({t:'o',v:m[1]});
+    else throw new Error('수식 읽기 못함: '+r.slice(0,20));
+    i+=m[0].length}return T}
+function xParse(f){const T=xTok(f);let p=0;const pk=()=>T[p],nx=()=>T[p++],isO=v=>pk()&&pk().t==='o'&&pk().v===v;
+  const bin=(next,ops)=>()=>{let a=next();while(pk()&&pk().t==='o'&&ops.includes(pk().v)){const o=nx().v;a={k:'bin',o,a,b:next()}}return a};
+  const prim=()=>{const t=nx();if(!t)throw new Error('수식 끝');
+    if(t.t==='n'||t.t==='s'||t.t==='b')return{k:'lit',v:t.v};
+    if(t.t==='r')return{k:'ref',sh:t.sh,a:t.a,b:t.b};
+    if(t.t==='f'){const args=[];if(!isO(')')){do{if(isO(',')||isO(')'))args.push({k:'lit',v:null});else args.push(cmp())}while(isO(',')&&nx())}if(!isO(')'))throw new Error('괄호');nx();return{k:'fn',n:t.v,args}}
+    if(t.t==='o'&&t.v==='('){const e=cmp();if(!isO(')'))throw new Error('괄호');nx();return e}
+    if(t.t==='o'&&(t.v==='-'||t.v==='+')){const e=pct();return t.v==='-'?{k:'neg',e}:e}
+    throw new Error('수식 기호 '+t.v)};
+  const pct=()=>{let e=prim();while(isO('%')){nx();e={k:'pct',e}}return e};
+  const pow=bin(pct,['^']),mul=bin(pow,['*','/']),add=bin(mul,['+','-']),cat=bin(add,['&']),cmp=bin(cat,['=','<>','<','>','<=','>=']);
+  const e=cmp();if(p<T.length)throw new Error('수식 남음');return e}
+class PyCalc{constructor(sheets,sst){this.S=sheets;this.sst=sst;this.memo=new Map();this.busy=new Set();this.ast=new Map();this.err=0}
+  raw(sh,ref){const x=this.S[sh];if(!x)return XE('#REF!');const m=ref.match(/^([A-Z]+)(\d+)$/),rw=x.rows.get(+m[2]);if(!rw)return null;let c=null;for(const k of rw.children)if(k.getAttribute('r')===ref){c=k;break}if(!c)return null;
+    const fe=[...c.children].find(k=>k.localName==='f');if(fe&&fe.textContent)return this.cell(sh,ref,c,fe.textContent);
+    const t=c.getAttribute('t'),ve=[...c.children].find(k=>k.localName==='v');
+    if(t==='inlineStr')return c.textContent;if(!ve)return null;const v=ve.textContent;
+    if(t==='s')return this.sst[+v]??'';if(t==='str')return v;if(t==='b')return v==='1';if(t==='e')return XE(v);return v===''?null:+v}
+  cell(sh,ref,c,f){const k=sh+'!'+ref;if(this.memo.has(k))return this.memo.get(k);if(this.busy.has(k))return XE('#CIRC');this.busy.add(k);
+    let v;try{let a=this.ast.get(f);if(!a){a=xParse(f);this.ast.set(f,a)}v=this.ev(a,sh);if(v&&v.rg)v=this.one(v);if(v===null)v=0}catch(e){v=undefined;this.err++}
+    this.busy.delete(k);this.memo.set(k,v);return v}
+  one(r){return this.raw(r.sh,r.a)}
+  rng(r){const a=r.a.match(/^([A-Z]+)(\d+)$/),b=r.b.match(/^([A-Z]+)(\d+)$/),c1=xlIdx(a[1]),c2=xlIdx(b[1]),r1=+a[2],r2=+b[2],o=[];for(let y=Math.min(r1,r2);y<=Math.max(r1,r2);y++){const row=[];for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)row.push(this.raw(r.sh,xlCol(c)+y));o.push(row)}return o}
+  val(n,sh){const v=this.ev(n,sh);if(v&&v.rg)return this.one(v);if(v===undefined)throw new Error('계산 못함');return v}
+  num(v){if(xIsE(v))throw v;if(v==null)return 0;if(typeof v==='boolean')return v?1:0;if(typeof v==='number')return v;const t=String(v).trim();if(t!==''&&isFinite(+t))return+t;throw XE('#VALUE!')}
+  str(v){if(xIsE(v))throw v;if(v==null)return'';if(typeof v==='boolean')return v?'TRUE':'FALSE';return String(v)}
+  cmpv(a,b,o){if(xIsE(a))throw a;if(xIsE(b))throw b;if(a==null)a=typeof b==='string'?'':typeof b==='boolean'?false:0;if(b==null)b=typeof a==='string'?'':typeof a==='boolean'?false:0;
+    const rank=v=>typeof v==='number'?0:typeof v==='string'?1:2;let d;if(rank(a)!==rank(b))d=rank(a)-rank(b);else if(typeof a==='string'){const x=a.toLowerCase(),y=b.toLowerCase();d=x<y?-1:x>y?1:0}else d=(a>b)-(a<b);
+    return o==='='?d===0:o==='<>'?d!==0:o==='<'?d<0:o==='>'?d>0:o==='<='?d<=0:d>=0}
+  crit(c){let o='=',v=c;if(typeof c==='string'){const m=c.match(/^(<>|<=|>=|=|<|>)?(.*)$/);o=m[1]||'=';v=m[2];if(v!==''&&isFinite(+v))v=+v}
+    return x=>{if(v===''&&o==='=')return x==null||x==='';if(v===''&&o==='<>')return!(x==null||x==='');if(x==null)return false;if(typeof v==='number'&&typeof x!=='number')return o==='<>';if(typeof v==='string'&&typeof x!=='string')return o==='<>';return this.cmpv(x,v,o)}}
+  flat(n,sh,out){const v=this.ev(n,sh);if(v&&v.rg){this.rng(v).flat().forEach(x=>out.push({x,ref:true}))}else out.push({x:v,ref:false});return out}
+  ev(n,sh){try{return this.ev0(n,sh)}catch(e){if(xIsE(e))return e;throw e}}
+  ev0(n,sh){switch(n.k){
+    case'lit':return n.v;
+    case'ref':return{rg:true,sh:n.sh||sh,a:n.a,b:n.b,single:n.a===n.b};
+    case'neg':return-this.num(this.val(n.e,sh));
+    case'pct':return this.num(this.val(n.e,sh))/100;
+    case'bin':{const a=this.val(n.a,sh),b=this.val(n.b,sh);
+      if(['=','<>','<','>','<=','>='].includes(n.o))return this.cmpv(a,b,n.o);if(n.o==='&')return this.str(a)+this.str(b);
+      const x=this.num(a),y=this.num(b);if(n.o==='+')return x+y;if(n.o==='-')return x-y;if(n.o==='*')return x*y;if(n.o==='/'){if(y===0)throw XE('#DIV/0!');return x/y}return Math.pow(x,y)}
+    case'fn':return this.fn(n.n,n.args,sh)}}
+  fn(F,A,sh){const V=i=>this.val(A[i],sh),B=v=>{if(xIsE(v))throw v;if(typeof v==='string'){if(/^true$/i.test(v))return true;if(/^false$/i.test(v))return false;throw XE('#VALUE!')}return!!this.num(v)};
+    const nums=()=>{const o=[];A.forEach(a=>this.flat(a,sh,[]).forEach(({x,ref})=>{if(xIsE(x))throw x;if(ref){if(typeof x==='number')o.push(x)}else o.push(this.num(x))}));return o};
+    switch(F){
+      case'IF':return B(V(0))?(A.length>1?V(1):true):(A.length>2?V(2):false);
+      case'IFERROR':{const v=this.ev(A[0],sh);const w=v&&v.rg?this.one(v):v;return xIsE(w)?V(1):w}
+      case'AND':return A.every((_,i)=>B(V(i)));case'OR':return A.some((_,i)=>B(V(i)));case'NOT':return!B(V(0));
+      case'SUM':return nums().reduce((a,b)=>a+b,0);case'MAX':{const x=nums();return x.length?Math.max(...x):0}case'MIN':{const x=nums();return x.length?Math.min(...x):0}
+      case'ABS':return Math.abs(this.num(V(0)));
+      case'ROUND':return xr(this.num(V(0)),A.length>1?this.num(V(1)):0);
+      case'ISNUMBER':{const v=this.ev(A[0],sh),w=v&&v.rg?this.one(v):v;return typeof w==='number'}
+      case'COUNTIF':{const r=this.ev(A[0],sh),t=this.crit(V(1));return this.rng(r).flat().filter(t).length}
+      case'SUMIF':{const r=this.ev(A[0],sh),t=this.crit(V(1)),s=A.length>2?this.ev(A[2],sh):r,R=this.rng(r),Sx=this.rng(s);let o=0;R.forEach((row,i)=>row.forEach((x,j)=>{if(t(x)){const y=Sx[i]?.[j];if(typeof y==='number')o+=y}}));return o}
+      case'MATCH':{const key=V(0),r=this.ev(A[1],sh),L=this.rng(r).flat();const ty=A.length>2?this.num(V(2)):1;if(ty!==0)throw new Error('MATCH 종류');if(xIsE(key))throw key;
+        const i=L.findIndex(x=>x!=null&&typeof x===typeof key&&this.cmpv(x,key,'='));if(i<0)throw XE('#N/A');return i+1}
+      case'INDEX':{const r=this.ev(A[0],sh),R=this.rng(r),i=this.num(V(1)),j=A.length>2?this.num(V(2)):1;const ri=R.length===1&&A.length<3?1:i,ci=R.length===1&&A.length<3?i:j;const x=R[ri-1]?.[ci-1];if(x===undefined)throw XE('#REF!');return x??null}
+      default:throw new Error('모르는 함수 '+F)}}}
+// 모든 시트의 수식 칸에 계산값 넣기. 계산 못 한 칸은 틀 값 그대로(엑셀이 열 때 다시 계산)
+function pyXlCalc(sheets,sst){const C=new PyCalc(sheets,sst);let n=0;
+  for(const[sh,x]of Object.entries(sheets))x.rows.forEach(rw=>{for(const c of rw.children){const fe=[...c.children].find(k=>k.localName==='f');if(!fe||!fe.textContent)continue;
+    const v=C.cell(sh,c.getAttribute('r'),c,fe.textContent);if(v===undefined)continue;
+    let ve=[...c.children].find(k=>k.localName==='v');if(!ve){ve=x.el('v');c.appendChild(ve)}
+    if(typeof v==='number'){c.removeAttribute('t');ve.textContent=String(+v.toPrecision(15))}
+    else if(typeof v==='boolean'){c.setAttribute('t','b');ve.textContent=v?'1':'0'}
+    else if(xIsE(v)){c.setAttribute('t','e');ve.textContent=v.e}
+    else{c.setAttribute('t','str');ve.textContent=String(v)}n++}});
+  return{n,err:C.err}}
+function pySst(xml){if(!xml)return[];const d=new DOMParser().parseFromString(xml,'application/xml');return[...d.getElementsByTagNameNS(d.documentElement.namespaceURI,'si')].map(si=>[...si.getElementsByTagNameNS(d.documentElement.namespaceURI,'t')].filter(t=>t.parentNode===si||t.parentNode.parentNode===si&&t.parentNode.localName==='r').map(t=>t.textContent).join(''))}
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
-  const rows=pyDgRows(),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
+  const rows=pyDgRows().sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
   if(rows.length>40)alert(`근태표는 40명까지만 들어갑니다. ${rows.length-40}명은 근태표에 빠지니 확인해 주세요.`);
   // 시트 이름 → 파일
   const wbx=await zip.file('xl/workbook.xml').async('string'),rel=await zip.file('xl/_rels/workbook.xml.rels').async('string');
   const rid={};rel.replace(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g,(_,i,t)=>{rid[i]=t.replace(/^\/?xl\//,'')});
   const path={};wbx.replace(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g,(_,n,i)=>{path[n.replace(/&amp;/g,'&')]='xl/'+rid[i]});
-  const open=async n=>new PyXS(await zip.file(path[n]).async('string')),save=(n,x)=>zip.file(path[n],x.xml());
+  const WS={},open=async n=>WS[n]||(WS[n]=new PyXS(await zip.file(path[n]).async('string'))),save=()=>{};
+  // v114: 서식 바꾸기 — 빨간 글씨는 검정(원본 서식이 빨강이라 헷갈림, 사용자 12-01), 「다른 날 목록」에 뜬 날은 노란 바탕
+  const SD=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml'),SN=SD.documentElement.namespaceURI,sq=(p,t)=>p.getElementsByTagNameNS(SN,t)[0];
+  const fontsE=sq(SD,'fonts'),fillsE=sq(SD,'fills'),xfsE=sq(SD,'cellXfs'),fontL=()=>[...fontsE.children],xfL=()=>[...xfsE.children];
+  const isRed=fi=>{const c=fontL()[fi]?.getElementsByTagNameNS(SN,'color')[0];return!!c&&(/^FF(FF0000|C00000)$/i.test(c.getAttribute('rgb')||'')||c.getAttribute('indexed')==='10')};
+  const addX=(s,ch)=>{const x=xfL()[+s||0].cloneNode(true);ch(x);xfsE.appendChild(x);xfsE.setAttribute('count',xfsE.children.length);return String(xfsE.children.length-1)};
+  let blackF=null,yelF=null;const stC=new Map();
+  const blackFont=fi=>{const k='f'+fi;if(stC.has(k))return stC.get(k);const f=fontL()[fi].cloneNode(true),c=f.getElementsByTagNameNS(SN,'color')[0];c.removeAttribute('indexed');c.removeAttribute('theme');c.setAttribute('rgb','FF000000');fontsE.appendChild(f);fontsE.setAttribute('count',fontsE.children.length);stC.set(k,fontsE.children.length-1);return fontsE.children.length-1};
+  const toBlack=s=>{if(s==null)return s;const k='b'+s;if(stC.has(k))return stC.get(k);const fi=+(xfL()[+s].getAttribute('fontId')||0);const v=isRed(fi)?addX(s,x=>{x.setAttribute('fontId',blackFont(fi));x.setAttribute('applyFont','1')}):s;stC.set(k,v);return v};
+  const toYellow=s=>{const k='y'+s;if(stC.has(k))return stC.get(k);if(yelF==null){const f=SD.createElementNS(SN,'fill'),pf=SD.createElementNS(SN,'patternFill'),fg=SD.createElementNS(SN,'fgColor'),bg=SD.createElementNS(SN,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb','FFFFFF00');bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fillsE.appendChild(f);fillsE.setAttribute('count',fillsE.children.length);yelF=fillsE.children.length-1}
+    const v=addX(s,x=>{x.setAttribute('fillId',yelF);x.setAttribute('applyFill','1')});stC.set(k,v);return v};
+  const blackRows=(x,r1,r2,c2,skip)=>{for(let r=r1;r<=r2;r++){const rw=x.rows.get(r);if(!rw)continue;for(const c of rw.children){const s=c.getAttribute('s'),ci=xlIdx(c.getAttribute('r').replace(/\d+/g,''));if(s==null||ci>c2||skip?.(ci))continue;const b=toBlack(s);if(b!==s)c.setAttribute('s',b)}}};
   const ymdOf=d=>`${Y}-${MM}-${String(d).padStart(2,'0')}`,kindOf=d=>{const ymd=ymdOf(d),w=new Date(Y,M-1,d).getDay();return w===6?'토':w===0||hol.has(ymd)?'휴':'평'};
   // 틀(2026년 10월)의 칸 종류: 10/1 목, 토=3·10·17·24·31, 일=4·11·18·25, 공휴일 5·9 → 같은 줄의 평일 M(6일)·토 Q(10일)·일 R(11일) 칸 서식을 빌려 씀
   const tKind=d=>[3,10,17,24,31].includes(d)?'토':[4,11,18,25,5,9].includes(d)?'휴':'평',refC={평:'M',토:'Q',휴:'R'};
@@ -3610,7 +3704,9 @@ async function pyDgExcel(){await pyZipLib();
       for(let d=1;d<=last;d++){const ymd=ymdOf(d),col=xlCol(6+d);if(ymd<pyS.from||ymd>pyS.to)continue;if((o.hire&&ymd<o.hire)||(o.term&&ymd>o.term))continue;
         const c=cm.get(ymd),f=pyFinal(c),code=pyDayCode(c,ymd,hol);if(code)x.set(col+r0,code);if(!f)continue;
         const put=(i,v)=>{if(v)x.set(col+(r0+i),v)};put(1,f.잔업);put(2,f.특근);put(3,f.특근잔업);put(4,f.심야);put(5,-(f.시간공제||0));
-        if(!o.r.hwa&&(f.tr||[]).length)x.set(col+(r0+6),f.tr.join('/'))}}
+        if(!o.r.hwa&&(f.tr||[]).length)x.set(col+(r0+6),f.tr.join('/'))}
+      for(let d=1;d<=last;d++){const c=cm.get(ymdOf(d));if(!c||!c.diff.length)continue;const col=xlCol(6+d);for(let i=0;i<7;i++){const cl=x.cell(col+(r0+i)),s0=cl.getAttribute('s');cl.setAttribute('s',toYellow(kindOf(d)==='평'?toBlack(s0):s0))}}}
+    blackRows(x,7,86,xlIdx('AP'),ci=>{const d=ci-6;return d>=1&&d<=last&&kindOf(d)!=='평'}); // 평일 칸만 검정(사용자 12-01), 토·일·공휴일 칸 글씨색은 틀 그대로
     save(sheets[si],x)}
   // 청구내역서(생산직): 8~67줄 = 사람, 69 일용직, 70 소계, 75~80 퇴직금, 81 소계
   const q=await open('청구내역서(생산직)'),mark=q.s('AS1'),yy=v=>v?v.slice(2,10).replace(/-/g,'.'):'';
@@ -3631,6 +3727,7 @@ async function pyDgExcel(){await pyZipLib();
   const ret=X.retire.slice(0,6);let retT=0;
   for(let k=0;k<6;k++){const R=75+k,x=ret[k];['B','C','D','E','F','G','AW'].forEach(c=>q.clear(c+R));q.set('A'+R,k+1);if(!x)continue;const e=pyEmp(x.name||'');
     q.set('B'+R,e?.department||'');q.set('C'+R,x.name||'');q.set('D'+R,e?.gender||'');q.set('E'+R,yy(e?.hire_date));q.set('F'+R,yy(e?.termination_date));q.set('G'+R,+e?.hourly_wage||'');q.set('AW'+R,+x.amt||0);retT+=+x.amt||0}
+  blackRows(q,8,81,xlIdx('AW'));
   q.val('AW81',retT);const tot=sum('AW')+retT;q.val('AW83',tot);q.val('AW84',tot*0.1);q.val('AW85',tot*1.1);
   save('청구내역서(생산직)',q);
   const dl=await open('일용직근태현황');for(let r=4;r<=13;r++)['A','B','C','D'].forEach(c=>dl.clear(c+r));
@@ -3643,6 +3740,11 @@ async function pyDgExcel(){await pyZipLib();
   const c3=await open('표지(합계)');[['H8',AF],['H9',AO],['H10',AU],['H11',retT],['H12',0],['H13',tsub],['H14',tsub*0.1],['H15',tsub*1.1]].forEach(([r,v])=>c3.val(r,v));c3.set('I17',dts);save('표지(합계)',c3);
   // 글상자 월 글자
   for(const n of Object.keys(zip.files).filter(n=>/^xl\/drawings\/drawing\d+\.xml$/.test(n))){const t=await zip.file(n).async('string');zip.file(n,t.replace(/\{\{MM\}\}/g,MM))}
+  // 수식 값 미리 계산 → 다시 계산 안 하는 보기에서도 합계가 보이게
+  for(const n of Object.keys(path))await open(n);
+  const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err);
+  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));
+  zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD));
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${Y}년 ${MM}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 
@@ -3699,4 +3801,48 @@ async function pyExportS(kind){if(kind==='final')return pyDgExcel();if(!window.E
   ls.columns.forEach((c,k)=>c.width=k<2?10:k===4?16:k===17?16:10)}
   const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download=String(pyS.file||'').replace(/\.(xlsx?)$/i,'')?(kind==='g'?`${M}월 가치업 근무기록(맞춰봄).xlsx`:kind==='s'?String(pyS.file).replace(/\.(xlsx?)$/i,'')+'(맞춰봄).xlsx':`${M}월 급여 서로 다른 날.xlsx`):`${M}월 ${kind}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+// v113: 급여 달마다 중간저장 — 넣은 파일 내용(세원·가치업)·고른 것·사람별 설정을 그 달(세원 파일 시작 달) 이름으로 DB erp_pay_months에 저장, 나중에 불러와 이어서 하기
+// 같은 달 다시 저장하면 덮어씀. 가치업 '계좌' 칸은 저장 안 함. 저장 표가 없으면(SQL 설치 전) 안내만.
+const PY_SITE='세원';let pySaved=null,pySavedBusy=false,pySavedErr='';
+function pyPack(v){if(v instanceof Date)return{$d:v.toISOString()};if(v instanceof Map){const o={$m:[...v.entries()].map(([k,x])=>[k,pyPack(x)])};if(v.raw)o.raw=pyPack(v.raw);return o}
+  if(Array.isArray(v))return v.map(pyPack);if(v&&typeof v==='object'){const o={};for(const k in v)o[k]=pyPack(v[k]);return o}return v===undefined?null:v}
+function pyUnpack(v){if(Array.isArray(v))return v.map(pyUnpack);if(v&&typeof v==='object'){if('$d' in v)return new Date(v.$d);if('$m' in v){const m=new Map(v.$m.map(([k,x])=>[k,pyUnpack(x)]));if(v.raw)m.raw=pyUnpack(v.raw);return m}
+  const o={};for(const k in v)o[k]=pyUnpack(v[k]);return o}return v}
+function pyYm(){return pyS?pyS.from.slice(0,7):''}
+function pySaveMsg(t,k){const m=$('pySaveMsg');if(!m)return;m.textContent=t||'';m.className=k||''}
+async function pyListSaved(){if(pySavedBusy)return;pySavedBusy=true;
+  try{const {data,error}=await sb.from('erp_pay_months').select('ym,saved_by,saved_at').eq('site',PY_SITE).order('ym',{ascending:false});
+    if(error)throw error;pySaved=data||[];pySavedErr=''}
+  catch(e){pySaved=[];pySavedErr=/erp_pay_months|relation|schema cache|does not exist/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':'저장 목록을 못 불러왔습니다: '+(e.message||e)}
+  pySavedBusy=false;pySaveUi()}
+function pySaveUi(){const sel=$('pySaved');if(!sel)return;if(pySaved===null){pyListSaved();return}
+  const cur=sel.value,ym=pyYm(),f=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  sel.innerHTML=`<option value="">${pySaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+pySaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(f(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
+  if(cur&&pySaved.some(x=>x.ym===cur))sel.value=cur;
+  $('pySave').disabled=!pyS||!!pySavedErr;$('pySave').textContent=ym?`${+ym.slice(5)}월 중간저장`:'이 달 중간저장';$('pyLoadSaved').disabled=!pySaved.length;
+  if(pySavedErr)pySaveMsg(pySavedErr,'bad')}
+function pyPrefOf(ym,from){const p=pyPref(),dec={};Object.entries(p.dec||{}).forEach(([k,v])=>{if(k.startsWith(from+'|'))dec[k]=v});
+  return{dec,pair:p.pair||{},hol:p.hol||null,jung:p.jung||'',per:p.per||{},mon:(p.mon||{})[ym]||{}}}
+function pyNoAccount(g){if(!g?.raw)return; // 가치업 원본 줄에서 계좌 칸 비우기
+  g.raw.forEach(rw=>{const idx=(rw.H||[]).map((h,i)=>/계좌/.test(String(h??''))?i:-1).filter(i=>i>=0);if(!idx.length)return;rw.rows.forEach(r=>idx.forEach(i=>{if(r)r[i]=null}))})}
+async function pySaveMonth(){if(!pyS)return;const ym=pyYm();
+  if(pySaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
+  pyNoAccount(pyG);
+  const data={v:1,s:pyPack(pyS),g:pyG?pyPack(pyG):null,nameS:$('pyNameS').textContent,nameG:pyG?$('pyNameG').textContent:'',pref:pyPrefOf(ym,pyS.from)};
+  pySaveMsg('저장하는 중…');$('pySave').disabled=true;
+  try{const {error}=await sb.from('erp_pay_months').upsert({site:PY_SITE,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
+    pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(`✓ ${+ym.slice(5)}월 저장했습니다`,'ok')}
+  catch(e){pySaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('pySave').disabled=false}}
+async function pyLoadMonth(){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
+  if(pyS&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
+  pySaveMsg('불러오는 중…');
+  try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',PY_SITE).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
+    const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;
+    const p=pyPref(),q=D.pref||{};p.dec=p.dec||{};Object.keys(p.dec).forEach(k=>{if(k.startsWith(pyS.from+'|'))delete p.dec[k]});Object.assign(p.dec,q.dec||{});
+    p.pair={...(p.pair||{}),...(q.pair||{})};if(q.hol)p.hol=q.hol;if(q.jung)p.jung=q.jung;p.per={...(p.per||{}),...(q.per||{})};p.mon=p.mon||{};p.mon[ym]=q.mon||{};pySavePref(p);
+    $('pyNameS').textContent=D.nameS||`✓ ${pyS.file||'세원 파일'} · ${pyS.ppl.length}명`;$('pyNameG').textContent=pyG?(D.nameG||`✓ 가치업 · ${pyG.size}명`):'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
+    pyMsg('');renderPayView();pySaveMsg(`✓ ${+ym.slice(5)}월 저장본을 불러왔습니다 (${(()=>{const d=new Date(data.saved_at);return`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`})()} 저장${data.saved_by?' · '+data.saved_by:''})`,'ok')}
+  catch(e){pySaveMsg('불러오지 못함: '+(e.message||e),'bad')}}
+$('pySave').onclick=()=>pySaveMonth();
+$('pyLoadSaved').onclick=()=>pyLoadMonth();
 })();

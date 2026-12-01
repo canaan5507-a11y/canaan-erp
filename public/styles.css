@@ -1947,3 +1947,10 @@ body.site-locked .iv-nav{display:none!important}
 @media(max-width:760px){.dg-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.dg-in{width:60px}}
 /* v110~111: 맞춰보기 엑셀 받기 단추 */
 .py-tabs .py-sx{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}.py-tabs .py-sx button{padding:7px 10px;font-size:13px}.py-tabs .py-sx button.primary{background:#0f172a;color:#fff;border-color:#0f172a}
+
+/* v113: 급여 달마다 중간저장 */
+.py-save{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;font-size:13px}
+.py-save select{min-width:220px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px}
+.py-save button.primary{background:#0f172a;color:#fff;border-color:#0f172a}.py-save button:disabled{opacity:.45}
+#pySaveMsg{color:#475569}#pySaveMsg.ok{color:#15803d;font-weight:600}#pySaveMsg.bad{color:#b91c1c;font-weight:600}
+@media (max-width:640px){.py-save select{min-width:0;flex:1 1 100%}}
