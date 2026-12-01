@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp116">
+<link rel="stylesheet" href="styles.css?v=erp122">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -155,9 +155,9 @@
     </div>
   </section>
   <section id="swView" class="py-view hidden"><!-- v115: 삼우 1·2공장 근태표 자동작성 (사용자 매크로 규칙) — 가치업 출퇴근 → 근태표·근태표1~3 -->
-    <div class="view-head"><div><h2>삼우 근태표 만들기</h2><p>이 달 삼우 파일(「2026년 N월 삼우 1공장.xlsx」처럼 이름·부서·입사일·퇴사일을 넣어 둔 파일)과 가치업 근무기록을 넣으면, 매크로 규칙대로 근태표의 출근·잔업·특근·특근잔업·야간·지각조퇴를 채우고 공휴일 유급·주휴·빠진 날 「?」까지 넣은 엑셀을 같은 모양으로 돌려줍니다. 파일은 이 화면에서만 쓰고 저장하지 않습니다.</p></div></div>
+    <div class="view-head"><div><h2>삼우 근태표 만들기</h2><p>가치업 근무기록만 넣으면 삼우 기본 틀(근태표·청구내역서)에 그 공장 사람을 넣어 그 달 파일을 만들고, 매크로 규칙대로 근태표의 출근·잔업·특근·특근잔업·야간·지각조퇴를 채우고 공휴일 유급·주휴·빠진 날 「?」까지 넣은 엑셀을 같은 모양으로 돌려줍니다. 파일은 이 화면에서만 쓰고 저장하지 않습니다.</p></div></div>
     <div class="py-drops">
-      <label class="ml-drop" id="swDropB"><input type="file" id="swFileB" accept=".xlsx,.xlsm" class="hidden"><b>① 이 달 삼우 파일</b><span id="swNameB">눌러서 고르거나 끌어다 놓기 (.xlsx)</span></label>
+      <label class="ml-drop" id="swDropB"><input type="file" id="swFileB" accept=".xlsx,.xlsm" class="hidden"><b>① 이 달 삼우 파일 (있으면)</b><span id="swNameB">없으면 비워 두세요 (가치업만 넣어도 기본 틀로 만듦)</span></label>
       <label class="ml-drop" id="swDropG"><input type="file" id="swFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="swNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
     </div>
     <div id="swMsg" class="ml-msg hidden"></div>
@@ -680,6 +680,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp121"></script>
+<script src="app.js?v=erp122"></script>
 
 </body></html>
