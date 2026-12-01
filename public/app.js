@@ -4020,18 +4020,22 @@ function swPeople(plant,ym){const out=[],dh=swIsDh(plant),site=dh?'대한전선'
     out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):(g.dept||e?.department||''),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||Number(e?.hourly_wage)||g.wage||'',emp:!!e,
       kor:st.kor??korGuess,dorm:st.dorm??true,aa:+st.aa||0,ac:+st.ac||0,h:+st.h||0,set:!!Object.keys(st).length})});
   out.sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));return out}
-async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);const res=await fetch(`tpl/${dh?'daehan':'samwoo'+plant}.xlsx?v=erp125`);if(!res.ok)throw new Error('기본 틀을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
+async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);const res=await fetch(`tpl/${dh?'daehan':'samwoo'+plant}.xlsx?v=erp126`);if(!res.ok)throw new Error('기본 틀을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer()),{path}=await swPaths(zip);const Y=+ym.slice(0,4),M=+ym.slice(5),last=new Date(Y,M,0).getDate(),W='일월화수목금토',MM=String(M).padStart(2,'0');
   const saved=(swPref().hol||{})[plant+'|'+ym],hol=new Set(saved||[...PY_HOL,...SW_HOL_EXTRA].filter(d=>d.startsWith(ym+'-')));
   const ppl=swPeople(plant,ym),SD=swStyles(await zip.file('xl/styles.xml').async('string')),fc=new Map();
   const withFill=(s,fid)=>{s=s||'0';const k=s+'|'+fid;if(fc.has(k))return fc.get(k);const xf=SD.xfs[+s];if(!xf||(xf.getAttribute('fillId')||'0')===String(fid)){fc.set(k,s);return s}
     const n=xf.cloneNode(true);n.setAttribute('fillId',String(fid));n.setAttribute('applyFill','1');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);fc.set(k,id);return id};
   const names=SW_SHEETS.filter(n=>path[n]),WS={};for(const n of names)WS[n]=new PyXS(await zip.file(path[n]).async('string'));
-  const red=SD.xfs[+WS[names[0]].s('J6')]?.getAttribute('fillId')||'0'; // 틀(10월)의 3일(토) 칸 색 = 주말·공휴일 색
+  // v126: 틀(26년 10월)의 칸 모양 3가지를 줄마다 가져옴 — H=1일(목) 평일 · K=4일(일) 일요일·공휴일(빨간 글씨·주황 칠) · Q=10일(토) 토요일(파란 칠·검정 글씨)
+  // 예전엔 J(3일 토·개천절) 색을 모든 주말에 칠해서 토요일이 빨갛게, 틀에서 공휴일이던 날은 평일인데도 빨간 글씨가 남았음
+  const fc2=new Map(),restyle=(s,ps)=>{s=s||'0';ps=ps||'0';const k=s+'|'+ps;if(fc2.has(k))return fc2.get(k);const xf=SD.xfs[+s],px=SD.xfs[+ps];if(!xf||!px){fc2.set(k,s);return s}
+    const fi=px.getAttribute('fillId')||'0',fo=px.getAttribute('fontId')||'0';if((xf.getAttribute('fillId')||'0')===fi&&(xf.getAttribute('fontId')||'0')===fo){fc2.set(k,s);return s}
+    const n=xf.cloneNode(true);n.setAttribute('fillId',fi);n.setAttribute('fontId',fo);n.setAttribute('applyFill','1');n.setAttribute('applyFont','1');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);fc2.set(k,id);return id};
   const cap=dh?names.length*10:Math.min(names.length*10,SW_TPL_ROWS[plant]||99),fmtD=d=>dh?String(d).slice(0,10).replace(/-/g,'.'):swYYMMDD(d);
-  names.forEach((n,si)=>{const x=WS[n];
-    for(let d=1;d<=31;d++){const col=xlCol(6+d),w=new Date(Y,M-1,d).getDay(),ok=d<=last,isRed=ok&&(w===0||w===6||hol.has(`${ym}-${String(d).padStart(2,'0')}`));
-      x.set(col+'5',ok?d:'');x.set(col+'6',ok?W[w]:'');for(let r=5;r<=86;r++){const c=x.cell(col+r);c.setAttribute('s',withFill(c.getAttribute('s'),isRed?red:'0'))}}
+  names.forEach((n,si)=>{const x=WS[n],PR={};for(let r=4;r<=86;r++)PR[r]={n:x.s('H'+r),r:x.s('K'+r),b:x.s('Q'+r)};
+    for(let d=1;d<=31;d++){const col=xlCol(6+d),w=new Date(Y,M-1,d).getDay(),ok=d<=last,hd=hol.has(`${ym}-${String(d).padStart(2,'0')}`),cls=!ok?'n':(w===0||hd)?'r':w===6?'b':'n';
+      x.set(col+'5',ok?d:'');x.set(col+'6',ok?W[w]:'');for(let r=4;r<=86;r++){const c=x.cell(col+r);c.setAttribute('s',restyle(c.getAttribute('s'),PR[r][cls]))}}
     x.set('AN6',last);
     for(let k=0;k<10;k++){const i=si*10+k,pp=i<cap?ppl[i]:null,r=7+k*8;if(!pp)continue;x.set('B'+r,pp.name);if(pp.gender)x.set('C'+r,pp.gender);if(pp.dept)x.set('D'+r,pp.dept);if(pp.hire)x.set('E'+r,fmtD(pp.hire));if(pp.end)x.set('F'+r,fmtD(pp.end))}
     zip.file(path[n],x.xml())});
