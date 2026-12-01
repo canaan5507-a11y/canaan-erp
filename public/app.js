@@ -3079,7 +3079,7 @@ function ivOpen(r){
   $('ivfPaste').value='';$('ivfPasteInfo').innerHTML='';ivPasteRows=[];show($('ivfPasteBox'),!r); // v117
   show($('ivModal'),true);setTimeout(()=>$(r?'ivfName':'ivfPaste').focus(),30);
 }
-// v117: 붙여넣기 자동 입력 — '*세원*' 줄은 회사, '이하나 35세/여 010-7501-3903 (주야간 검사)' 줄은 한 사람
+// v117: 붙여넣기 자동 입력 — '*세원*' 줄은 회사, '홍길동 35세/남 010-0000-0000 (지원 분야)' 줄은 한 사람
 let ivPasteRows=[],ivFlashIds=new Set();
 function ivParsePaste(text){
   const out=[];let co='';
