@@ -1945,5 +1945,5 @@ body.site-locked .iv-nav{display:none!important}
 .dg-t tfoot td{font-weight:800;background:#f1f5f9;border-top:2px solid #cbd5e1}.dg-t td.tot{font-weight:800;color:#0f766e}
 .dg-ret{display:inline-flex;gap:4px;align-items:center}.dg-ret .dg-in{width:90px}
 @media(max-width:760px){.dg-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.dg-in{width:60px}}
-/* v110: 고친 가나안 파일 받기 */
-.py-tabs .py-sx{margin-left:auto;background:#0f172a;color:#fff;border-color:#0f172a}
+/* v110~111: 맞춰보기 엑셀 받기 단추 */
+.py-tabs .py-sx{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px}.py-tabs .py-sx button{padding:7px 10px;font-size:13px}.py-tabs .py-sx button.primary{background:#0f172a;color:#fff;border-color:#0f172a}
