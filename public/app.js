@@ -3947,12 +3947,12 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
       s.cols.forEach((c,d)=>{for(let i=0;i<6;i++)if(v[i][d]==='?'){v[i][d]='';ch.add(i+':'+d)}});
       emps.push({s,e,v,ch,g:null,days:{}})})});
   // 가치업 사람 → 근태표 줄 (이름 같고 부서 비슷 → 없으면 이름만)
-  const skipped=[],other=[],pair=p.pair||{},pk=t=>`${swB.plant}|${t.s.name}|${t.e.name}`,paired=new Map();
+  const halfs=[],dec=p.dec||{},skipped=[],other=[],pair=p.pair||{},pk=t=>`${swB.plant}|${t.s.name}|${t.e.name}`,paired=new Map();
   emps.forEach(t=>{const k=pair[pk(t)];if(t.e.name&&k&&swG?.has(k)&&!paired.has(k))paired.set(k,t)});const pairedT=new Set(paired.values());
   function fillG(t,g){t.g=g;used.add(g.key);const s=t.s;
     g.recs.forEach((rec,d0)=>{if(!d0.startsWith(swB.ym+'-'))return;const d=+d0.slice(8);if(!s.cols.has(d)||d>last)return;
       const w=wdOf(d),kind=w===0?'sun':isHol(d)?(w===6?'hols':'hol'):w===6?'sat':'wk',o=swDay(rec,kind,t.e.dept,p.fromStart!==false);t.days[d]={rec,o,kind};
-      if(o.code)set0(t,0,d,o.code);set0(t,1,d,put(o.ot));set0(t,2,d,put(o.sp));set0(t,3,d,put(o.spo));set0(t,4,d,put(o.night));set0(t,5,d,o.late>0?o.late:'')})}
+      if(o.code)set0(t,0,d,o.code);[o.ot,o.sp,o.spo,o.night].forEach((h,j)=>{const i=j+1;if(h>0&&h<=0.5){const key=`${swB.plant}|${swB.ym}|${t.s.name}|${t.e.name}|${d}|h${i}`,keep=dec[key]==='k';halfs.push({t,d,i,h,key,pick:dec[key]||''});set0(t,i,d,keep?h:'')}else set0(t,i,d,put(h))});set0(t,5,d,o.late>0?o.late:'')})}
   (swG?[...swG.values()]:[]).forEach(g=>{if(paired.has(g.key)){fillG(paired.get(g.key),g);return}let hit=false;
     swB.sheets.forEach(s=>{const cand=emps.filter(x=>x.s===s&&x.e.name&&!x.g&&!pairedT.has(x));const nm=swNorm(g.name),dp=swNorm(g.dept);
       const t=cand.find(x=>swNorm(x.e.name)===nm&&(!dp||dp.includes(swNorm(x.e.dept))||swNorm(x.e.dept).includes(dp)))||cand.find(x=>swNorm(x.e.name)===nm);if(!t)return;
@@ -3970,13 +3970,13 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
       const cur=String(t.v[0][d]??'');if(ok){if(cur!=='주'&&cur!=='야')set0(t,0,d,'주휴')}else if(cur==='주휴')set0(t,0,d,'')}
     for(let d=1;d<=last;d++){if(!t.s.cols.has(d))continue;const w=wdOf(d);if(w===0||w===6||after(d)||before(d)||e.pink.has(d))continue;if(String(t.v[0][d]??'')==='')set0(t,0,d,'?')}});
   // v115: 세원처럼 맞춰보기 — 올린 파일에 이미 적힌 날과 가치업 계산이 다르면 「다른 날」. 기본은 파일대로, 「기록대로」 고르면 계산값(사용자 12-01). 파일이 빈 날은 계산값을 그냥 넣음
-  const dec=p.dec||{},diffs=[],blank=v=>v===''||v==null||v==='?',same=(a,b)=>(blank(a)&&blank(b))||String(a)===String(b);
+  const diffs=[],blank=v=>v===''||v==null||v==='?',same=(a,b)=>(blank(a)&&blank(b))||String(a)===String(b);
   emps.forEach(t=>{const e=t.e,o=e.v;t.f=t.v.map(r=>({...r}));t.diff={};if(!e.name){t.ch=new Set(t.ch);return}
     t.s.cols.forEach((c,d)=>{if(d>last)return;let has=false,dif=false;for(let i=0;i<6;i++){if(!blank(o[i][d]))has=true;if(!same(o[i][d],t.v[i][d]))dif=true}
       if(has&&dif){const key=`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`,pick=dec[key]||'';t.diff[d]={key,pick};diffs.push({t,d,key,pick});if(pick!=='g')for(let i=0;i<6;i++)t.f[i][d]=o[i][d]==='?'?'':o[i][d]}});
     t.ch=new Set();t.s.cols.forEach((c,d)=>{for(let i=0;i<6;i++)if(String(t.f[i][d]??'')!==String(o[i][d]??''))t.ch.add(i+':'+d)})});
   const q=[];emps.forEach(t=>{if(!t.e.name)return;for(let d=1;d<=last;d++)if(t.f[0][d]==='?')q.push({t,d})});
-  return{emps:emps.filter(t=>t.e.name),all:emps,skipped,other,q,hol,last,warn,Y,M,diffs,noG:emps.filter(t=>t.e.name&&!t.g)}}
+  return{emps:emps.filter(t=>t.e.name),all:emps,skipped,other,q,hol,last,warn,Y,M,diffs,halfs,noG:emps.filter(t=>t.e.name&&!t.g)}}
 // 엑셀 받기: 올린 파일에 바뀐 칸만 쓰고 수식 값 다시 계산
 async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=await JSZip.loadAsync(swB.buf),{path}=await swPaths(zip);
   const SD=swStyles(await zip.file('xl/styles.xml').async('string')),noFill=new Map();
@@ -3996,7 +3996,7 @@ function renderSwView(){if(currentTab!=='삼우근태')return;showErpView('swVie
   swRes=swCompute();const R=swRes,W='일월화수목금토',p=swPref();
   $('swMonth').value=swB.ym;
   const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
-  $('swSum').innerHTML=`<div><span>파일</span><b>${swB.plant?`삼우 ${swB.plant}공장`:'삼우'}</b><small style="color:#64748b">${esc(swB.file)}</small></div><div><span>근태표 사람</span><b>${R.emps.length}명</b></div><div><span>가치업</span><b>${swG?swG.size+'명':'<em>아직 안 넣음</em>'}</b></div><div><span>채운 날</span><b>${filled}</b></div><div><span>「?」 빠진 날</span><b class="${R.q.length?'ng':'ok'}">${R.q.length}</b></div><div><span>다른 날 (고를 것)</span><b class="${R.diffs.some(x=>!x.pick)?'ng':'ok'}">${R.diffs.filter(x=>!x.pick).length}</b></div>`;
+  $('swSum').innerHTML=`<div><span>파일</span><b>${swB.plant?`삼우 ${swB.plant}공장`:'삼우'}</b><small style="color:#64748b">${esc(swB.file)}</small></div><div><span>근태표 사람</span><b>${R.emps.length}명</b></div><div><span>가치업</span><b>${swG?swG.size+'명':'<em>아직 안 넣음</em>'}</b></div><div><span>채운 날</span><b>${filled}</b></div><div><span>「?」 빠진 날</span><b class="${R.q.length?'ng':'ok'}">${R.q.length}</b></div><div><span>0.5 지운 날</span><b>${R.halfs.length}</b></div>${R.diffs.length?`<div><span>파일과 다른 날 (고를 것)</span><b class="${R.diffs.some(x=>!x.pick)?'ng':'ok'}">${R.diffs.filter(x=>!x.pick).length}</b></div>`:''}`;
   const holIn=[...R.hol].filter(d=>d.startsWith(swB.ym)).sort();
   $('swOpts').innerHTML=`<span class="py-hol">공휴일: ${holIn.length?holIn.map(d=>`<b>${+d.slice(8)}일(${W[new Date(d+'T00:00:00').getDay()]})</b>`).join(' '):'없음'} <button type="button" class="ghost sm" id="swHolEdit">공휴일 고치기</button></span>
    <label title="주간 8:00 · 슬리터 7:00(기본 8시간) · 야간 20:00 전에 찍은 시간은 근무로 안 셈"><input type="checkbox" id="swFromStart"${p.fromStart!==false?' checked':''}> 정해진 출근시간 전 일찍 온 시간은 빼기</label>`;
@@ -4007,8 +4007,13 @@ function renderSwView(){if(currentTab!=='삼우근태')return;showErpView('swVie
     (Object.keys(p.pair||{}).some(k=>k.startsWith(swB.plant+'|'))?`<p class="py-help">이름 짝: ${Object.entries(p.pair).filter(([k,v])=>k.startsWith(swB.plant+'|')&&swG?.has(v)).map(([k,v])=>`${esc(k.split('|')[2])} ← ${esc(swG.get(v).name)}`).join(', ')||'-'} <button type="button" class="ghost sm" id="swPairReset">짝 풀기</button></p>`:'');
   if(!swG){$('swOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 근태표를 채웁니다.</div>';return}
   const open=R.diffs.filter(x=>!x.pick).length;
-  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button><button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">다른 날 목록 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button><button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">「?」 빠진 날 <b class="${R.q.length?'ng':'ok'}">${R.q.length}</b></button>`;
+  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button><button type="button" data-swtab="half" class="${swTab==='half'?'on':''}">0.5 지운 날 <b>${R.halfs.length}</b></button>${R.diffs.length||swTab==='list'?`<button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">파일과 다른 날 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button>`:''}<button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">「?」 빠진 날 <b class="${R.q.length?'ng':'ok'}">${R.q.length}</b></button>`;
   const io=x=>x?`${x.rec.i.toTimeString().slice(0,5)}~${x.rec.o.toTimeString().slice(0,5)}`:'',lab=L=>`${esc(L.a)}${L.n.length?' '+L.n.join(' '):''}`||'(빈칸)';
+  if(swTab==='half'){const FN=['','잔업','특근','특근잔업','야간'];
+    $('swOut').innerHTML=R.halfs.length?`<p class="py-help">계산이 0.5시간만 나와서 매크로처럼 <b>지운</b> 칸입니다 (30분 일찍 오거나 늦게 찍은 경우가 많음). 그대로 두면 지운 채로 받고, 「0.5 넣기」를 누르면 그 칸에 0.5를 넣습니다.</p><div class="py-bar"><span>${R.halfs.length}건 · 0.5 넣기 ${R.halfs.filter(x=>x.pick==='k').length}건</span><button type="button" class="ghost sm" id="swHalfClear">모두 지우기로</button></div>
+     <div class="py-wrap"><table class="py-list"><thead><tr><th>날짜</th><th>이름</th><th>가치업 출퇴근</th><th>항목</th><th>고르기</th></tr></thead><tbody>${R.halfs.map(x=>{const t=x.t,d=x.d,w=new Date(R.Y,R.M-1,d).getDay(),g=t.days[d];
+       return`<tr class="${x.pick==='k'?'done':''}"><td>${R.M}/${d}(${W[w]})</td><td><b>${esc(t.e.name)}</b><small>${esc(t.s.name)}</small></td><td>${g?io(g):''}</td><td>${FN[x.i]} 0.5</td>
+       <td class="py-pick"><button type="button" class="${x.pick!=='k'?'on':''}" data-swp="${esc(x.key)}" data-v="">지우기</button><button type="button" class="${x.pick==='k'?'on':''}" data-swp="${esc(x.key)}" data-v="k">0.5 넣기</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="ml-msg">0.5시간이라 지운 칸이 없습니다.</div>';return}
   if(swTab==='list'){
     $('swOut').innerHTML=R.diffs.length?`<p class="py-help">올린 파일에 이미 적힌 날 중 가치업 계산과 다른 날입니다. 고르지 않으면 <b>파일대로</b> 둡니다. 「기록대로」를 누르면 가치업 계산값으로 바꿉니다.</p><div class="py-bar"><span>다른 날 ${R.diffs.length}건 · 안 고른 것 ${open}건</span><button type="button" class="ghost sm" id="swAllG">남은 것 모두 기록대로</button><button type="button" class="ghost sm" id="swAllClear">고른 것 모두 풀기</button></div>
      <div class="py-wrap"><table class="py-list"><thead><tr><th>날짜</th><th>이름</th><th>가치업 출퇴근</th><th>파일 값</th><th>가치업 계산</th><th>고르기</th></tr></thead><tbody>${R.diffs.map(x=>{const t=x.t,d=x.d,w=new Date(R.Y,R.M-1,d).getDay(),g=t.days[d];
@@ -4018,12 +4023,12 @@ function renderSwView(){if(currentTab!=='삼우근태')return;showErpView('swVie
     $('swOut').innerHTML=R.q.length?`<p class="py-help">평일인데 가치업 기록도, 파일에 적힌 것도 없어 「?」를 넣은 날입니다 (매크로와 같음). 엑셀에서 결근·무급·유급 등으로 고쳐 주세요.</p><div class="py-wrap"><table class="py-list"><thead><tr><th>이름</th><th>날짜</th></tr></thead><tbody>${(()=>{const m=new Map();R.q.forEach(({t,d})=>{const k=t.s.name+'|'+t.e.name;if(!m.has(k))m.set(k,{t,ds:[]});m.get(k).ds.push(d)});return[...m.values()].map(o=>`<tr><td><b>${esc(o.t.e.name)}</b><small>${esc(o.t.s.name)}${o.t.g?'':' · 가치업 없음'}</small></td><td>${o.ds.map(d=>`${R.M}/${d}(${W[new Date(R.Y,R.M-1,d).getDay()]})`).join(', ')}</td></tr>`).join('')})()}</tbody></table></div>`:'<div class="ml-msg">「?」 빠진 날이 없습니다.</div>';return}
   const head=Array.from({length:R.last},(_,i)=>i+1).map(d=>{const w=new Date(R.Y,R.M-1,d).getDay(),h=R.hol.has(`${swB.ym}-${String(d).padStart(2,'0')}`);return`<th class="${w===0||h?'sun':w===6?'sat':''}">${d}<small>${W[w]}</small></th>`}).join('');
   let lastSheet='';
-  $('swOut').innerHTML=`<p class="py-help">칸 위 = 출근 줄(주·야·유급·주휴·?), 아래 = 잔(잔업)·특(특근)·특잔(특근잔업)·야(야간)·지(지각·조퇴). 받을 엑셀에 들어갈 값입니다. <span class="py-k pk">초록</span> 가치업 기록으로 채운 날 · <span class="py-k ng">빨강</span> 파일과 달라서 고를 날(누르면 목록) · <span class="py-k sq">?</span> 빠진 날. 칸에 마우스를 올리면 출퇴근 시간이 보입니다.</p>
+  $('swOut').innerHTML=`<p class="py-help">칸 위 = 출근 줄(주·야·유급·주휴·?), 아래 = 잔(잔업)·특(특근)·특잔(특근잔업)·야(야간)·지(지각·조퇴). 받을 엑셀에 들어갈 값입니다. <span class="py-k pk">초록</span> 가치업 기록으로 채운 날 · <span class="py-k hf">점선</span> 0.5 지운 칸(누르면 목록)${R.diffs.length?' · <span class="py-k ng">빨강</span> 파일과 달라서 고를 날':''} · <span class="py-k sq">?</span> 빠진 날. 칸에 마우스를 올리면 출퇴근 시간이 보입니다.</p>
    <div class="py-wrap"><table class="py-grid sw-grid"><thead><tr><th class="nm">이름</th>${head}<th>?</th></tr></thead><tbody>${R.emps.map(t=>{let sep='';if(t.s.name!==lastSheet){lastSheet=t.s.name;sep=`<tr class="sw-sh"><td class="nm" colspan="${R.last+2}">${esc(t.s.name)}</td></tr>`}
-     let nq=0;const tds=Array.from({length:R.last},(_,i)=>i+1).map(d=>{if(!t.s.cols.has(d))return'<td class="e"></td>';const L=swCellLabel(t,d),x=t.days[d],df=t.diff[d];if(L.a==='?')nq++;
-       const tip=[x?`가치업 ${io(x)} · 체류 ${x.o.tot}시간`:'',df?`파일: ${lab(swCellLabel(t,d,t.e.v))} / 계산: ${lab(swCellLabel(t,d,t.v))}`:''].filter(Boolean).join('\n');
-       const cls=df?(df.pick==='g'?'pk':df.pick==='f'?'pf':'ng'):L.a==='?'?'sq':x?'pk':'';
-       return`<td class="${cls}"${df?' data-swgo="1"':''}${tip?` title="${esc(tip)}"`:''}>${esc(L.a)}${L.n.length?`<i>${L.n.join(' ')}</i>`:''}</td>`}).join('');
+     const hd=new Map();R.halfs.filter(x=>x.t===t).forEach(x=>hd.set(x.d,x));let nq=0;const tds=Array.from({length:R.last},(_,i)=>i+1).map(d=>{if(!t.s.cols.has(d))return'<td class="e"></td>';const L=swCellLabel(t,d),x=t.days[d],df=t.diff[d];if(L.a==='?')nq++;
+       const tip=[x?`가치업 ${io(x)} · 체류 ${x.o.tot}시간`:'',df?`파일: ${lab(swCellLabel(t,d,t.e.v))} / 계산: ${lab(swCellLabel(t,d,t.v))}`:'',hd.has(d)?(hd.get(d).pick==='k'?'0.5 넣음':'0.5 지움 (누르면 목록)'):''].filter(Boolean).join('\n');
+       const cls=(df?(df.pick==='g'?'pk':df.pick==='f'?'pf':'ng'):L.a==='?'?'sq':x?'pk':'')+(hd.has(d)?' hf':'');
+       return`<td class="${cls}"${df?' data-swgo="1"':hd.has(d)?' data-swgo="half"':''}${tip?` title="${esc(tip)}"`:''}>${esc(L.a)}${L.n.length?`<i>${L.n.join(' ')}</i>`:''}</td>`}).join('');
      return sep+`<tr><td class="nm">${esc(t.e.name)}<small>${esc(t.e.dept)}${t.e.retire?' · 퇴사 '+esc(t.e.retire.slice(5).replace('-','/')):''}</small>${t.g?'':' <small class="ng">가치업 없음</small>'}</td>${tds}<td class="cnt ${nq?'ng':'ok'}">${nq||'✓'}</td></tr>`}).join('')}</tbody></table></div>`}
 async function swLoadBookUi(f){if(!f)return;swMsg('삼우 파일을 읽는 중…');try{swB=await swLoadBook(f);$('swNameB').textContent=`✓ ${f.name} · ${swB.sheets.reduce((a,s)=>a+s.emps.filter(e=>e.name).length,0)}명`;swMsg('')}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
 async function swLoadGUi(files){files=[...(files||[])];if(!files.length)return;swMsg('가치업 기록을 읽는 중…');try{const m=swG||new Map();let n=0;for(const f of files)n+=await swLoadG([f],m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');swG=m;$('swNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;swMsg('')}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
@@ -4031,11 +4036,12 @@ $('swFileB').onchange=e=>{swLoadBookUi(e.target.files[0]);e.target.value=''};
 $('swFileG').onchange=e=>{swLoadGUi(e.target.files);e.target.value=''};
 ['swDropB','swDropG'].forEach(id=>{const el=$(id);el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');id==='swDropB'?swLoadBookUi(e.dataTransfer.files[0]):swLoadGUi(e.dataTransfer.files)})});
 ['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{if(currentTab==='삼우근태'&&e.dataTransfer?.types?.includes('Files'))e.preventDefault()}));
-$('swView').addEventListener('click',async e=>{if(e.target.closest('td[data-swgo]')){swTab='list';renderSwView();return}const t=e.target.closest('button');if(!t)return;
+$('swView').addEventListener('click',async e=>{const go=e.target.closest('td[data-swgo]');if(go){swTab=go.dataset.swgo==='half'?'half':'list';renderSwView();return}const t=e.target.closest('button');if(!t)return;
   if(t.dataset.swtab){swTab=t.dataset.swtab;renderSwView();return}
-  if(t.dataset.swp){const p=swPref();p.dec=p.dec||{};if(p.dec[t.dataset.swp]===t.dataset.v)delete p.dec[t.dataset.swp];else p.dec[t.dataset.swp]=t.dataset.v;swSavePref(p);renderSwView();return}
+  if(t.dataset.swp){const p=swPref();p.dec=p.dec||{};if(!t.dataset.v||p.dec[t.dataset.swp]===t.dataset.v)delete p.dec[t.dataset.swp];else p.dec[t.dataset.swp]=t.dataset.v;swSavePref(p);renderSwView();return}
   if(t.id==='swPairReset'){const p=swPref();Object.keys(p.pair||{}).forEach(k=>{if(k.startsWith(swB.plant+'|'))delete p.pair[k]});swSavePref(p);renderSwView();return}
   if(t.id==='swAllG'){const p=swPref();p.dec=p.dec||{};swRes.diffs.forEach(x=>{if(!x.pick)p.dec[x.key]='g'});swSavePref(p);renderSwView();return}
+  if(t.id==='swHalfClear'){const p=swPref();p.dec=p.dec||{};swRes.halfs.forEach(x=>delete p.dec[x.key]);swSavePref(p);renderSwView();return}
   if(t.id==='swAllClear'){const p=swPref();p.dec=p.dec||{};swRes.diffs.forEach(x=>delete p.dec[x.key]);swSavePref(p);renderSwView();return}
   if(t.id==='swHolEdit'){const p=swPref(),cur=[...swHolSet()].sort();const v=prompt(`${+swB.ym.slice(5)}월 공휴일 날짜 (쉼표로 구분, 예 3, 5, 9)`,cur.map(d=>+d.slice(8)).join(', '));if(v==null)return;
     const ds=[...new Set((v.match(/\d{1,2}/g)||[]).map(Number).filter(d=>d>=1&&d<=31))].sort((a,b)=>a-b).map(d=>`${swB.ym}-${String(d).padStart(2,'0')}`);p.hol=p.hol||{};p.hol[swHolKey()]=ds;swSavePref(p);renderSwView()}
