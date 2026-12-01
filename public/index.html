@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp122">
+<link rel="stylesheet" href="styles.css?v=erp123">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -39,7 +39,7 @@
     <div class="nav-grp">노무</div>
     <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button><button data-site="식비">식비 상세</button>
     <div class="nav-grp">급여</div>
-    <button data-site="급여">세원</button><button data-site="삼우근태" class="hidden">삼우</button>
+    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button>
     <div class="nav-grp">도구</div>
     <button data-site="서명">서명 만들기</button>
     <div class="nav-grp">바로가기</div>
@@ -155,7 +155,7 @@
     </div>
   </section>
   <section id="swView" class="py-view hidden"><!-- v115: 삼우 1·2공장 근태표 자동작성 (사용자 매크로 규칙) — 가치업 출퇴근 → 근태표·근태표1~3 -->
-    <div class="view-head"><div><h2>삼우 근태표 만들기</h2><p>가치업 근무기록만 넣으면 삼우 기본 틀(근태표·청구내역서)에 그 공장 사람을 넣어 그 달 파일을 만들고, 매크로 규칙대로 근태표의 출근·잔업·특근·특근잔업·야간·지각조퇴를 채우고 공휴일 유급·주휴·빠진 날 「?」까지 넣은 엑셀을 같은 모양으로 돌려줍니다. 파일은 이 화면에서만 쓰고 저장하지 않습니다.</p></div></div>
+    <div class="view-head"><div><h2 id="swTitle">삼우 근태표 만들기</h2><p>가치업 근무기록만 넣으면 삼우 기본 틀(근태표·청구내역서)에 그 공장 사람을 넣어 그 달 파일을 만들고, 매크로 규칙대로 근태표의 출근·잔업·특근·특근잔업·야간·지각조퇴를 채우고 공휴일 유급·주휴·빠진 날 「?」까지 넣은 엑셀을 같은 모양으로 돌려줍니다. 파일은 이 화면에서만 쓰고 저장하지 않습니다.</p></div></div>
     <div class="py-drops">
       <label class="ml-drop" id="swDropB"><input type="file" id="swFileB" accept=".xlsx,.xlsm" class="hidden"><b>① 이 달 삼우 파일 (있으면)</b><span id="swNameB">없으면 비워 두세요 (가치업만 넣어도 기본 틀로 만듦)</span></label>
       <label class="ml-drop" id="swDropG"><input type="file" id="swFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="swNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
@@ -680,6 +680,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp122"></script>
+<script src="app.js?v=erp123"></script>
 
 </body></html>
