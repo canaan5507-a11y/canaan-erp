@@ -1981,3 +1981,4 @@ body.site-locked .iv-nav{display:none!important}
 /* v120: 삼우 사람별 수당 */
 .sw-set input[type=number]{width:96px;border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;text-align:right}.sw-set td{vertical-align:middle}.sw-imp{cursor:pointer;display:inline-block;border:1px solid #cbd5e1;border-radius:8px;padding:4px 10px;font-size:13px}
 .forms-co-tabs.dh-team{margin:4px 0 10px} /* v127 대한전선 출하반·포장반 고르기 */
+.cal-late{display:flex;gap:6px}.cal-late select{flex:1} /* v129 지각·조퇴 시간 */

@@ -414,9 +414,9 @@ function updateCalendarLeaveFields(){
   const days=$('calendarLeaveDays');
   if(half){days.value='0.5';days.readOnly=true}
   else if(days.readOnly){days.readOnly=false;days.value=String(leaveRangeDays($('calendarEventStart').value,$('calendarEventEnd').value))}
-  const absent=type==='결근'; // v125: 결근도 직원을 꼭 고름 (근태표에 무급으로 넣으려고)
-  show($('calendarLeaveEmployeeField'),annual||absent);
-  {const lb=$('calendarLeaveEmployeeField').firstChild;if(lb&&lb.nodeType===3)lb.textContent=absent?'결근한 직원 ':'연차 대상 직원 '}
+  const late=type==='지각/조퇴',absent=type==='결근'||late; // v125: 결근도 직원을 꼭 고름 (근태표에 무급으로 넣으려고) · v129: 지각/조퇴도 직원+시간
+  show($('calendarLeaveEmployeeField'),annual||absent);show($('calendarLateField'),late);
+  {const lb=$('calendarLeaveEmployeeField').firstChild;if(lb&&lb.nodeType===3)lb.textContent=late?'지각·조퇴한 직원 ':absent?'결근한 직원 ':'연차 대상 직원 '}
   show($('calendarLeaveDaysField'),annual);
   $('calendarLeaveEmployee').required=annual||absent;
   $('calendarLeaveDays').required=annual;
@@ -427,13 +427,18 @@ function updateCalendarLeaveFields(){
     $('calendarLeaveDays').required=false;
   }
 }
+// v129: 지각/조퇴 일정 = 직원 + 구분(지각·조퇴·외출) + 시간(0.5 단위). DB 칸을 안 늘리려고 제목에 「이름 지각 1.5시간」으로 저장하고 근태표에서 읽음(사용자 12-01)
+const CAL_LATE_RE=/(지각|조퇴|외출)\s*(\d+(?:\.\d+)?)\s*시간/g,CAL_LATE_AUTO=/^\S+\s+(지각|조퇴|외출)\s*\d+(?:\.\d+)?\s*시간$|^\S+\s+지각\/조퇴$/;
+function calLateTitle(name){return`${name} ${$('calendarLateKind').value||'지각'} ${$('calendarLateHours').value||'1'}시간`}
+function calLateHours(title){let h=0,m;const re=new RegExp(CAL_LATE_RE.source,'g');while((m=re.exec(String(title||''))))h+=+m[2];return h}
 function syncAnnualLeaveTitle(){
   const type=$('calendarEventType').value;
-  if(!isLeaveFormType(type)&&type!=='결근')return;
+  if(!isLeaveFormType(type)&&type!=='결근'&&type!=='지각/조퇴')return;
   const id=$('calendarLeaveEmployee').value;
   const e=employees.find(x=>String(x.id)===String(id));
   if(!e)return;
   const title=$('calendarEventTitle').value.trim();
+  if(type==='지각/조퇴'){const t=calLateTitle(e.name);if(!title||CAL_LATE_AUTO.test(title))$('calendarEventTitle').value=t;return}
   if(!title||/\s(연차|오전 반차|오후 반차|결근)$/.test(title))$('calendarEventTitle').value=`${e.name} ${type}`;
 }
 
@@ -858,6 +863,7 @@ function openCalendarEventModal(id=null,date=null){
   populateLeaveEmployeeSelect(currentCalendarEvent?.employee_id||'');
   $('calendarLeaveDays').readOnly=false;
   $('calendarLeaveDays').value=String(currentCalendarEvent?.leave_days||1);
+  {const m=new RegExp(CAL_LATE_RE.source).exec(String(currentCalendarEvent?.title||''));$('calendarLateKind').value=m?m[1]:'지각';$('calendarLateHours').value=m?String(+m[2]):'1'}
   updateCalendarLeaveFields();
   show($('calendarEventDelete'),!!currentCalendarEvent);
   show($('calendarEventModal'));
@@ -899,6 +905,12 @@ async function saveCalendarEvent(ev){
     if(!employeeId){alert('결근한 직원을 선택해주세요. (근태표에 무급으로 넣을 때 씁니다)');return}
     obj.employee_id=employeeId;obj.leave_days=null;
     const se=employees.find(e=>String(e.id)===String(employeeId));if(se&&!obj.title)obj.title=`${se.name} 결근`;
+  }else if(obj.event_type==='지각/조퇴'){
+    const employeeId=$('calendarLeaveEmployee').value;
+    if(!employeeId){alert('지각·조퇴한 직원을 선택해주세요. (근태표 지각·조퇴 시간에 넣을 때 씁니다)');return}
+    obj.employee_id=employeeId;obj.leave_days=null;
+    const se=employees.find(e=>String(e.id)===String(employeeId)),auto=se?calLateTitle(se.name):'';
+    if(!obj.title||CAL_LATE_AUTO.test(obj.title))obj.title=auto;else if(!calLateHours(obj.title))obj.title+=` (${$('calendarLateKind').value} ${$('calendarLateHours').value}시간)`;
   }else{
     obj.employee_id=null;
     obj.leave_days=null;
@@ -2453,6 +2465,7 @@ $('annualLeaveGrantedInput').addEventListener('input',()=>refreshAnnualLeaveSumm
 $('annualLeaveCarryoverInput').addEventListener('input',()=>refreshAnnualLeaveSummary({preserveGrantedInput:true,preserveExtraInput:true}));
 $('calendarEventType').addEventListener('change',()=>{updateCalendarLeaveFields();syncAnnualLeaveTitle();syncLeaveDaysFromRange()}); // v093: 날짜 먼저 고르고 종류를 연차로 바꿔도 사용일수 자동
 $('calendarLeaveEmployee').addEventListener('change',syncAnnualLeaveTitle);
+['calendarLateKind','calendarLateHours'].forEach(id=>$(id).addEventListener('change',syncAnnualLeaveTitle));
 // v080: 회사 바꾸면 직원 목록 다시, 시작일 바꾸면 종료일도 따라감(종료일을 따로 늦게 잡은 경우는 그대로)
 $('calendarEventSite').addEventListener('change',()=>{const cur=$('calendarLeaveEmployee').value;const keep=currentCalendarEvent&&String(currentCalendarEvent.employee_id||'')===String(cur)?cur:'';populateLeaveEmployeeSelect(keep);if(cur&&[...$('calendarLeaveEmployee').options].some(o=>o.value===cur))$('calendarLeaveEmployee').value=cur});
 $('calendarEventStart').addEventListener('change',()=>{const st=$('calendarEventStart').value,en=$('calendarEventEnd').value;if(!en||en===calendarStartPrev||en<st)$('calendarEventEnd').value=st;calendarStartPrev=st});
@@ -4118,7 +4131,7 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
   const ymd=d=>`${swB.ym}-${String(d).padStart(2,'0')}`,wdOf=d=>new Date(Y,M-1,d).getDay();
   const isHol=d=>hol.has(ymd(d));
   const put=h=>h<=0||(!keepHalf&&h<=0.5)?'':Math.abs(h-Math.round(h))<1e-4?Math.round(h):h;
-  const emps=[],used=new Set(),warn=[],absent=[],absentSkip=[],norec=[],calNote=[];
+  const emps=[],used=new Set(),warn=[],absent=[],absentSkip=[],norec=[],calNote=[],lateDiff=[],lateSame=[],lateNo=[];
   swB.sheets.forEach(s=>{const bad=[...s.cols.keys()].filter(d=>d<=last&&s.wd[d]&&s.wd[d]!=='일월화수목금토'[wdOf(d)]);if(bad.length)warn.push(`${s.name}: ${bad.slice(0,3).join('·')}일 요일이 ${M}월 달력과 다릅니다 (파일 달 확인)`);
     s.emps.forEach(e=>{const v=e.v.map(o=>({...o})),ch=new Set(),set=(i,d,val)=>{if(v[i][d]!==val){v[i][d]=val;ch.add(i+':'+d)}};
       // 매크로 첫 단계: 「?」 지우기
@@ -4145,6 +4158,11 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
       calendarEvents.filter(ev=>ev.event_type==='결근'&&(emp&&ev.employee_id?ev.employee_id===emp.id:(!ev.employee_id&&swNorm(ev.title||'').includes(nm)&&(!site||!ev.site||ev.site===site)))).forEach(ev=>{
         for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||ymd(d)<ev.start_date||ymd(d)>(ev.end_date||ev.start_date))continue;const v=String(t.v[0][d]??'');
           if(v===''||v==='?'||v==='무급'){set0(t,0,d,'무급');absent.push(`${e.name} ${M}/${d}`)}else absentSkip.push(`${e.name} ${M}/${d}(${v})`)}})}
+    // v129: 공유달력 '지각/조퇴'(직원+시간) → 지각·조퇴 줄(6째 줄). 달력 값이 우선, 가치업 계산과 다르면 알림 (삼우1·2공장)
+    if(!swB.dh){const site=swB.plant?`삼우${swB.plant}공장`:'',nm=swNorm(e.name),emp=employees.find(x=>(!site||siteOf(x)===site)&&swNorm(x.name)===nm),per={};
+      calendarEvents.filter(ev=>ev.event_type==='지각/조퇴'&&(emp&&ev.employee_id?ev.employee_id===emp.id:(!ev.employee_id&&swNorm(ev.title||'').includes(nm)&&(!site||!ev.site||ev.site===site)))).forEach(ev=>{const h=calLateHours(ev.title);
+        for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||ymd(d)<ev.start_date||ymd(d)>(ev.end_date||ev.start_date))continue;if(!h){lateNo.push(`${e.name} ${M}/${d}(${ev.title})`);continue}per[d]=(per[d]||0)+h}});
+      Object.entries(per).forEach(([d,h])=>{d=+d;const g=+t.v[5][d]||0;set0(t,5,d,h);if(Math.abs(g-h)>1e-6)lateDiff.push(`${e.name} ${M}/${d} 달력 ${h}시간${g?` (가치업 계산 ${g}시간)`:' (가치업 계산 없음)'}`);else lateSame.push(`${e.name} ${M}/${d}`)})}
     if(swB.dh)dhFill(t,e,{last,ymd,wdOf,isHol,after,before,set0,norec,calNote});
     const gPrev=t.g&&[...t.g.recs.keys()].some(k=>k<swB.ym+'-01');
     for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||wdOf(d)!==0)continue;const sun=new Date(Y,M-1,d);let ok=!(e.retire&&swYmd(sun)>e.retire);
@@ -4160,7 +4178,7 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
       if(has&&dif){const key=`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`,pick=dec[key]||'';t.diff[d]={key,pick};diffs.push({t,d,key,pick});if(pick!=='g')for(let i=0;i<6;i++)t.f[i][d]=o[i][d]==='?'?'':o[i][d]}});
     t.ch=new Set();t.s.cols.forEach((c,d)=>{for(let i=0;i<6;i++)if(String(t.f[i][d]??'')!==String(o[i][d]??''))t.ch.add(i+':'+d)})});
   const q=[];if(swB.dh)norec.forEach(x=>q.push(x));else emps.forEach(t=>{if(!t.e.name)return;for(let d=1;d<=last;d++)if(t.f[0][d]==='?')q.push({t,d})});if(calNote.length)warn.push(`공유달력에서 가져온 것: ${calNote.join(', ')}`);
-  if(absent.length)warn.push(`공유달력 결근 → 무급으로 넣은 날 ${absent.length}건: ${absent.join(', ')}`);if(absentSkip.length)warn.push(`공유달력엔 결근인데 출근 기록이 있어 그대로 둔 날: ${absentSkip.join(', ')}`);if(calendarLoadError)warn.push('공유달력을 못 불러와 결근(무급)을 확인하지 못했습니다.');
+  if(absent.length)warn.push(`공유달력 결근 → 무급으로 넣은 날 ${absent.length}건: ${absent.join(', ')}`);if(lateDiff.length)warn.push(`공유달력 지각·조퇴 시간으로 넣은 날 ${lateDiff.length}건: ${lateDiff.join(', ')}`);if(lateSame.length)warn.push(`공유달력 지각·조퇴가 가치업 계산과 같은 날: ${lateSame.join(', ')}`);if(lateNo.length)warn.push(`공유달력 지각·조퇴인데 시간이 없어 못 넣은 날(일정 열어 시간 고르기): ${lateNo.join(', ')}`);if(absentSkip.length)warn.push(`공유달력엔 결근인데 출근 기록이 있어 그대로 둔 날: ${absentSkip.join(', ')}`);if(calendarLoadError)warn.push('공유달력을 못 불러와 결근(무급)을 확인하지 못했습니다.');
   return{emps:emps.filter(t=>t.e.name),all:emps,absent,skipped,other,q,hol,last,warn,Y,M,diffs,halfs,noG:emps.filter(t=>t.e.name&&!t.g)}}
 // 엑셀 받기: 올린 파일에 바뀐 칸만 쓰고 수식 값 다시 계산
 async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=await JSZip.loadAsync(swB.buf),{path}=await swPaths(zip);

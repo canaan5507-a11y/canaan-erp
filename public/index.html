@@ -616,6 +616,9 @@
             <option value="">직원 선택</option>
           </select>
         </label>
+        <label id="calendarLateField" class="hidden">지각·조퇴 시간
+          <span class="cal-late"><select id="calendarLateKind"><option value="지각">지각</option><option value="조퇴">조퇴</option><option value="외출">외출</option></select><select id="calendarLateHours"><option value="0.5">0.5시간</option><option value="1">1시간</option><option value="1.5">1.5시간</option><option value="2">2시간</option><option value="2.5">2.5시간</option><option value="3">3시간</option><option value="3.5">3.5시간</option><option value="4">4시간</option><option value="4.5">4.5시간</option><option value="5">5시간</option><option value="5.5">5.5시간</option><option value="6">6시간</option><option value="6.5">6.5시간</option><option value="7">7시간</option><option value="7.5">7.5시간</option><option value="8">8시간</option></select></span>
+        </label>
         <label id="calendarLeaveDaysField" class="hidden">연차 사용일수
           <input id="calendarLeaveDays" type="number" min="0.5" max="31" step="0.5" value="1">
         </label>
@@ -682,6 +685,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp128"></script>
+<script src="app.js?v=erp129"></script>
 
 </body></html>
