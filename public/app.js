@@ -3559,7 +3559,7 @@ $('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(
   else if(t.id==='dgDown')pyDgExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
 // ----- 엑셀 -----
 // v111: 최종본 「YYYY년 MM월 도급비(생산직)」 = 실제 10월 파일에서 이름·숫자를 지운 틀(public/tpl/sewon-dogeupbi.xlsx)에 그달 값만 채움.
-// 서식·수식·글상자·숨김 칸은 틀 그대로. 엑셀이 열 때 다시 계산(fullCalcOnLoad). 근태표 4장 × 10명 = 40명, 청구내역서 60줄까지.
+// 서식·수식·글상자·숨김 칸은 틀 그대로. 수식 값은 미리 계산해 넣고(v112), 엑셀이 열 때도 다시 계산(fullCalcOnLoad). 근태표 4장 × 10명 = 40명, 청구내역서 60줄까지.
 let pyZipP=null;
 function pyZipLib(){if(window.JSZip)return Promise.resolve();if(!pyZipP)pyZipP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';s.onload=ok;s.onerror=()=>{pyZipP=null;no(new Error('엑셀 만들기 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.appendChild(s)});return pyZipP}
 const xlCol=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26}return s};
@@ -3585,6 +3585,89 @@ function pyDayCode(x,ymd,hol){const s=x?.s||{},k=s.근태||'',g=x&&x.pick==='g'&
   if(w===0)return'주휴';if(w===6)return'';if(hol.has(ymd))return'유급';
   const worked=(s.기본||0)>0||g||(f&&(f.잔업||f.심야||f.특근||f.시간공제));if(!worked)return'';
   return(f?.night||(f?.심야||0)>0)?'야':'주'}
+// v112: 엑셀 수식 값 미리 계산 — 받은 파일을 엑셀 '제한된 보기'·휴대폰·미리보기처럼 다시 계산 안 하는 곳에서 열어도 합계가 보이게, 틀의 모든 수식을 여기서 계산해 값(<v>)으로 같이 넣음.
+// 엑셀에서 열면 원래대로 다시 계산(fullCalcOnLoad)하므로 결과는 같음. 틀에 쓰는 함수만: IF·IFERROR·AND·OR·NOT·SUM·SUMIF·COUNTIF·ISNUMBER·MATCH·INDEX·ROUND·MAX·MIN·ABS
+const XE=e=>({e});const xIsE=v=>v&&typeof v==='object'&&'e' in v;
+function xTok(f){const T=[];let i=0;const re={sp:/^\s+/,str:/^"((?:[^"]|"")*)"/,ref:/^(?:(?:'((?:[^']|'')+)'|([^\s!(),'"=<>+\-*/&^%:;{}]+))!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])/,fn:/^([A-Z][A-Z0-9._]*)\(/,num:/^(\d+(?:\.\d+)?(?:E[+-]?\d+)?)/i,bool:/^(TRUE|FALSE)(?![A-Za-z0-9_(])/,op:/^(<>|<=|>=|[-+*/^&=<>%(),])/};
+  while(i<f.length){const r=f.slice(i);let m;
+    if(m=r.match(re.sp)){i+=m[0].length;continue}
+    if(m=r.match(re.str))T.push({t:'s',v:m[1].replace(/""/g,'"')});
+    else if(m=r.match(re.bool))T.push({t:'b',v:m[1]==='TRUE'});
+    else if(m=r.match(re.ref))T.push({t:'r',sh:(m[1]||'').replace(/''/g,"'")||m[2]||null,a:m[3].replace(/\$/g,''),b:(m[4]||m[3]).replace(/\$/g,'')});
+    else if(m=r.match(re.fn))T.push({t:'f',v:m[1].replace(/^_xlfn\./,'')});
+    else if(m=r.match(re.num))T.push({t:'n',v:+m[1]});
+    else if(m=r.match(re.op))T.push({t:'o',v:m[1]});
+    else throw new Error('수식 읽기 못함: '+r.slice(0,20));
+    i+=m[0].length}return T}
+function xParse(f){const T=xTok(f);let p=0;const pk=()=>T[p],nx=()=>T[p++],isO=v=>pk()&&pk().t==='o'&&pk().v===v;
+  const bin=(next,ops)=>()=>{let a=next();while(pk()&&pk().t==='o'&&ops.includes(pk().v)){const o=nx().v;a={k:'bin',o,a,b:next()}}return a};
+  const prim=()=>{const t=nx();if(!t)throw new Error('수식 끝');
+    if(t.t==='n'||t.t==='s'||t.t==='b')return{k:'lit',v:t.v};
+    if(t.t==='r')return{k:'ref',sh:t.sh,a:t.a,b:t.b};
+    if(t.t==='f'){const args=[];if(!isO(')')){do{if(isO(',')||isO(')'))args.push({k:'lit',v:null});else args.push(cmp())}while(isO(',')&&nx())}if(!isO(')'))throw new Error('괄호');nx();return{k:'fn',n:t.v,args}}
+    if(t.t==='o'&&t.v==='('){const e=cmp();if(!isO(')'))throw new Error('괄호');nx();return e}
+    if(t.t==='o'&&(t.v==='-'||t.v==='+')){const e=pct();return t.v==='-'?{k:'neg',e}:e}
+    throw new Error('수식 기호 '+t.v)};
+  const pct=()=>{let e=prim();while(isO('%')){nx();e={k:'pct',e}}return e};
+  const pow=bin(pct,['^']),mul=bin(pow,['*','/']),add=bin(mul,['+','-']),cat=bin(add,['&']),cmp=bin(cat,['=','<>','<','>','<=','>=']);
+  const e=cmp();if(p<T.length)throw new Error('수식 남음');return e}
+class PyCalc{constructor(sheets,sst){this.S=sheets;this.sst=sst;this.memo=new Map();this.busy=new Set();this.ast=new Map();this.err=0}
+  raw(sh,ref){const x=this.S[sh];if(!x)return XE('#REF!');const m=ref.match(/^([A-Z]+)(\d+)$/),rw=x.rows.get(+m[2]);if(!rw)return null;let c=null;for(const k of rw.children)if(k.getAttribute('r')===ref){c=k;break}if(!c)return null;
+    const fe=[...c.children].find(k=>k.localName==='f');if(fe&&fe.textContent)return this.cell(sh,ref,c,fe.textContent);
+    const t=c.getAttribute('t'),ve=[...c.children].find(k=>k.localName==='v');
+    if(t==='inlineStr')return c.textContent;if(!ve)return null;const v=ve.textContent;
+    if(t==='s')return this.sst[+v]??'';if(t==='str')return v;if(t==='b')return v==='1';if(t==='e')return XE(v);return v===''?null:+v}
+  cell(sh,ref,c,f){const k=sh+'!'+ref;if(this.memo.has(k))return this.memo.get(k);if(this.busy.has(k))return XE('#CIRC');this.busy.add(k);
+    let v;try{let a=this.ast.get(f);if(!a){a=xParse(f);this.ast.set(f,a)}v=this.ev(a,sh);if(v&&v.rg)v=this.one(v);if(v===null)v=0}catch(e){v=undefined;this.err++}
+    this.busy.delete(k);this.memo.set(k,v);return v}
+  one(r){return this.raw(r.sh,r.a)}
+  rng(r){const a=r.a.match(/^([A-Z]+)(\d+)$/),b=r.b.match(/^([A-Z]+)(\d+)$/),c1=xlIdx(a[1]),c2=xlIdx(b[1]),r1=+a[2],r2=+b[2],o=[];for(let y=Math.min(r1,r2);y<=Math.max(r1,r2);y++){const row=[];for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)row.push(this.raw(r.sh,xlCol(c)+y));o.push(row)}return o}
+  val(n,sh){const v=this.ev(n,sh);if(v&&v.rg)return this.one(v);if(v===undefined)throw new Error('계산 못함');return v}
+  num(v){if(xIsE(v))throw v;if(v==null)return 0;if(typeof v==='boolean')return v?1:0;if(typeof v==='number')return v;const t=String(v).trim();if(t!==''&&isFinite(+t))return+t;throw XE('#VALUE!')}
+  str(v){if(xIsE(v))throw v;if(v==null)return'';if(typeof v==='boolean')return v?'TRUE':'FALSE';return String(v)}
+  cmpv(a,b,o){if(xIsE(a))throw a;if(xIsE(b))throw b;if(a==null)a=typeof b==='string'?'':typeof b==='boolean'?false:0;if(b==null)b=typeof a==='string'?'':typeof a==='boolean'?false:0;
+    const rank=v=>typeof v==='number'?0:typeof v==='string'?1:2;let d;if(rank(a)!==rank(b))d=rank(a)-rank(b);else if(typeof a==='string'){const x=a.toLowerCase(),y=b.toLowerCase();d=x<y?-1:x>y?1:0}else d=(a>b)-(a<b);
+    return o==='='?d===0:o==='<>'?d!==0:o==='<'?d<0:o==='>'?d>0:o==='<='?d<=0:d>=0}
+  crit(c){let o='=',v=c;if(typeof c==='string'){const m=c.match(/^(<>|<=|>=|=|<|>)?(.*)$/);o=m[1]||'=';v=m[2];if(v!==''&&isFinite(+v))v=+v}
+    return x=>{if(v===''&&o==='=')return x==null||x==='';if(v===''&&o==='<>')return!(x==null||x==='');if(x==null)return false;if(typeof v==='number'&&typeof x!=='number')return o==='<>';if(typeof v==='string'&&typeof x!=='string')return o==='<>';return this.cmpv(x,v,o)}}
+  flat(n,sh,out){const v=this.ev(n,sh);if(v&&v.rg){this.rng(v).flat().forEach(x=>out.push({x,ref:true}))}else out.push({x:v,ref:false});return out}
+  ev(n,sh){try{return this.ev0(n,sh)}catch(e){if(xIsE(e))return e;throw e}}
+  ev0(n,sh){switch(n.k){
+    case'lit':return n.v;
+    case'ref':return{rg:true,sh:n.sh||sh,a:n.a,b:n.b,single:n.a===n.b};
+    case'neg':return-this.num(this.val(n.e,sh));
+    case'pct':return this.num(this.val(n.e,sh))/100;
+    case'bin':{const a=this.val(n.a,sh),b=this.val(n.b,sh);
+      if(['=','<>','<','>','<=','>='].includes(n.o))return this.cmpv(a,b,n.o);if(n.o==='&')return this.str(a)+this.str(b);
+      const x=this.num(a),y=this.num(b);if(n.o==='+')return x+y;if(n.o==='-')return x-y;if(n.o==='*')return x*y;if(n.o==='/'){if(y===0)throw XE('#DIV/0!');return x/y}return Math.pow(x,y)}
+    case'fn':return this.fn(n.n,n.args,sh)}}
+  fn(F,A,sh){const V=i=>this.val(A[i],sh),B=v=>{if(xIsE(v))throw v;if(typeof v==='string'){if(/^true$/i.test(v))return true;if(/^false$/i.test(v))return false;throw XE('#VALUE!')}return!!this.num(v)};
+    const nums=()=>{const o=[];A.forEach(a=>this.flat(a,sh,[]).forEach(({x,ref})=>{if(xIsE(x))throw x;if(ref){if(typeof x==='number')o.push(x)}else o.push(this.num(x))}));return o};
+    switch(F){
+      case'IF':return B(V(0))?(A.length>1?V(1):true):(A.length>2?V(2):false);
+      case'IFERROR':{const v=this.ev(A[0],sh);const w=v&&v.rg?this.one(v):v;return xIsE(w)?V(1):w}
+      case'AND':return A.every((_,i)=>B(V(i)));case'OR':return A.some((_,i)=>B(V(i)));case'NOT':return!B(V(0));
+      case'SUM':return nums().reduce((a,b)=>a+b,0);case'MAX':{const x=nums();return x.length?Math.max(...x):0}case'MIN':{const x=nums();return x.length?Math.min(...x):0}
+      case'ABS':return Math.abs(this.num(V(0)));
+      case'ROUND':return xr(this.num(V(0)),A.length>1?this.num(V(1)):0);
+      case'ISNUMBER':{const v=this.ev(A[0],sh),w=v&&v.rg?this.one(v):v;return typeof w==='number'}
+      case'COUNTIF':{const r=this.ev(A[0],sh),t=this.crit(V(1));return this.rng(r).flat().filter(t).length}
+      case'SUMIF':{const r=this.ev(A[0],sh),t=this.crit(V(1)),s=A.length>2?this.ev(A[2],sh):r,R=this.rng(r),Sx=this.rng(s);let o=0;R.forEach((row,i)=>row.forEach((x,j)=>{if(t(x)){const y=Sx[i]?.[j];if(typeof y==='number')o+=y}}));return o}
+      case'MATCH':{const key=V(0),r=this.ev(A[1],sh),L=this.rng(r).flat();const ty=A.length>2?this.num(V(2)):1;if(ty!==0)throw new Error('MATCH 종류');if(xIsE(key))throw key;
+        const i=L.findIndex(x=>x!=null&&typeof x===typeof key&&this.cmpv(x,key,'='));if(i<0)throw XE('#N/A');return i+1}
+      case'INDEX':{const r=this.ev(A[0],sh),R=this.rng(r),i=this.num(V(1)),j=A.length>2?this.num(V(2)):1;const ri=R.length===1&&A.length<3?1:i,ci=R.length===1&&A.length<3?i:j;const x=R[ri-1]?.[ci-1];if(x===undefined)throw XE('#REF!');return x??null}
+      default:throw new Error('모르는 함수 '+F)}}}
+// 모든 시트의 수식 칸에 계산값 넣기. 계산 못 한 칸은 틀 값 그대로(엑셀이 열 때 다시 계산)
+function pyXlCalc(sheets,sst){const C=new PyCalc(sheets,sst);let n=0;
+  for(const[sh,x]of Object.entries(sheets))x.rows.forEach(rw=>{for(const c of rw.children){const fe=[...c.children].find(k=>k.localName==='f');if(!fe||!fe.textContent)continue;
+    const v=C.cell(sh,c.getAttribute('r'),c,fe.textContent);if(v===undefined)continue;
+    let ve=[...c.children].find(k=>k.localName==='v');if(!ve){ve=x.el('v');c.appendChild(ve)}
+    if(typeof v==='number'){c.removeAttribute('t');ve.textContent=String(+v.toPrecision(15))}
+    else if(typeof v==='boolean'){c.setAttribute('t','b');ve.textContent=v?'1':'0'}
+    else if(xIsE(v)){c.setAttribute('t','e');ve.textContent=v.e}
+    else{c.setAttribute('t','str');ve.textContent=String(v)}n++}});
+  return{n,err:C.err}}
+function pySst(xml){if(!xml)return[];const d=new DOMParser().parseFromString(xml,'application/xml');return[...d.getElementsByTagNameNS(d.documentElement.namespaceURI,'si')].map(si=>[...si.getElementsByTagNameNS(d.documentElement.namespaceURI,'t')].filter(t=>t.parentNode===si||t.parentNode.parentNode===si&&t.parentNode.localName==='r').map(t=>t.textContent).join(''))}
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
@@ -3595,7 +3678,7 @@ async function pyDgExcel(){await pyZipLib();
   const wbx=await zip.file('xl/workbook.xml').async('string'),rel=await zip.file('xl/_rels/workbook.xml.rels').async('string');
   const rid={};rel.replace(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g,(_,i,t)=>{rid[i]=t.replace(/^\/?xl\//,'')});
   const path={};wbx.replace(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g,(_,n,i)=>{path[n.replace(/&amp;/g,'&')]='xl/'+rid[i]});
-  const open=async n=>new PyXS(await zip.file(path[n]).async('string')),save=(n,x)=>zip.file(path[n],x.xml());
+  const WS={},open=async n=>WS[n]||(WS[n]=new PyXS(await zip.file(path[n]).async('string'))),save=()=>{};
   const ymdOf=d=>`${Y}-${MM}-${String(d).padStart(2,'0')}`,kindOf=d=>{const ymd=ymdOf(d),w=new Date(Y,M-1,d).getDay();return w===6?'토':w===0||hol.has(ymd)?'휴':'평'};
   // 틀(2026년 10월)의 칸 종류: 10/1 목, 토=3·10·17·24·31, 일=4·11·18·25, 공휴일 5·9 → 같은 줄의 평일 M(6일)·토 Q(10일)·일 R(11일) 칸 서식을 빌려 씀
   const tKind=d=>[3,10,17,24,31].includes(d)?'토':[4,11,18,25,5,9].includes(d)?'휴':'평',refC={평:'M',토:'Q',휴:'R'};
@@ -3643,6 +3726,10 @@ async function pyDgExcel(){await pyZipLib();
   const c3=await open('표지(합계)');[['H8',AF],['H9',AO],['H10',AU],['H11',retT],['H12',0],['H13',tsub],['H14',tsub*0.1],['H15',tsub*1.1]].forEach(([r,v])=>c3.val(r,v));c3.set('I17',dts);save('표지(합계)',c3);
   // 글상자 월 글자
   for(const n of Object.keys(zip.files).filter(n=>/^xl\/drawings\/drawing\d+\.xml$/.test(n))){const t=await zip.file(n).async('string');zip.file(n,t.replace(/\{\{MM\}\}/g,MM))}
+  // 수식 값 미리 계산 → 다시 계산 안 하는 보기에서도 합계가 보이게
+  for(const n of Object.keys(path))await open(n);
+  const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err);
+  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${Y}년 ${MM}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 
