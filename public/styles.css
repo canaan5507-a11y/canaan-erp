@@ -1954,3 +1954,13 @@ body.site-locked .iv-nav{display:none!important}
 .py-save button.primary{background:#0f172a;color:#fff;border-color:#0f172a}.py-save button:disabled{opacity:.45}
 #pySaveMsg{color:#475569}#pySaveMsg.ok{color:#15803d;font-weight:600}#pySaveMsg.bad{color:#b91c1c;font-weight:600}
 @media (max-width:640px){.py-save select{min-width:0;flex:1 1 100%}}
+/* v115: 삼우 근태표 만들기 */
+.sw-opts{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.sw-opts label{display:flex;align-items:center;gap:4px}
+.py-opts input[type=month]{border:1px solid #cbd5e1;border-radius:8px;padding:4px 8px;margin-left:4px}
+.py-opts .sw-x{margin-left:auto;display:flex;gap:6px}.py-opts .sw-x button.primary{background:#0f172a;color:#fff;border-color:#0f172a}
+.sw-grid td{vertical-align:top;line-height:1.25}.sw-grid td i{display:block;margin:0;color:#475569;font-size:10px;white-space:nowrap}
+.sw-grid td.pk{background:#ecfdf5;color:#065f46;cursor:default}.sw-grid td.pk i{color:#047857}.sw-grid td.ng{cursor:default}
+.sw-grid .nm small{display:block;font-weight:400;color:#64748b;font-size:11px}.sw-grid .nm small.ng{display:inline;color:#b91c1c}
+.sw-grid tr.sw-sh td{background:#f1f5f9;font-weight:700;color:#334155;text-align:left}
+@media(max-width:760px){.py-opts .sw-x{margin-left:0;width:100%}}
+.sw-grid td.pf{background:#f1f5f9;color:#334155}.sw-grid td.sq,.py-k.sq{background:#fff7ed;color:#c2410c;font-weight:700}.sw-grid td[data-swgo]{cursor:pointer}#swTabs b{margin-left:4px}#swTabs b.ng{color:#b91c1c}#swTabs button.on b.ng{color:#fca5a5}#swTabs button.on b.ok,#swTabs b.ok{color:#10b981}.py-list td small{display:block}

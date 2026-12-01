@@ -1032,7 +1032,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('leaveUseModal
 
 // ===== 가나안ERP (v001): 회사 구분 · 대시보드 · 서류 체크 · 부서 관리 · 엑셀 가져오기 =====
 const COMPANIES=['세원','대한전선','삼우1공장','삼우2공장','충주','석문']; // v052: 삼우 4곳 추가
-const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB','식비':'식비 상세','급여':'급여 맞춰보기'};
+const TAB_LABELS={'공문':'입퇴사 공문','대시보드':'대시보드','직원':'직원 목록','퇴사예정':'퇴사예정','퇴사자':'퇴사자','만료예정':'근로계약 만료','서류':'서류 체크','부서':'부서 관리','달력':'공유달력','연차현황':'연차현황','계정':'계정 관리','피복':'피복 관리','연동':'가나안요청 연동','서명':'서명 만들기','락커':'락커 관리','기숙사':'기숙사 현황','서식':'서류 양식','면접':'면접DB','식비':'식비 상세','급여':'급여 맞춰보기','삼우근태':'삼우 근태표'};
 function siteOf(e){return e?.site||'세원'}
 // v053: 회사 칩 여러 개 같이 보기 (companyPick 2곳 이상이면 currentCompany='전체' + 고른 회사만)
 let companyPick=[];
@@ -1051,14 +1051,14 @@ function updateHeader(){
   const seeSite=x=>currentCompany==='전체'?pickOk(x):currentCompany===x;const navOnly={'피복':'대한전선','락커':'세원','식비':'대한전선','급여':'세원'};
   document.querySelectorAll('#tabs button[data-site]').forEach(b=>{const need=navOnly[b.dataset.site];if(need)b.classList.toggle('hidden',!seeSite(need))});
   if(navOnly[currentTab]&&!seeSite(navOnly[currentTab])){setTimeout(()=>goTab('대시보드'),0)}
-  {const ok=seeSite('삼우1공장')||seeSite('삼우2공장');document.querySelectorAll('#tabs button[data-site="공문"]').forEach(b=>b.classList.toggle('hidden',!ok));if(currentTab==='공문'&&!ok)setTimeout(()=>goTab('대시보드'),0)} // v097: 입퇴사 공문은 삼우를 볼 때만
+  {const ok=seeSite('삼우1공장')||seeSite('삼우2공장');document.querySelectorAll('#tabs button[data-site="공문"],#tabs button[data-site="삼우근태"]').forEach(b=>b.classList.toggle('hidden',!ok));if((currentTab==='공문'||currentTab==='삼우근태')&&!ok)setTimeout(()=>goTab('대시보드'),0)} // v097: 입퇴사 공문은 삼우를 볼 때만
   const cs=$('companySelect');if(cs){let o=cs.querySelector('option[value="__pick"]');if(companyPick.length){if(!o){o=document.createElement('option');o.value='__pick';cs.appendChild(o)}o.textContent=companyPick.join(' + ');cs.value='__pick'}else{if(o)o.remove();cs.value=currentCompany}}
 }
 function setCompany(c,pick){if(lockedSite){c=lockedSite;pick=null}companyPick=pick&&pick.length>1?COMPANIES.filter(x=>pick.includes(x)):[];currentCompany=companyPick.length?'전체':COMPANIES.includes(c)?c:'전체';if(currentTab==='달력')renderCalendar();else if(currentTab==='연차현황')renderAnnualLeaveHistory();else render();updateHeader()}
 // v053: 칩을 누르면 더하기/빼기 (전체 회사 칩은 처음으로)
 let chipMulti=false; // v060: '같이 보기'를 켰을 때만 여러 회사 같이 고르기
 function toggleCompanyChip(c){if(c==='__multi'){chipMulti=!chipMulti;if(!chipMulti&&companyPick.length)setCompany('전체');else updateHeader();return}if(lockedSite||c==='전체'||!COMPANIES.includes(c)||!chipMulti)return setCompany(c);const cur=companyPick.length?[...companyPick]:currentCompany==='전체'?[]:[currentCompany];const next=cur.includes(c)?cur.filter(x=>x!==c):[...cur,c];if(next.length>1)return setCompany('전체',next);setCompany(next[0]||'전체')}
-function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView','noticeView','mealView','payView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
+function hideErpViews(){['dashboardView','docsView','deptView','accountsView','uniformView','linkView','signView','lockerView','dormView','formsView','interviewView','noticeView','mealView','payView','swView'].forEach(id=>show($(id),false));show($('toolbarSection'),true)}
 function showErpView(id){
   hideErpViews();
   show($('statsSection'),false);show($('employeeSection'),false);show($('toolbarSection'),false);
@@ -1630,7 +1630,7 @@ function initLeaveView(){
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
 }
-function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}if(currentTab==='식비'){renderMealView();return}if(currentTab==='급여'){renderPayView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
+function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}if(currentTab==='식비'){renderMealView();return}if(currentTab==='급여'){renderPayView();return}if(currentTab==='삼우근태'){renderSwView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
 function cardHtml(e){
   const mainPhoto=e.photo_url||'';
   const photo=mainPhoto
@@ -3588,11 +3588,13 @@ function pyDayCode(x,ymd,hol){const s=x?.s||{},k=s.근태||'',g=x&&x.pick==='g'&
 // v112: 엑셀 수식 값 미리 계산 — 받은 파일을 엑셀 '제한된 보기'·휴대폰·미리보기처럼 다시 계산 안 하는 곳에서 열어도 합계가 보이게, 틀의 모든 수식을 여기서 계산해 값(<v>)으로 같이 넣음.
 // 엑셀에서 열면 원래대로 다시 계산(fullCalcOnLoad)하므로 결과는 같음. 틀에 쓰는 함수만: IF·IFERROR·AND·OR·NOT·SUM·SUMIF·COUNTIF·ISNUMBER·MATCH·INDEX·ROUND·MAX·MIN·ABS
 const XE=e=>({e});const xIsE=v=>v&&typeof v==='object'&&'e' in v;
-function xTok(f){const T=[];let i=0;const re={sp:/^\s+/,str:/^"((?:[^"]|"")*)"/,ref:/^(?:(?:'((?:[^']|'')+)'|([^\s!(),'"=<>+\-*/&^%:;{}]+))!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])/,fn:/^([A-Z][A-Z0-9._]*)\(/,num:/^(\d+(?:\.\d+)?(?:E[+-]?\d+)?)/i,bool:/^(TRUE|FALSE)(?![A-Za-z0-9_(])/,op:/^(<>|<=|>=|[-+*/^&=<>%(),])/};
+function xTok(f){const T=[];let i=0;const re={sp:/^\s+/,str:/^"((?:[^"]|"")*)"/,ref:/^(?:(?:'((?:[^']|'')+)'|([^\s!(),'"=<>+\-*/&^%:;{}]+))!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?(?![A-Za-z0-9_(])/,fn:/^([A-Z][A-Z0-9._]*)\(/,num:/^(\d+(?:\.\d+)?(?:E[+-]?\d+)?)/i,bool:/^(TRUE|FALSE)(?![A-Za-z0-9_(])/,err:/^#(REF!|N\/A|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!)/,col:/^(?:(?:'((?:[^']|'')+)'|([^\s!(),'"=<>+\-*/&^%:;{}]+))!)?\$?([A-Z]{1,3}):\$?([A-Z]{1,3})(?![A-Za-z0-9_(])/,op:/^(<>|<=|>=|[-+*/^&=<>%(),])/};
   while(i<f.length){const r=f.slice(i);let m;
     if(m=r.match(re.sp)){i+=m[0].length;continue}
     if(m=r.match(re.str))T.push({t:'s',v:m[1].replace(/""/g,'"')});
     else if(m=r.match(re.bool))T.push({t:'b',v:m[1]==='TRUE'});
+    else if(m=r.match(re.err))T.push({t:'e',v:m[0]});
+    else if(m=r.match(re.col))T.push({t:'r',sh:(m[1]||'').replace(/''/g,"'")||m[2]||null,a:m[3]+'1',b:m[4]+'1048576'});
     else if(m=r.match(re.ref))T.push({t:'r',sh:(m[1]||'').replace(/''/g,"'")||m[2]||null,a:m[3].replace(/\$/g,''),b:(m[4]||m[3]).replace(/\$/g,'')});
     else if(m=r.match(re.fn))T.push({t:'f',v:m[1].replace(/^_xlfn\./,'')});
     else if(m=r.match(re.num))T.push({t:'n',v:+m[1]});
@@ -3602,7 +3604,7 @@ function xTok(f){const T=[];let i=0;const re={sp:/^\s+/,str:/^"((?:[^"]|"")*)"/,
 function xParse(f){const T=xTok(f);let p=0;const pk=()=>T[p],nx=()=>T[p++],isO=v=>pk()&&pk().t==='o'&&pk().v===v;
   const bin=(next,ops)=>()=>{let a=next();while(pk()&&pk().t==='o'&&ops.includes(pk().v)){const o=nx().v;a={k:'bin',o,a,b:next()}}return a};
   const prim=()=>{const t=nx();if(!t)throw new Error('수식 끝');
-    if(t.t==='n'||t.t==='s'||t.t==='b')return{k:'lit',v:t.v};
+    if(t.t==='n'||t.t==='s'||t.t==='b')return{k:'lit',v:t.v};if(t.t==='e')return{k:'lit',v:XE(t.v)};
     if(t.t==='r')return{k:'ref',sh:t.sh,a:t.a,b:t.b};
     if(t.t==='f'){const args=[];if(!isO(')')){do{if(isO(',')||isO(')'))args.push({k:'lit',v:null});else args.push(cmp())}while(isO(',')&&nx())}if(!isO(')'))throw new Error('괄호');nx();return{k:'fn',n:t.v,args}}
     if(t.t==='o'&&t.v==='('){const e=cmp();if(!isO(')'))throw new Error('괄호');nx();return e}
@@ -3613,15 +3615,20 @@ function xParse(f){const T=xTok(f);let p=0;const pk=()=>T[p],nx=()=>T[p++],isO=v
   const e=cmp();if(p<T.length)throw new Error('수식 남음');return e}
 class PyCalc{constructor(sheets,sst){this.S=sheets;this.sst=sst;this.memo=new Map();this.busy=new Set();this.ast=new Map();this.err=0}
   raw(sh,ref){const x=this.S[sh];if(!x)return XE('#REF!');const m=ref.match(/^([A-Z]+)(\d+)$/),rw=x.rows.get(+m[2]);if(!rw)return null;let c=null;for(const k of rw.children)if(k.getAttribute('r')===ref){c=k;break}if(!c)return null;
-    const fe=[...c.children].find(k=>k.localName==='f');if(fe&&fe.textContent)return this.cell(sh,ref,c,fe.textContent);
+    const fe=[...c.children].find(k=>k.localName==='f'),ft=fe&&this.fOf(sh,c,fe);if(ft)return this.cell(sh,ref,c,ft);
     const t=c.getAttribute('t'),ve=[...c.children].find(k=>k.localName==='v');
     if(t==='inlineStr')return c.textContent;if(!ve)return null;const v=ve.textContent;
     if(t==='s')return this.sst[+v]??'';if(t==='str')return v;if(t==='b')return v==='1';if(t==='e')return XE(v);return v===''?null:+v}
-  cell(sh,ref,c,f){const k=sh+'!'+ref;if(this.memo.has(k))return this.memo.get(k);if(this.busy.has(k))return XE('#CIRC');this.busy.add(k);
-    let v;try{let a=this.ast.get(f);if(!a){a=xParse(f);this.ast.set(f,a)}v=this.ev(a,sh);if(v&&v.rg)v=this.one(v);if(v===null)v=0}catch(e){v=undefined;this.err++}
-    this.busy.delete(k);this.memo.set(k,v);return v}
+  cell(sh,ref,c,f){const k=sh+'!'+ref;if(this.memo.has(k))return this.memo.get(k);if(this.busy.has(k))return XE('#CIRC');this.busy.add(k);const cur0=this.cur;this.cur={sh,ref};
+    let v;try{let a=this.ast.get(f);if(!a){a=xParse(f);this.ast.set(f,a)}v=this.ev(a,sh);if(v&&v.rg)v=this.one(v);if(v===null)v=0}catch(e){v=undefined;this.err++;if((this.errs||(this.errs=[])).length<8)this.errs.push(k+' '+(e.message||e.e||e))}
+    this.cur=cur0;this.busy.delete(k);this.memo.set(k,v);return v}
+  // v115: 공유 수식(t="shared", 뒤 칸은 수식 글자 없음) → 첫 칸 수식을 자리만큼 옮겨서 씀
+  fOf(sh,c,fe){const t=fe.textContent;if(t)return t;if(fe.getAttribute('t')!=='shared')return'';const si=fe.getAttribute('si');let m=(this.sf||(this.sf={}))[sh];
+    if(!m){m=this.sf[sh]={};this.S[sh]?.rows.forEach(rw=>{for(const k of rw.children){const f=[...k.children].find(z=>z.localName==='f');if(f&&f.getAttribute('t')==='shared'&&f.textContent)m[f.getAttribute('si')]={r:k.getAttribute('r'),f:f.textContent}}})}
+    const ms=m[si];if(!ms)return'';const a=ms.r.match(/^([A-Z]+)(\d+)$/),b=c.getAttribute('r').match(/^([A-Z]+)(\d+)$/),dc=xlIdx(b[1])-xlIdx(a[1]),dr=+b[2]-+a[2];
+    return ms.f.split(/("(?:[^"]|"")*")/).map((seg,i)=>i%2?seg:seg.replace(/(^|[^A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_(])/g,(all,pre,d1,col,d2,row)=>pre+d1+(d1?col:xlCol(xlIdx(col)+dc))+d2+(d2?row:String(+row+dr)))).join('')}
   one(r){return this.raw(r.sh,r.a)}
-  rng(r){const a=r.a.match(/^([A-Z]+)(\d+)$/),b=r.b.match(/^([A-Z]+)(\d+)$/),c1=xlIdx(a[1]),c2=xlIdx(b[1]),r1=+a[2],r2=+b[2],o=[];for(let y=Math.min(r1,r2);y<=Math.max(r1,r2);y++){const row=[];for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)row.push(this.raw(r.sh,xlCol(c)+y));o.push(row)}return o}
+  rng(r){if(xIsE(r))throw r;const a=r.a.match(/^([A-Z]+)(\d+)$/),b=r.b.match(/^([A-Z]+)(\d+)$/),c1=xlIdx(a[1]),c2=xlIdx(b[1]),r1=+a[2];let r2=+b[2];if(r2>=1048576){const x=this.S[r.sh];r2=x?Math.max(r1,...x.rows.keys()):r1}const o=[];for(let y=Math.min(r1,r2);y<=Math.max(r1,r2);y++){const row=[];for(let c=Math.min(c1,c2);c<=Math.max(c1,c2);c++)row.push(this.raw(r.sh,xlCol(c)+y));o.push(row)}return o}
   val(n,sh){const v=this.ev(n,sh);if(v&&v.rg)return this.one(v);if(v===undefined)throw new Error('계산 못함');return v}
   num(v){if(xIsE(v))throw v;if(v==null)return 0;if(typeof v==='boolean')return v?1:0;if(typeof v==='number')return v;const t=String(v).trim();if(t!==''&&isFinite(+t))return+t;throw XE('#VALUE!')}
   str(v){if(xIsE(v))throw v;if(v==null)return'';if(typeof v==='boolean')return v?'TRUE':'FALSE';return String(v)}
@@ -3648,25 +3655,30 @@ class PyCalc{constructor(sheets,sst){this.S=sheets;this.sst=sst;this.memo=new Ma
       case'IFERROR':{const v=this.ev(A[0],sh);const w=v&&v.rg?this.one(v):v;return xIsE(w)?V(1):w}
       case'AND':return A.every((_,i)=>B(V(i)));case'OR':return A.some((_,i)=>B(V(i)));case'NOT':return!B(V(0));
       case'SUM':return nums().reduce((a,b)=>a+b,0);case'MAX':{const x=nums();return x.length?Math.max(...x):0}case'MIN':{const x=nums();return x.length?Math.min(...x):0}
-      case'ABS':return Math.abs(this.num(V(0)));
+      case'ABS':return Math.abs(this.num(V(0)));case'INT':return Math.floor(this.num(V(0)));
+      case'COUNT':{let n=0;A.forEach(a=>this.flat(a,sh,[]).forEach(({x})=>{if(typeof x==='number')n++}));return n}
+      case'ROW':{if(!A.length)return+(this.cur?.ref||'A0').replace(/^[A-Z]+/,'');const r=this.ev(A[0],sh);if(!r||!r.rg)throw XE('#VALUE!');return+r.a.replace(/^[A-Z]+/,'')}
+      case'INDIRECT':{const t=this.str(V(0)).trim(),m=t.match(/^(?:(?:'((?:[^']|'')+)'|([^!]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/i);if(!m)throw XE('#REF!');const s2=(m[1]||'').replace(/''/g,"'")||m[2]||sh;if(!this.S[s2])throw XE('#REF!');
+        const a=m[3].toUpperCase()+m[4],b=m[5]?m[5].toUpperCase()+m[6]:a;return{rg:true,sh:s2,a,b,single:a===b}}
       case'ROUND':return xr(this.num(V(0)),A.length>1?this.num(V(1)):0);
       case'ISNUMBER':{const v=this.ev(A[0],sh),w=v&&v.rg?this.one(v):v;return typeof w==='number'}
       case'COUNTIF':{const r=this.ev(A[0],sh),t=this.crit(V(1));return this.rng(r).flat().filter(t).length}
       case'SUMIF':{const r=this.ev(A[0],sh),t=this.crit(V(1)),s=A.length>2?this.ev(A[2],sh):r,R=this.rng(r),Sx=this.rng(s);let o=0;R.forEach((row,i)=>row.forEach((x,j)=>{if(t(x)){const y=Sx[i]?.[j];if(typeof y==='number')o+=y}}));return o}
       case'MATCH':{const key=V(0),r=this.ev(A[1],sh),L=this.rng(r).flat();const ty=A.length>2?this.num(V(2)):1;if(ty!==0)throw new Error('MATCH 종류');if(xIsE(key))throw key;
         const i=L.findIndex(x=>x!=null&&typeof x===typeof key&&this.cmpv(x,key,'='));if(i<0)throw XE('#N/A');return i+1}
-      case'INDEX':{const r=this.ev(A[0],sh),R=this.rng(r),i=this.num(V(1)),j=A.length>2?this.num(V(2)):1;const ri=R.length===1&&A.length<3?1:i,ci=R.length===1&&A.length<3?i:j;const x=R[ri-1]?.[ci-1];if(x===undefined)throw XE('#REF!');return x??null}
+      case'INDEX':{const r=this.ev(A[0],sh);if(xIsE(r))throw r;if(!r||!r.rg)throw XE('#VALUE!');const a=r.a.match(/^([A-Z]+)(\d+)$/),b=r.b.match(/^([A-Z]+)(\d+)$/),c1=xlIdx(a[1]),c2=xlIdx(b[1]),r1=+a[2],r2=+b[2],i=this.num(V(1)),j=A.length>2?this.num(V(2)):1;
+        const one=r1===r2&&A.length<3,ri=one?1:i,ci=one?i:j;if(ri<1||ci<1||ri>r2-r1+1||ci>c2-c1+1)throw XE('#REF!');return this.raw(r.sh,xlCol(c1+ci-1)+(r1+ri-1))??null}
       default:throw new Error('모르는 함수 '+F)}}}
 // 모든 시트의 수식 칸에 계산값 넣기. 계산 못 한 칸은 틀 값 그대로(엑셀이 열 때 다시 계산)
 function pyXlCalc(sheets,sst){const C=new PyCalc(sheets,sst);let n=0;
-  for(const[sh,x]of Object.entries(sheets))x.rows.forEach(rw=>{for(const c of rw.children){const fe=[...c.children].find(k=>k.localName==='f');if(!fe||!fe.textContent)continue;
-    const v=C.cell(sh,c.getAttribute('r'),c,fe.textContent);if(v===undefined)continue;
+  for(const[sh,x]of Object.entries(sheets))x.rows.forEach(rw=>{for(const c of rw.children){const fe=[...c.children].find(k=>k.localName==='f'),ft=fe&&C.fOf(sh,c,fe);if(!ft)continue;
+    const v=C.cell(sh,c.getAttribute('r'),c,ft);if(v===undefined)continue;
     let ve=[...c.children].find(k=>k.localName==='v');if(!ve){ve=x.el('v');c.appendChild(ve)}
     if(typeof v==='number'){c.removeAttribute('t');ve.textContent=String(+v.toPrecision(15))}
     else if(typeof v==='boolean'){c.setAttribute('t','b');ve.textContent=v?'1':'0'}
     else if(xIsE(v)){c.setAttribute('t','e');ve.textContent=v.e}
     else{c.setAttribute('t','str');ve.textContent=String(v)}n++}});
-  return{n,err:C.err}}
+  return{n,err:C.err,errs:C.errs||[]}}
 function pySst(xml){if(!xml)return[];const d=new DOMParser().parseFromString(xml,'application/xml');return[...d.getElementsByTagNameNS(d.documentElement.namespaceURI,'si')].map(si=>[...si.getElementsByTagNameNS(d.documentElement.namespaceURI,'t')].filter(t=>t.parentNode===si||t.parentNode.parentNode===si&&t.parentNode.localName==='r').map(t=>t.textContent).join(''))}
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
@@ -3845,4 +3857,189 @@ async function pyLoadMonth(){const ym=$('pySaved').value;if(!ym)return pySaveMsg
   catch(e){pySaveMsg('불러오지 못함: '+(e.message||e),'bad')}}
 $('pySave').onclick=()=>pySaveMonth();
 $('pyLoadSaved').onclick=()=>pyLoadMonth();
+// ===== v115: 삼우 1·2공장 근태표 자동작성 — 사용자 VBA 매크로(근태표_자동작성_삼우1_삼우2ver1_30) 규칙을 그대로 옮김 =====
+// 올린 그 달 삼우 파일(근태표·근태표1~3)에 가치업 출퇴근을 넣고, 공휴일 유급·주휴·빠진 날 「?」를 채운 뒤 같은 파일 모양으로 돌려줌(다른 시트·서식·수식은 그대로, 수식 값은 미리 계산).
+// 매크로와 다른 점(삼우 1~10월 실제 파일에 맞춤, 사용자 12-01): ①날짜 줄·요일 줄은 글자 말고 내용으로 찾음(9·10월 파일은 두 줄이 바뀌어 있음) ②공휴일은 분홍색 대신 공휴일 목록(+공휴일 시트·분홍 머리칸), 화면에서 고침
+// ③토요일 공휴일은 유급 없이 공휴일 계산(특근 8+특근잔업) ④주휴: 지난달에 걸친 첫 주도 줌(지난달 날은 가치업 기록으로 확인), 퇴사일 지난 일요일·입사 전 주는 안 줌 ⑤입사 전 날은 유급·「?」 안 넣음 ⑥가치업 두 달치 중 고른 달 기록만 씀
+const SW_KEY='erp_sw_pref',SW_SHEETS=['근태표','근태표1','근태표2','근태표3'],SW_HOL_EXTRA=['2026-05-01','2026-07-17'],SW_PINK='FCE4D6';
+let swB=null,swG=null,swRes=null,swBusy=false,swTab='grid';
+function swPref(){try{return JSON.parse(localStorage.getItem(SW_KEY)||'{}')}catch{return{}}}
+function swSavePref(p){try{localStorage.setItem(SW_KEY,JSON.stringify(p))}catch{}}
+function swMsg(t,bad){const m=$('swMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad);show(m,!!t)}
+const swNorm=s=>String(s??'').replace(/[\s\t]/g,'').toLowerCase();
+const swRD=ms=>ms<=0?0:Math.floor(ms/18e5)*0.5; // 시간(ms)을 0.5시간 단위로 내림
+const swMin=(a,b)=>Math.floor(+b/6e4)-Math.floor(+a/6e4); // VBA DateDiff("n")
+const swAt=(d,h,add=0)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+add,h,0,0);
+const swYmd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+// 엑셀 칸 값 → 날짜(YYYY-MM-DD): 일련번호, 2026.10.31, 26.10.01, 2026-06-05
+function swToYmd(v){if(v==null||v==='')return null;if(v instanceof Date)return swYmd(v);if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*864e5);return`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}
+  const m=String(v).match(/(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);if(!m)return null;const y=m[1].length===2?2000+ +m[1]:+m[1];return`${y}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`}
+// 가치업 시트 이름 → 이름·부서 (매크로 ExtractEmployeeName / ExtractDeptName)
+function swSplitName(sheetName){let s=String(sheetName||'');const p=s.indexOf('_');if(p>=0)s=s.slice(0,p);s=s.replace(/삼우\s*[12]\s*공장/g,'').replace(/^\s*(세원|삼우)\s+/,'').trim();
+  let arr=null;if(s.includes(' - '))arr=s.split(' - ');else if(s.includes('-'))arr=s.split('-');else if(s.includes(' '))arr=s.split(' ');
+  if(arr){arr=arr.map(x=>x.trim()).filter(Boolean);if(!arr.length)return{name:'',dept:''};return{name:arr[0],dept:arr.length>1?arr[arr.length-1]:''}}return{name:s.trim(),dept:''}}
+// 칸 값(계산된 값 포함) 읽기
+function swCellV(x,ref,sst){const m=ref.match(/^([A-Z]+)(\d+)$/),rw=x.rows.get(+m[2]);if(!rw)return null;let c=null;for(const k of rw.children)if(k.getAttribute('r')===ref){c=k;break}if(!c)return null;
+  const t=c.getAttribute('t');if(t==='inlineStr')return c.textContent;const ve=[...c.children].find(k=>k.localName==='v');if(!ve)return null;const v=ve.textContent;
+  if(t==='s')return sst[+v]??'';if(t==='str'||t==='e')return v;if(t==='b')return v==='1';return v===''?null:+v}
+// 칸 바탕색(rgb 6자리) — 매크로 IsPinkPaidLeaveCell
+function swFillOf(st,s){if(s==null)return'';const xf=st.xfs[+s];if(!xf)return'';const f=st.fills[+(xf.getAttribute('fillId')||0)];const pf=f&&[...f.children].find(k=>k.localName==='patternFill');if(!pf||pf.getAttribute('patternType')!=='solid')return'';const fg=[...pf.children].find(k=>k.localName==='fgColor');return(fg?.getAttribute('rgb')||'').slice(-6).toUpperCase()}
+function swStyles(xml){const d=new DOMParser().parseFromString(xml,'application/xml'),ns=d.documentElement.namespaceURI,q=t=>d.getElementsByTagNameNS(ns,t)[0];return{d,ns,fills:[...q('fills').children],xfs:[...q('cellXfs').children],q}}
+// 시트 이름 → 파일 경로
+async function swPaths(zip){const wbx=await zip.file('xl/workbook.xml').async('string'),rel=await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const rid={};rel.replace(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g,(_,i,t)=>{rid[i]=t.replace(/^\/?xl\//,'')});
+  const path={};wbx.replace(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g,(_,n,i)=>{path[n.replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>')]='xl/'+rid[i]});return{path,wbx}}
+// ① 삼우 파일 읽기: 근태표 시트마다 날짜 줄·요일 줄·날짜 칸·사람(8줄씩)
+async function swLoadBook(f){if(!/\.xlsx$|\.xlsm$/i.test(f.name))throw new Error('삼우 파일은 .xlsx 로 올려 주세요. (.xls 파일이면 엑셀에서 「다른 이름으로 저장 → Excel 통합 문서(.xlsx)」로 저장)');
+  await pyZipLib();const buf=await f.arrayBuffer(),zip=await JSZip.loadAsync(buf),{path}=await swPaths(zip);
+  const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),st=swStyles(await zip.file('xl/styles.xml').async('string'));
+  const sheets=[],holSheet=[];
+  for(const name of SW_SHEETS){if(!path[name])continue;const x=new PyXS(await zip.file(path[name]).async('string')),V=ref=>swCellV(x,ref,sst);
+    let dayRow=0,wdRow=0;for(let r=1;r<=20;r++){const g=String(V('G'+r)??'').trim();let n=0,w=0;for(let c=7;c<=40;c++){const v=V(xlCol(c)+r);if(typeof v==='number'&&v>=1&&v<=31)n++;else if(/^[일월화수목금토]/.test(String(v??'').trim()))w++}
+      if(!dayRow&&n>=20)dayRow=r;else if(!wdRow&&w>=20)wdRow=r;if(g==='출근')break}
+    if(!dayRow||!wdRow)continue;const cols=new Map();for(let c=7;c<=40;c++){const v=V(xlCol(c)+dayRow);if(typeof v==='number'&&v>=1&&v<=31&&!cols.has(v))cols.set(v,c)}
+    const emps=[];for(const r of [...x.rows.keys()].sort((a,b)=>a-b)){if(r<=wdRow||String(V('G'+r)??'').trim()!=='출근')continue;
+      const name=String(V('B'+r)??'').trim(),v=[];for(let i=0;i<6;i++){const o={};cols.forEach((c,d)=>{const ref=xlCol(c)+(r+i),val=V(ref);o[d]=val==null?'':typeof val==='number'?val:String(val).trim();if(i===0){o['s'+d]=x.s(ref)}});v.push(o)}
+      emps.push({sheet:name?name:'',sh:name,row:r,name,dept:String(V('D'+r)??'').trim(),hire:swToYmd(V('E'+r)),retire:swToYmd(V('F'+r)),v,pink:new Set([...cols.keys()].filter(d=>swFillOf(st,v[0]['s'+d])===SW_PINK))})}
+    emps.forEach(e=>e.sh=name);
+    const pinkHead=[...cols.entries()].filter(([d,c])=>swFillOf(st,x.s(xlCol(c)+wdRow))===SW_PINK||swFillOf(st,x.s(xlCol(c)+dayRow))===SW_PINK).map(([d])=>d);
+    const wd={};cols.forEach((c,d)=>{wd[d]=String(V(xlCol(c)+wdRow)??'').trim().slice(0,1)});
+    sheets.push({name,dayRow,wdRow,cols,emps,pinkHead,wd})}
+  if(!sheets.length)throw new Error('근태표(근태표·근태표1~3) 시트를 찾지 못했습니다. 삼우 근태 파일이 맞는지 확인해 주세요.');
+  if(path['공휴일']){const x=new PyXS(await zip.file(path['공휴일']).async('string'));x.rows.forEach((rw,r)=>{const v=swToYmd(swCellV(x,'A'+r,sst));if(v)holSheet.push(v)})}
+  const mm=f.name.match(/(20\d\d)\s*년\s*0?(\d{1,2})\s*월/)||f.name.match(/(\d{2})\s*년\s*0?(\d{1,2})\s*월/),plant=/2\s*공장/.test(f.name)?'2':/1\s*공장/.test(f.name)?'1':'';
+  let ym=mm?`${mm[1].length===2?'20'+mm[1]:mm[1]}-${String(+mm[2]).padStart(2,'0')}`:'';
+  if(!ym){const n=new Date();n.setMonth(n.getMonth()-1);ym=swYmd(n).slice(0,7)}
+  return{file:f.name,buf,sheets,holSheet,ym,plant}}
+// ② 가치업 근무기록 읽기 (시트=사람, 3줄부터 A 날짜 · D 출근 · E 퇴근)
+async function swLoadG(files,into){let n=0;for(const f of files){const sh=await pyRows(f);for(const s of sh){const rows=s.rows||[];const recs=[];
+    for(let i=2-(s.r0||0);i<rows.length;i++){const r=rows[i]||[],c0=s.c0||0,A=r[0-c0],D=r[3-c0],E=r[4-c0];if(A==null||A===''||D==null||D===''||E==null||E==='')continue;
+      const d=A instanceof Date?A:typeof A==='number'?new Date(Date.UTC(1899,11,30)+A*864e5):pyDate(A);const i0=D instanceof Date?D:pyDate(D),o0=E instanceof Date?E:pyDate(E);if(!d||!i0||!o0||isNaN(d)||isNaN(i0)||isNaN(o0))continue;
+      const day=A instanceof Date||typeof A!=='number'?swYmd(new Date(d.getTime()+30000)):swToYmd(A);recs.push({d:day,i:new Date(i0.getTime()+500-((i0.getTime()+500)%1000)),o:new Date(o0.getTime()+500-((o0.getTime()+500)%1000))})}
+    if(!recs.length)continue;const nm=swSplitName(s.name);if(!nm.name)continue;
+    const key=s.name.split('_')[0].trim();const g=into.get(key)||{key,src:s.name,name:nm.name,dept:nm.dept,recs:new Map()};recs.forEach(x=>g.recs.set(x.d,x));into.set(key,g);n++}}
+  return n}
+// 매크로 계산 그대로: 하루 기록 → 출근 글자·잔업·특근·특근잔업·야간·지각조퇴
+function swNightH(s,e){if(e<s)e=new Date(+e+864e5);let ns=swAt(s,22);if(s<ns&&e<ns)ns=swAt(s,22,-1);if(e<=ns)return 0;let h=swRD(+e-ns)-1;if(h<0)h=0;if(h>7)h=7;return h}
+function swLunchMin(f,t){if(t<=f)return 0;let m=swMin(f,t);const ls=swAt(f,12),le=swAt(f,13),os=f>ls?f:ls,oe=t<le?t:le;if(oe>os)m-=swMin(os,oe);return Math.max(0,m)}
+function swLateEarly(s,e){let late=0,early=0;
+  if(s.getHours()>=15){const ws=swAt(s,20),we=swAt(s,4,1);if(e<ws)e=new Date(+e+864e5);if(s>ws)late=swMin(ws,s);if(e<we)early=swMin(e,we)}
+  else{const ws=swAt(s,8),we=swAt(s,17);if(s>ws)late=swLunchMin(ws,s);if(e<we)early=swLunchMin(e,we)}
+  return Math.floor(late/30)*0.5+(early>0?Math.ceil(early/30)*0.5:0)}
+function swDay(rec,kind,dept,fromStart){let s=rec.i,e=rec.o;if(e<s)e=new Date(+e+864e5);const sl=/슬리터/.test(dept||'');if(fromStart){const st=s.getHours()>=15?swAt(s,20):swAt(s,sl?7:8);if(s<st)s=st}let tot=swRD(+e-s);const code=s.getHours()>=15?'야':'주',night=code==='야'?swNightH(s,e):0;
+  const o={code:null,ot:0,sp:0,spo:0,night,late:0,tot};
+  if(kind==='hol'||kind==='hols'||kind==='sun'){tot=Math.max(0,tot-1);o.sp=Math.min(tot,8);o.spo=Math.max(0,tot-8);if(kind==='hol')o.code='유급'}
+  else if(kind==='sat'){o.sp=Math.max(0,tot-1)}
+  else{o.code=code;o.ot=Math.max(0,tot-(fromStart&&sl&&code==='주'?8:9));if(!/슬리터/.test(dept||''))o.late=swLateEarly(s,e)}
+  return o}
+function swHolKey(){return(swB.plant||'')+'|'+swB.ym}
+function swHolSet(){const p=swPref(),ym=swB.ym,saved=(p.hol||{})[swHolKey()];if(saved)return new Set(saved);
+  const set=new Set([...PY_HOL,...SW_HOL_EXTRA,...swB.holSheet].filter(d=>d.startsWith(ym+'-')));swB.sheets.forEach(s=>s.pinkHead.forEach(d=>{const w=new Date(+ym.slice(0,4),+ym.slice(5)-1,d).getDay();if(w!==0)set.add(`${ym}-${String(d).padStart(2,'0')}`)}));return set}
+// 계산: 사람마다 날 칸 새 값
+function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M=+swB.ym.slice(5),last=new Date(Y,M,0).getDate(),hol=swHolSet(),keepHalf=false;
+  const ymd=d=>`${swB.ym}-${String(d).padStart(2,'0')}`,wdOf=d=>new Date(Y,M-1,d).getDay();
+  const isHol=d=>hol.has(ymd(d));
+  const put=h=>h<=0||(!keepHalf&&h<=0.5)?'':Math.abs(h-Math.round(h))<1e-4?Math.round(h):h;
+  const emps=[],used=new Set(),warn=[];
+  swB.sheets.forEach(s=>{const bad=[...s.cols.keys()].filter(d=>d<=last&&s.wd[d]&&s.wd[d]!=='일월화수목금토'[wdOf(d)]);if(bad.length)warn.push(`${s.name}: ${bad.slice(0,3).join('·')}일 요일이 ${M}월 달력과 다릅니다 (파일 달 확인)`);
+    s.emps.forEach(e=>{const v=e.v.map(o=>({...o})),ch=new Set(),set=(i,d,val)=>{if(v[i][d]!==val){v[i][d]=val;ch.add(i+':'+d)}};
+      // 매크로 첫 단계: 「?」 지우기
+      s.cols.forEach((c,d)=>{for(let i=0;i<6;i++)if(v[i][d]==='?'){v[i][d]='';ch.add(i+':'+d)}});
+      emps.push({s,e,v,ch,g:null,days:{}})})});
+  // 가치업 사람 → 근태표 줄 (이름 같고 부서 비슷 → 없으면 이름만)
+  const skipped=[],other=[],pair=p.pair||{},pk=t=>`${swB.plant}|${t.s.name}|${t.e.name}`,paired=new Map();
+  emps.forEach(t=>{const k=pair[pk(t)];if(t.e.name&&k&&swG?.has(k)&&!paired.has(k))paired.set(k,t)});const pairedT=new Set(paired.values());
+  function fillG(t,g){t.g=g;used.add(g.key);const s=t.s;
+    g.recs.forEach((rec,d0)=>{if(!d0.startsWith(swB.ym+'-'))return;const d=+d0.slice(8);if(!s.cols.has(d)||d>last)return;
+      const w=wdOf(d),kind=w===0?'sun':isHol(d)?(w===6?'hols':'hol'):w===6?'sat':'wk',o=swDay(rec,kind,t.e.dept,p.fromStart!==false);t.days[d]={rec,o,kind};
+      if(o.code)set0(t,0,d,o.code);set0(t,1,d,put(o.ot));set0(t,2,d,put(o.sp));set0(t,3,d,put(o.spo));set0(t,4,d,put(o.night));set0(t,5,d,o.late>0?o.late:'')})}
+  (swG?[...swG.values()]:[]).forEach(g=>{if(paired.has(g.key)){fillG(paired.get(g.key),g);return}let hit=false;
+    swB.sheets.forEach(s=>{const cand=emps.filter(x=>x.s===s&&x.e.name&&!x.g&&!pairedT.has(x));const nm=swNorm(g.name),dp=swNorm(g.dept);
+      const t=cand.find(x=>swNorm(x.e.name)===nm&&(!dp||dp.includes(swNorm(x.e.dept))||swNorm(x.e.dept).includes(dp)))||cand.find(x=>swNorm(x.e.name)===nm);if(!t)return;
+      hit=true;fillG(t,g)});
+    if(!hit&&[...g.recs.keys()].some(k=>k.startsWith(swB.ym+'-'))){const gp=(g.src.match(/삼우\s*([12])\s*공장/)||[])[1];if(gp&&swB.plant&&gp!==swB.plant)other.push(g);else skipped.push(g)}});
+  function set0(t,i,d,val){if(t.v[i][d]!==val){t.v[i][d]=val;t.ch.add(i+':'+d)}}
+  // 공휴일 유급 · 주휴 · 빠진 날 「?」
+  emps.forEach(t=>{const e=t.e;if(!e.name)return;const after=d=>e.retire&&ymd(d)>e.retire,before=d=>e.hire&&ymd(d)<e.hire;
+    for(let d=1;d<=last;d++){if(!t.s.cols.has(d))continue;const w=wdOf(d);if(w===0||w===6||!isHol(d)||after(d)||before(d))continue;const v=String(t.v[0][d]??'');if(v===''||v==='?')set0(t,0,d,'유급')}
+    const gPrev=t.g&&[...t.g.recs.keys()].some(k=>k<swB.ym+'-01');
+    for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||wdOf(d)!==0)continue;const sun=new Date(Y,M-1,d);let ok=!(e.retire&&swYmd(sun)>e.retire);
+      const mon=new Date(Y,M-1,d-6);if(ok&&e.hire&&swYmd(mon)<e.hire)ok=false;
+      for(let k=6;k>=2&&ok;k--){const dt=new Date(Y,M-1,d-k);if(dt.getMonth()===M-1){const v=String(t.v[0][dt.getDate()]??'');if(!['주','야','유급','주휴'].includes(v))ok=false}
+        else{const y=swYmd(dt);if(gPrev&&!t.g.recs.has(y)&&!PY_HOL.includes(y)&&!SW_HOL_EXTRA.includes(y))ok=false}}
+      const cur=String(t.v[0][d]??'');if(ok){if(cur!=='주'&&cur!=='야')set0(t,0,d,'주휴')}else if(cur==='주휴')set0(t,0,d,'')}
+    for(let d=1;d<=last;d++){if(!t.s.cols.has(d))continue;const w=wdOf(d);if(w===0||w===6||after(d)||before(d)||e.pink.has(d))continue;if(String(t.v[0][d]??'')==='')set0(t,0,d,'?')}});
+  // v115: 세원처럼 맞춰보기 — 올린 파일에 이미 적힌 날과 가치업 계산이 다르면 「다른 날」. 기본은 파일대로, 「기록대로」 고르면 계산값(사용자 12-01). 파일이 빈 날은 계산값을 그냥 넣음
+  const dec=p.dec||{},diffs=[],blank=v=>v===''||v==null||v==='?',same=(a,b)=>(blank(a)&&blank(b))||String(a)===String(b);
+  emps.forEach(t=>{const e=t.e,o=e.v;t.f=t.v.map(r=>({...r}));t.diff={};if(!e.name){t.ch=new Set(t.ch);return}
+    t.s.cols.forEach((c,d)=>{if(d>last)return;let has=false,dif=false;for(let i=0;i<6;i++){if(!blank(o[i][d]))has=true;if(!same(o[i][d],t.v[i][d]))dif=true}
+      if(has&&dif){const key=`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`,pick=dec[key]||'';t.diff[d]={key,pick};diffs.push({t,d,key,pick});if(pick!=='g')for(let i=0;i<6;i++)t.f[i][d]=o[i][d]==='?'?'':o[i][d]}});
+    t.ch=new Set();t.s.cols.forEach((c,d)=>{for(let i=0;i<6;i++)if(String(t.f[i][d]??'')!==String(o[i][d]??''))t.ch.add(i+':'+d)})});
+  const q=[];emps.forEach(t=>{if(!t.e.name)return;for(let d=1;d<=last;d++)if(t.f[0][d]==='?')q.push({t,d})});
+  return{emps:emps.filter(t=>t.e.name),all:emps,skipped,other,q,hol,last,warn,Y,M,diffs,noG:emps.filter(t=>t.e.name&&!t.g)}}
+// 엑셀 받기: 올린 파일에 바뀐 칸만 쓰고 수식 값 다시 계산
+async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=await JSZip.loadAsync(swB.buf),{path}=await swPaths(zip);
+  const SD=swStyles(await zip.file('xl/styles.xml').async('string')),noFill=new Map();
+  const toNoFill=s=>{if(s==null)return s;if(noFill.has(s))return noFill.get(s);const xf=SD.xfs[+s];if(!xf||(xf.getAttribute('fillId')||'0')==='0'){noFill.set(s,s);return s}const n=xf.cloneNode(true);n.setAttribute('fillId','0');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);noFill.set(s,id);return id};
+  const WS={};for(const n of Object.keys(path))WS[n]=new PyXS(await zip.file(path[n]).async('string'));
+  swRes.all.forEach(t=>{const x=WS[t.s.name];t.ch.forEach(k=>{const[i,d]=k.split(':').map(Number),ref=xlCol(t.s.cols.get(d))+(t.e.row+i),val=t.f[i][d];
+    if(val===''||val==null)x.clear(ref);else x.set(ref,val);if(i===0&&val==='?'){const c=x.cell(ref);c.setAttribute('s',toNoFill(c.getAttribute('s')))}})});
+  const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err,cr.errs);
+  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
+  let wbx=await zip.file('xl/workbook.xml').async('string');wbx=/<calcPr\b/.test(wbx)?wbx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/,(m,a,sl)=>`<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/,'')} fullCalcOnLoad="1"${sl?'/':''}>`):wbx.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');zip.file('xl/workbook.xml',wbx);
+  zip.remove('xl/calcChain.xml');let ct=await zip.file('[Content_Types].xml').async('string');ct=ct.replace(/<Override [^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/,'');zip.file('[Content_Types].xml',ct);
+  let rl=await zip.file('xl/_rels/workbook.xml.rels').async('string');rl=rl.replace(/<Relationship [^>]*Target="[^"]*calcChain\.xml"[^>]*\/>/,'');zip.file('xl/_rels/workbook.xml.rels',rl);
+  const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=swB.file.replace(/\.(xlsx|xlsm)$/i,'')+'_근태자동.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return cr}
+function swCellLabel(t,d,src){const v=src||t.f,a=v[0][d],n=[v[1][d]&&'잔'+v[1][d],v[2][d]&&'특'+v[2][d],v[3][d]&&'특잔'+v[3][d],v[4][d]&&'야'+v[4][d],v[5][d]&&'지'+v[5][d]].filter(Boolean);return{a:String(a??''),n}}
+function renderSwView(){if(currentTab!=='삼우근태')return;showErpView('swView');show($('addBtn'),false);show($('swBody'),!!swB);if(!swB)return;
+  swRes=swCompute();const R=swRes,W='일월화수목금토',p=swPref();
+  $('swMonth').value=swB.ym;
+  const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
+  $('swSum').innerHTML=`<div><span>파일</span><b>${swB.plant?`삼우 ${swB.plant}공장`:'삼우'}</b><small style="color:#64748b">${esc(swB.file)}</small></div><div><span>근태표 사람</span><b>${R.emps.length}명</b></div><div><span>가치업</span><b>${swG?swG.size+'명':'<em>아직 안 넣음</em>'}</b></div><div><span>채운 날</span><b>${filled}</b></div><div><span>「?」 빠진 날</span><b class="${R.q.length?'ng':'ok'}">${R.q.length}</b></div><div><span>다른 날 (고를 것)</span><b class="${R.diffs.some(x=>!x.pick)?'ng':'ok'}">${R.diffs.filter(x=>!x.pick).length}</b></div>`;
+  const holIn=[...R.hol].filter(d=>d.startsWith(swB.ym)).sort();
+  $('swOpts').innerHTML=`<span class="py-hol">공휴일: ${holIn.length?holIn.map(d=>`<b>${+d.slice(8)}일(${W[new Date(d+'T00:00:00').getDay()]})</b>`).join(' '):'없음'} <button type="button" class="ghost sm" id="swHolEdit">공휴일 고치기</button></span>
+   <label title="주간 8:00 · 슬리터 7:00(기본 8시간) · 야간 20:00 전에 찍은 시간은 근무로 안 셈"><input type="checkbox" id="swFromStart"${p.fromStart!==false?' checked':''}> 정해진 출근시간 전 일찍 온 시간은 빼기</label>`;
+  const warns=[...R.warn];
+  $('swWarn').innerHTML=(warns.length?`<div class="py-pair">${warns.map(esc).join('<br>')}</div>`:'')+
+    (R.skipped.length?`<div class="py-pair"><b>건너뛴 가치업 시트 ${R.skipped.length}개</b> (근태표에 같은 이름 없음) ${R.skipped.map(g=>`<span class="py-extra" title="${esc(g.src)}">${esc(g.name||g.src)}</span>`).join(' · ')}${R.other.length?` <small style="color:#64748b">· 다른 공장 ${R.other.length}명은 뺐습니다</small>`:''}</div>`:R.other.length?`<p class="py-help">가치업 파일의 다른 공장 ${R.other.length}명은 뺐습니다.</p>`:'')+
+    (swG&&R.noG.length?`<div class="py-pair"><b>가치업 기록을 못 찾은 사람</b> ${R.noG.map(t=>`<label>${esc(t.e.name)} <small>(${esc(t.s.name)})</small> → <select data-swpair="${esc(swB.plant+'|'+t.s.name+'|'+t.e.name)}"><option value="">(가치업에 없음)</option>${R.skipped.concat(R.other).map(g=>`<option value="${esc(g.key)}">${esc(g.name||g.src)}${R.other.includes(g)?' (다른 공장)':''}</option>`).join('')}</select></label>`).join(' ')}</div>`:'')+
+    (Object.keys(p.pair||{}).some(k=>k.startsWith(swB.plant+'|'))?`<p class="py-help">이름 짝: ${Object.entries(p.pair).filter(([k,v])=>k.startsWith(swB.plant+'|')&&swG?.has(v)).map(([k,v])=>`${esc(k.split('|')[2])} ← ${esc(swG.get(v).name)}`).join(', ')||'-'} <button type="button" class="ghost sm" id="swPairReset">짝 풀기</button></p>`:'');
+  if(!swG){$('swOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 근태표를 채웁니다.</div>';return}
+  const open=R.diffs.filter(x=>!x.pick).length;
+  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button><button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">다른 날 목록 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button><button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">「?」 빠진 날 <b class="${R.q.length?'ng':'ok'}">${R.q.length}</b></button>`;
+  const io=x=>x?`${x.rec.i.toTimeString().slice(0,5)}~${x.rec.o.toTimeString().slice(0,5)}`:'',lab=L=>`${esc(L.a)}${L.n.length?' '+L.n.join(' '):''}`||'(빈칸)';
+  if(swTab==='list'){
+    $('swOut').innerHTML=R.diffs.length?`<p class="py-help">올린 파일에 이미 적힌 날 중 가치업 계산과 다른 날입니다. 고르지 않으면 <b>파일대로</b> 둡니다. 「기록대로」를 누르면 가치업 계산값으로 바꿉니다.</p><div class="py-bar"><span>다른 날 ${R.diffs.length}건 · 안 고른 것 ${open}건</span><button type="button" class="ghost sm" id="swAllG">남은 것 모두 기록대로</button><button type="button" class="ghost sm" id="swAllClear">고른 것 모두 풀기</button></div>
+     <div class="py-wrap"><table class="py-list"><thead><tr><th>날짜</th><th>이름</th><th>가치업 출퇴근</th><th>파일 값</th><th>가치업 계산</th><th>고르기</th></tr></thead><tbody>${R.diffs.map(x=>{const t=x.t,d=x.d,w=new Date(R.Y,R.M-1,d).getDay(),g=t.days[d];
+       return`<tr class="${x.pick?'done':''}"><td>${R.M}/${d}(${W[w]})</td><td><b>${esc(t.e.name)}</b><small>${esc(t.s.name)}</small></td><td>${g?io(g):'<span class="ng">기록 없음</span>'}</td><td>${lab(swCellLabel(t,d,t.e.v))}</td><td class="ng">${lab(swCellLabel(t,d,t.v))}</td>
+       <td class="py-pick"><button type="button" class="${x.pick==='g'?'on':''}" data-swp="${esc(x.key)}" data-v="g">기록대로</button><button type="button" class="${x.pick==='f'?'on':''}" data-swp="${esc(x.key)}" data-v="f">파일대로</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="ml-msg">올린 파일에 적힌 값과 가치업 계산이 다른 날이 없습니다.</div>';return}
+  if(swTab==='q'){
+    $('swOut').innerHTML=R.q.length?`<p class="py-help">평일인데 가치업 기록도, 파일에 적힌 것도 없어 「?」를 넣은 날입니다 (매크로와 같음). 엑셀에서 결근·무급·유급 등으로 고쳐 주세요.</p><div class="py-wrap"><table class="py-list"><thead><tr><th>이름</th><th>날짜</th></tr></thead><tbody>${(()=>{const m=new Map();R.q.forEach(({t,d})=>{const k=t.s.name+'|'+t.e.name;if(!m.has(k))m.set(k,{t,ds:[]});m.get(k).ds.push(d)});return[...m.values()].map(o=>`<tr><td><b>${esc(o.t.e.name)}</b><small>${esc(o.t.s.name)}${o.t.g?'':' · 가치업 없음'}</small></td><td>${o.ds.map(d=>`${R.M}/${d}(${W[new Date(R.Y,R.M-1,d).getDay()]})`).join(', ')}</td></tr>`).join('')})()}</tbody></table></div>`:'<div class="ml-msg">「?」 빠진 날이 없습니다.</div>';return}
+  const head=Array.from({length:R.last},(_,i)=>i+1).map(d=>{const w=new Date(R.Y,R.M-1,d).getDay(),h=R.hol.has(`${swB.ym}-${String(d).padStart(2,'0')}`);return`<th class="${w===0||h?'sun':w===6?'sat':''}">${d}<small>${W[w]}</small></th>`}).join('');
+  let lastSheet='';
+  $('swOut').innerHTML=`<p class="py-help">칸 위 = 출근 줄(주·야·유급·주휴·?), 아래 = 잔(잔업)·특(특근)·특잔(특근잔업)·야(야간)·지(지각·조퇴). 받을 엑셀에 들어갈 값입니다. <span class="py-k pk">초록</span> 가치업 기록으로 채운 날 · <span class="py-k ng">빨강</span> 파일과 달라서 고를 날(누르면 목록) · <span class="py-k sq">?</span> 빠진 날. 칸에 마우스를 올리면 출퇴근 시간이 보입니다.</p>
+   <div class="py-wrap"><table class="py-grid sw-grid"><thead><tr><th class="nm">이름</th>${head}<th>?</th></tr></thead><tbody>${R.emps.map(t=>{let sep='';if(t.s.name!==lastSheet){lastSheet=t.s.name;sep=`<tr class="sw-sh"><td class="nm" colspan="${R.last+2}">${esc(t.s.name)}</td></tr>`}
+     let nq=0;const tds=Array.from({length:R.last},(_,i)=>i+1).map(d=>{if(!t.s.cols.has(d))return'<td class="e"></td>';const L=swCellLabel(t,d),x=t.days[d],df=t.diff[d];if(L.a==='?')nq++;
+       const tip=[x?`가치업 ${io(x)} · 체류 ${x.o.tot}시간`:'',df?`파일: ${lab(swCellLabel(t,d,t.e.v))} / 계산: ${lab(swCellLabel(t,d,t.v))}`:''].filter(Boolean).join('\n');
+       const cls=df?(df.pick==='g'?'pk':df.pick==='f'?'pf':'ng'):L.a==='?'?'sq':x?'pk':'';
+       return`<td class="${cls}"${df?' data-swgo="1"':''}${tip?` title="${esc(tip)}"`:''}>${esc(L.a)}${L.n.length?`<i>${L.n.join(' ')}</i>`:''}</td>`}).join('');
+     return sep+`<tr><td class="nm">${esc(t.e.name)}<small>${esc(t.e.dept)}${t.e.retire?' · 퇴사 '+esc(t.e.retire.slice(5).replace('-','/')):''}</small>${t.g?'':' <small class="ng">가치업 없음</small>'}</td>${tds}<td class="cnt ${nq?'ng':'ok'}">${nq||'✓'}</td></tr>`}).join('')}</tbody></table></div>`}
+async function swLoadBookUi(f){if(!f)return;swMsg('삼우 파일을 읽는 중…');try{swB=await swLoadBook(f);$('swNameB').textContent=`✓ ${f.name} · ${swB.sheets.reduce((a,s)=>a+s.emps.filter(e=>e.name).length,0)}명`;swMsg('')}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
+async function swLoadGUi(files){files=[...(files||[])];if(!files.length)return;swMsg('가치업 기록을 읽는 중…');try{const m=swG||new Map();let n=0;for(const f of files)n+=await swLoadG([f],m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');swG=m;$('swNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;swMsg('')}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
+$('swFileB').onchange=e=>{swLoadBookUi(e.target.files[0]);e.target.value=''};
+$('swFileG').onchange=e=>{swLoadGUi(e.target.files);e.target.value=''};
+['swDropB','swDropG'].forEach(id=>{const el=$(id);el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');id==='swDropB'?swLoadBookUi(e.dataTransfer.files[0]):swLoadGUi(e.dataTransfer.files)})});
+['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{if(currentTab==='삼우근태'&&e.dataTransfer?.types?.includes('Files'))e.preventDefault()}));
+$('swView').addEventListener('click',async e=>{if(e.target.closest('td[data-swgo]')){swTab='list';renderSwView();return}const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.swtab){swTab=t.dataset.swtab;renderSwView();return}
+  if(t.dataset.swp){const p=swPref();p.dec=p.dec||{};if(p.dec[t.dataset.swp]===t.dataset.v)delete p.dec[t.dataset.swp];else p.dec[t.dataset.swp]=t.dataset.v;swSavePref(p);renderSwView();return}
+  if(t.id==='swPairReset'){const p=swPref();Object.keys(p.pair||{}).forEach(k=>{if(k.startsWith(swB.plant+'|'))delete p.pair[k]});swSavePref(p);renderSwView();return}
+  if(t.id==='swAllG'){const p=swPref();p.dec=p.dec||{};swRes.diffs.forEach(x=>{if(!x.pick)p.dec[x.key]='g'});swSavePref(p);renderSwView();return}
+  if(t.id==='swAllClear'){const p=swPref();p.dec=p.dec||{};swRes.diffs.forEach(x=>delete p.dec[x.key]);swSavePref(p);renderSwView();return}
+  if(t.id==='swHolEdit'){const p=swPref(),cur=[...swHolSet()].sort();const v=prompt(`${+swB.ym.slice(5)}월 공휴일 날짜 (쉼표로 구분, 예 3, 5, 9)`,cur.map(d=>+d.slice(8)).join(', '));if(v==null)return;
+    const ds=[...new Set((v.match(/\d{1,2}/g)||[]).map(Number).filter(d=>d>=1&&d<=31))].sort((a,b)=>a-b).map(d=>`${swB.ym}-${String(d).padStart(2,'0')}`);p.hol=p.hol||{};p.hol[swHolKey()]=ds;swSavePref(p);renderSwView()}
+  else if(t.id==='swX'){if(swBusy)return;swBusy=true;t.disabled=true;const old=t.textContent;t.textContent='만드는 중…';try{await swExport()}catch(err){alert('엑셀 만들기 실패: '+(err.message||err))}finally{swBusy=false;t.disabled=false;t.textContent=old}}
+  else if(t.id==='swResetG'){swG=null;$('swNameG').textContent='눌러서 고르거나 끌어다 놓기 (여러 개 가능)';renderSwView()}});
+$('swView').addEventListener('change',e=>{const t=e.target;const p=swPref();if(t.dataset.swpair!==undefined){p.pair=p.pair||{};if(t.value)p.pair[t.dataset.swpair]=t.value;else delete p.pair[t.dataset.swpair];swSavePref(p);renderSwView();return}if(t.id==='swFromStart'){p.fromStart=t.checked;swSavePref(p);renderSwView()}else if(t.id==='swMonth'&&swB&&/^\d{4}-\d{2}$/.test(t.value)){swB.ym=t.value;renderSwView()}});
 })();
