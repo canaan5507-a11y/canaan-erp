@@ -3671,7 +3671,7 @@ function pySst(xml){if(!xml)return[];const d=new DOMParser().parseFromString(xml
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
-  const rows=pyDgRows(),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
+  const rows=pyDgRows().sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
   if(rows.length>40)alert(`근태표는 40명까지만 들어갑니다. ${rows.length-40}명은 근태표에 빠지니 확인해 주세요.`);
   // 시트 이름 → 파일
@@ -3679,6 +3679,17 @@ async function pyDgExcel(){await pyZipLib();
   const rid={};rel.replace(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g,(_,i,t)=>{rid[i]=t.replace(/^\/?xl\//,'')});
   const path={};wbx.replace(/<sheet [^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/g,(_,n,i)=>{path[n.replace(/&amp;/g,'&')]='xl/'+rid[i]});
   const WS={},open=async n=>WS[n]||(WS[n]=new PyXS(await zip.file(path[n]).async('string'))),save=()=>{};
+  // v114: 서식 바꾸기 — 빨간 글씨는 검정(원본 서식이 빨강이라 헷갈림, 사용자 12-01), 「다른 날 목록」에 뜬 날은 노란 바탕
+  const SD=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml'),SN=SD.documentElement.namespaceURI,sq=(p,t)=>p.getElementsByTagNameNS(SN,t)[0];
+  const fontsE=sq(SD,'fonts'),fillsE=sq(SD,'fills'),xfsE=sq(SD,'cellXfs'),fontL=()=>[...fontsE.children],xfL=()=>[...xfsE.children];
+  const isRed=fi=>{const c=fontL()[fi]?.getElementsByTagNameNS(SN,'color')[0];return!!c&&(/^FF(FF0000|C00000)$/i.test(c.getAttribute('rgb')||'')||c.getAttribute('indexed')==='10')};
+  const addX=(s,ch)=>{const x=xfL()[+s||0].cloneNode(true);ch(x);xfsE.appendChild(x);xfsE.setAttribute('count',xfsE.children.length);return String(xfsE.children.length-1)};
+  let blackF=null,yelF=null;const stC=new Map();
+  const blackFont=fi=>{const k='f'+fi;if(stC.has(k))return stC.get(k);const f=fontL()[fi].cloneNode(true),c=f.getElementsByTagNameNS(SN,'color')[0];c.removeAttribute('indexed');c.removeAttribute('theme');c.setAttribute('rgb','FF000000');fontsE.appendChild(f);fontsE.setAttribute('count',fontsE.children.length);stC.set(k,fontsE.children.length-1);return fontsE.children.length-1};
+  const toBlack=s=>{if(s==null)return s;const k='b'+s;if(stC.has(k))return stC.get(k);const fi=+(xfL()[+s].getAttribute('fontId')||0);const v=isRed(fi)?addX(s,x=>{x.setAttribute('fontId',blackFont(fi));x.setAttribute('applyFont','1')}):s;stC.set(k,v);return v};
+  const toYellow=s=>{const k='y'+s;if(stC.has(k))return stC.get(k);if(yelF==null){const f=SD.createElementNS(SN,'fill'),pf=SD.createElementNS(SN,'patternFill'),fg=SD.createElementNS(SN,'fgColor'),bg=SD.createElementNS(SN,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb','FFFFFF00');bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fillsE.appendChild(f);fillsE.setAttribute('count',fillsE.children.length);yelF=fillsE.children.length-1}
+    const v=addX(s,x=>{x.setAttribute('fillId',yelF);x.setAttribute('applyFill','1')});stC.set(k,v);return v};
+  const blackRows=(x,r1,r2,c2,skip)=>{for(let r=r1;r<=r2;r++){const rw=x.rows.get(r);if(!rw)continue;for(const c of rw.children){const s=c.getAttribute('s'),ci=xlIdx(c.getAttribute('r').replace(/\d+/g,''));if(s==null||ci>c2||skip?.(ci))continue;const b=toBlack(s);if(b!==s)c.setAttribute('s',b)}}};
   const ymdOf=d=>`${Y}-${MM}-${String(d).padStart(2,'0')}`,kindOf=d=>{const ymd=ymdOf(d),w=new Date(Y,M-1,d).getDay();return w===6?'토':w===0||hol.has(ymd)?'휴':'평'};
   // 틀(2026년 10월)의 칸 종류: 10/1 목, 토=3·10·17·24·31, 일=4·11·18·25, 공휴일 5·9 → 같은 줄의 평일 M(6일)·토 Q(10일)·일 R(11일) 칸 서식을 빌려 씀
   const tKind=d=>[3,10,17,24,31].includes(d)?'토':[4,11,18,25,5,9].includes(d)?'휴':'평',refC={평:'M',토:'Q',휴:'R'};
@@ -3693,7 +3704,9 @@ async function pyDgExcel(){await pyZipLib();
       for(let d=1;d<=last;d++){const ymd=ymdOf(d),col=xlCol(6+d);if(ymd<pyS.from||ymd>pyS.to)continue;if((o.hire&&ymd<o.hire)||(o.term&&ymd>o.term))continue;
         const c=cm.get(ymd),f=pyFinal(c),code=pyDayCode(c,ymd,hol);if(code)x.set(col+r0,code);if(!f)continue;
         const put=(i,v)=>{if(v)x.set(col+(r0+i),v)};put(1,f.잔업);put(2,f.특근);put(3,f.특근잔업);put(4,f.심야);put(5,-(f.시간공제||0));
-        if(!o.r.hwa&&(f.tr||[]).length)x.set(col+(r0+6),f.tr.join('/'))}}
+        if(!o.r.hwa&&(f.tr||[]).length)x.set(col+(r0+6),f.tr.join('/'))}
+      for(let d=1;d<=last;d++){const c=cm.get(ymdOf(d));if(!c||!c.diff.length)continue;const col=xlCol(6+d);for(let i=0;i<7;i++){const cl=x.cell(col+(r0+i)),s0=cl.getAttribute('s');cl.setAttribute('s',toYellow(kindOf(d)==='평'?toBlack(s0):s0))}}}
+    blackRows(x,7,86,xlIdx('AP'),ci=>{const d=ci-6;return d>=1&&d<=last&&kindOf(d)!=='평'}); // 평일 칸만 검정(사용자 12-01), 토·일·공휴일 칸 글씨색은 틀 그대로
     save(sheets[si],x)}
   // 청구내역서(생산직): 8~67줄 = 사람, 69 일용직, 70 소계, 75~80 퇴직금, 81 소계
   const q=await open('청구내역서(생산직)'),mark=q.s('AS1'),yy=v=>v?v.slice(2,10).replace(/-/g,'.'):'';
@@ -3714,6 +3727,7 @@ async function pyDgExcel(){await pyZipLib();
   const ret=X.retire.slice(0,6);let retT=0;
   for(let k=0;k<6;k++){const R=75+k,x=ret[k];['B','C','D','E','F','G','AW'].forEach(c=>q.clear(c+R));q.set('A'+R,k+1);if(!x)continue;const e=pyEmp(x.name||'');
     q.set('B'+R,e?.department||'');q.set('C'+R,x.name||'');q.set('D'+R,e?.gender||'');q.set('E'+R,yy(e?.hire_date));q.set('F'+R,yy(e?.termination_date));q.set('G'+R,+e?.hourly_wage||'');q.set('AW'+R,+x.amt||0);retT+=+x.amt||0}
+  blackRows(q,8,81,xlIdx('AW'));
   q.val('AW81',retT);const tot=sum('AW')+retT;q.val('AW83',tot);q.val('AW84',tot*0.1);q.val('AW85',tot*1.1);
   save('청구내역서(생산직)',q);
   const dl=await open('일용직근태현황');for(let r=4;r<=13;r++)['A','B','C','D'].forEach(c=>dl.clear(c+r));
@@ -3730,6 +3744,7 @@ async function pyDgExcel(){await pyZipLib();
   for(const n of Object.keys(path))await open(n);
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err);
   Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));
+  zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD));
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${Y}년 ${MM}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 
