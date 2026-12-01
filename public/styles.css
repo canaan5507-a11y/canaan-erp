@@ -1976,3 +1976,5 @@ body.site-locked .iv-nav{display:none!important}
 .iv-paste-list table{border-collapse:collapse;width:100%;font-size:12.5px}.iv-paste-list th,.iv-paste-list td{border-bottom:1px solid #f1f5f9;padding:4px 6px;text-align:left}
 .iv-paste-list th{background:#f1f5f9;position:sticky;top:0}
 .iv-sheet tbody tr.iv-flash td{box-shadow:inset 0 0 0 2px #f59e0b;background:#fef9c3!important}
+/* v118: 면접DB 창 예시 글씨는 아주 연하게 (실제 입력과 헷갈리지 않게) */
+#ivModal input::placeholder,#ivModal textarea::placeholder{color:#c3cbd6;font-weight:400;opacity:1}
