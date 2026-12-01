@@ -137,7 +137,8 @@
     </div>
   </section>
   <section id="payView" class="py-view hidden"><!-- v108: 세원 급여 — 가나안 근태 파일과 가치업 출퇴근 기록 맞춰보기·교통비 확인 -->
-    <div class="view-head"><div><h2>급여 맞춰보기 (세원)</h2><p>세원 「N월 가나안」 근태 파일과 가치업 근무기록을 넣으면, 출퇴근 시간으로 날마다 잔업·특근·심야·공제·교통비를 계산해서 세원 파일과 다른 날을 빨강으로 보여줍니다. 파일은 이 화면에서만 읽고 어디에도 저장하지 않습니다.</p></div></div>
+    <div class="view-head"><div><h2>급여 맞춰보기 (세원)</h2><p>세원 「N월 가나안」 근태 파일과 가치업 근무기록을 넣으면, 출퇴근 시간으로 날마다 잔업·특근·심야·공제·교통비를 계산해서 세원 파일과 다른 날을 빨강으로 보여줍니다. 「이 달 중간저장」을 누르면 넣은 파일 내용·고른 것·사람별 설정이 그 달 이름으로 저장되어, 나중에 불러와 이어서 할 수 있습니다.</p></div></div>
+    <div class="py-save" id="pySaveBar"><b>달마다 중간저장</b><select id="pySaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="pyLoadSaved">불러오기</button><button type="button" class="primary sm" id="pySave" disabled>이 달 중간저장</button><span id="pySaveMsg"></span></div>
     <div class="py-drops">
       <label class="ml-drop" id="pyDropS"><input type="file" id="pyFileS" accept=".xls,.xlsx" class="hidden"><b>① 세원 「N월 가나안」 파일</b><span id="pyNameS">눌러서 고르거나 끌어다 놓기 (.XLS)</span></label>
       <label class="ml-drop" id="pyDropG"><input type="file" id="pyFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="pyNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
@@ -658,6 +659,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp112"></script>
+<script src="app.js?v=erp113"></script>
 
 </body></html>
