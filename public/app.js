@@ -3325,7 +3325,7 @@ let pyLibP=null;
 function pyLib(){if(window.XLSX)return Promise.resolve();if(!pyLibP)pyLibP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{pyLibP=null;no(new Error('엑셀 읽기 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 해주세요.'))};document.head.appendChild(s)});return pyLibP}
 // 세원 .XLS는 EXTERNSHEET(0x17) 기록이 깨져 있어 SheetJS가 못 읽음('Bad ExternSheet') → 그 기록만 건너뛰게 바꿔서 다시 읽기(원본 파일은 안 바뀜)
 function pyFixXls(u8){const cfb=XLSX.CFB.read(u8,{type:'array'});const e=XLSX.CFB.find(cfb,'Workbook')||XLSX.CFB.find(cfb,'Book');if(!e)throw new Error('엑셀 파일을 읽지 못했습니다.');const d=e.content;let i=0;while(i+4<=d.length){const t=d[i]|(d[i+1]<<8),l=d[i+2]|(d[i+3]<<8);if(t===0x17){d[i]=0xFF;d[i+1]=0x7F}i+=4+l}return XLSX.CFB.write(cfb,{type:'array'})}
-async function pyRows(f){await pyLib();const u8=new Uint8Array(await f.arrayBuffer());let wb;try{wb=XLSX.read(u8,{type:'array',cellDates:true})}catch(e){if(!/ExternSheet/i.test(e.message||''))throw e;wb=XLSX.read(pyFixXls(u8),{type:'array',cellDates:true,cellFormula:false})}return wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null})}))}
+async function pyRows(f){await pyLib();const u8=new Uint8Array(await f.arrayBuffer());let wb;try{wb=XLSX.read(u8,{type:'array',cellDates:true})}catch(e){if(!/ExternSheet/i.test(e.message||''))throw e;wb=XLSX.read(pyFixXls(u8),{type:'array',cellDates:true,cellFormula:false})}return wb.SheetNames.map(n=>({name:n,rows:XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null,blankrows:true}),merges:wb.Sheets[n]['!merges']||[],cols:wb.Sheets[n]['!cols']||[],r0:wb.Sheets[n]['!ref']?XLSX.utils.decode_range(wb.Sheets[n]['!ref']).s.r:0,c0:wb.Sheets[n]['!ref']?XLSX.utils.decode_range(wb.Sheets[n]['!ref']).s.c:0}))}
 const pyNum=v=>{const n=Number(String(v??'').replace(/,/g,'').trim());return isFinite(n)?n:0};
 // 이름 맞추기: '(퇴사) 세원_김진홍 에바OP 26/8/11' → '김진홍', '김철진1'·'박경숙A' → 끝 숫자·영문 뗌
 function pyName(v){let t=String(v??'').replace(/\(퇴사\)/g,' ').replace(/^\s*(미화단기|세원)[\s_]*/,'').trim();t=t.split(/[\s_]/)[0]||'';return t.replace(/[0-9A-Za-z]+$/,'')}
@@ -3340,21 +3340,23 @@ function pyParseS(sheets){
     const H2=R[hr+1]||[],sc={};H2.forEach((x,c)=>{const k=String(x??'').trim();if(k&&c>cols[cols.length-1].c)sc[k]=c});
     const ppl=new Map();
     for(let i=hr+1;i<R.length;i++){const r=R[i]||[];if(String(r[2]??'').trim()!=='근태')continue;const raw=String(r[1]??'').trim();if(!raw)continue;const nm=pyName(raw);
-      const p=ppl.get(nm)||{name:nm,raw,days:{},sum:{}};
+      const p=ppl.get(nm)||{name:nm,raw,days:{},sum:{},at:{근태:i}};
       cols.forEach(({c,d})=>{const g=p.days[d]||(p.days[d]={근태:'',교통비:'',잔업:0,특근:0,특근잔업:0,심야:0,시간공제:0,기본:0});const t=String(r[c]??'').trim();if(t&&t!=='0')g.근태=(g.근태?g.근태+' ':'')+t});
-      for(let j=i+1;j<Math.min(i+9,R.length);j++){const rr=R[j]||[];const lab=String(rr[2]??'').trim();if(lab==='근태')break;
+      for(let j=i+1;j<Math.min(i+9,R.length);j++){const rr=R[j]||[];const lab=String(rr[2]??'').trim();if(lab==='근태')break;if(p.at.근태===i&&lab)p.at[lab]=j;
         cols.forEach(({c,d})=>{const g=p.days[d];if(lab==='교통비'){const t=String(rr[c]??'').trim();if(t&&t!=='0')g.교통비+=t}else if(lab in g)g[lab]+=pyNum(rr[c])})}
       ['결근','년차','유급','무급','경조','지각','조퇴','외출','조출','정퇴','잔퇴','기본','잔업','특근','특잔','심야','차감'].forEach(k=>{if(sc[k]!=null)p.sum[k]=(p.sum[k]||0)+pyNum(r[sc[k]])});
       ppl.set(nm,p)}
     if(!ppl.size)continue;
-    return{from:pyYmd(per.from),to:pyYmd(per.to),days:cols.map(x=>x.d),ppl:[...ppl.values()]}}
+    const hc=H2.findIndex((x,c)=>c>cols[cols.length-1].c&&String(x??'').trim()==='시간');
+    return{from:pyYmd(per.from),to:pyYmd(per.to),days:cols.map(x=>x.d),ppl:[...ppl.values()],sheet:{name:sh.name,rows:R,merges:sh.merges||[],widths:sh.cols||[],r0:sh.r0||0,c0:sh.c0||0,hr,cols,sc,hc:hc<0?cols[cols.length-1].c+3:hc}}}
   throw new Error('세원 「N월 가나안」 근태 파일 모양이 아닙니다. (윗줄에 기간 「2026/09/01 ~ 2026/09/28」, 날짜 칸, 사람마다 「근태」 줄이 있어야 합니다)')}
 // ② 가치업 근무기록: 시트마다 날짜/매장명/이름/출근/퇴근 …
 function pyParseG(sheets,into){let n=0;
   for(const sh of sheets){const R=sh.rows;const hi=R.findIndex(r=>(r||[]).some(x=>String(x??'').trim()==='날짜')&&(r||[]).some(x=>String(x??'').trim()==='출근'));if(hi<0)continue;
     const H=R[hi].map(x=>String(x??'').trim()),ci={d:H.indexOf('날짜'),n:H.indexOf('이름'),i:H.indexOf('출근'),o:H.indexOf('퇴근')};
     for(let k=hi+1;k<R.length;k++){const r=R[k]||[];const d=pyDate(r[ci.d]);if(!d)continue;const nm=pyName(r[ci.n]??sh.name);if(!nm)continue;
-      const m=into.get(nm)||{name:nm,raw:String(r[ci.n]??sh.name).trim(),days:{}};m.days[pyYmd(d)]={i:pyDate(r[ci.i]),o:pyDate(r[ci.o])};into.set(nm,m);n++}}
+      const m=into.get(nm)||{name:nm,raw:String(r[ci.n]??sh.name).trim(),days:{}};m.days[pyYmd(d)]={i:pyDate(r[ci.i]),o:pyDate(r[ci.o])};into.set(nm,m);n++;
+      into.raw=into.raw||new Map();const rw=into.raw.get(nm)||{H:R[hi],sheet:sh.name,rows:new Map()};rw.rows.set(pyYmd(d),r);into.raw.set(nm,rw)}}
   return n}
 const pyMin=(dt,base)=>Math.round((dt-base)/60000);
 const pyOv=(a,b,c,d)=>Math.max(0,Math.min(b,d)-Math.max(a,c));
@@ -3479,7 +3481,7 @@ async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 
     ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=11)}
   else{renderPayView();const ws=wb.addWorksheet('교통비');ws.addRow(['이름','조기','정시','잔업','조·정·잔 금액','야간 만근 주','AB 기능수당(야간 반)','AC 교통비(야간 반+조정잔)','일할한 주']);(pyRes.tr||[]).forEach(o=>ws.addRow([o.r.name,o.c.조,o.c.정,o.c.잔,o.money,o.nw,o.ab,o.ac,[...o.wk.filter(w=>w.part).map(w=>`${w.k} 주 ${w.why} 야간 ${w.n}일`),...o.wk.filter(w=>w.chk).map(w=>`${w.k} 주 유급 ${w.lv}일 확인`)].join(', ')]));ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=13)}
   const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'가치업 맞춰보기':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
-async function pyLoadS(f){if(!f)return;pyMsg('세원 파일을 읽는 중…');try{pyS=pyParseS(await pyRows(f));$('pyNameS').textContent=`✓ ${f.name} · ${pyS.ppl.length}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
+async function pyLoadS(f){if(!f)return;pyMsg('세원 파일을 읽는 중…');try{pyS=pyParseS(await pyRows(f));pyS.file=f.name;$('pyNameS').textContent=`✓ ${f.name} · ${pyS.ppl.length}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
 async function pyLoadG(files){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');try{const m=pyG||new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');pyG=m;$('pyNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
 $('pyFileS').onchange=e=>{pyLoadS(e.target.files[0]);e.target.value=''};
 $('pyFileG').onchange=e=>{pyLoadG(e.target.files);e.target.value=''};
@@ -3493,6 +3495,7 @@ $('payView').addEventListener('click',e=>{const t=e.target.closest('button,td[da
     const v=prompt(`${pyRes.rows[ri].name} ${x.d}\n${pyCellTip(x)}\n\n1 = 기록대로, 2 = 세원대로, 0 = 고르기 취소`,x.pick==='s'?'2':x.pick==='g'?'1':'');if(v==null)return;pySetPick(x.key,v.trim()==='1'?'g':v.trim()==='2'?'s':'')}
   else if(t.id==='pyAllG'){const p=pyPref();p.dec=p.dec||{};pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(x&&x.diff.length&&!x.pick&&!x.c.none)p.dec[x.key]='g'}));pySavePref(p);renderPayView()}
   else if(t.id==='pyListX')pyExport('list').catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)));
+  else if(t.id==='pySX')pyExportS().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)));
   else if(t.id==='pyTrX')pyExport('tr').catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)));
   else if(t.id==='pyPairReset'){const p=pyPref();p.pair={};pySavePref(p);renderPayView()}
   else if(t.id==='pyHolEdit'){const p=pyPref(),cur=[...(p.hol||PY_HOL)].filter(d=>d>=pyS.from&&d<=pyS.to);const v=prompt(`이 기간 공휴일 (쉼표로 구분, 예 ${pyS.from.slice(0,8)}24)`,cur.join(', '));if(v==null)return;const keep=(p.hol||PY_HOL).filter(d=>d<pyS.from||d>pyS.to);const add=(v.match(/\d{4}-\d{2}-\d{2}/g)||[]);p.hol=[...new Set([...keep,...add])].sort();pySavePref(p);renderPayView()}});
@@ -3636,4 +3639,57 @@ async function pyDgExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 
   const tsub=xr(AF+AO+AU+retT,-1);
   cover('표지(합계)',`${M}월분 도급비 청구`,[['직  접  비',fm(`'표지(도급비)'!H8`,AF)],['복 리 후 생 비',fm(`'표지(도급비)'!H9`,AO)],['기  타  계',fm(`'표지(도급비)'!H10`,AU)],['퇴  직  금',fm(`'표지(퇴직금)'!H8`,retT)],['피복비공제',fm(`'표지(도급비)'!H11`,0)],['소     계',fm('ROUND(H8+H9+H10+H11-H12,-1)',tsub),1],['부  가  세',fm('H13*10%',tsub*0.1)],['합     계',fm('H13+H14',tsub*1.1),1]],36.75);
   const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`${Y}년 ${M}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+
+// v110: 맞춰보기 결과 엑셀 한 파일(시트 3장): ① 가치업 기록(원래 칸 + 계산값) ② 세원 가나안(올린 파일 모양, 「기록대로」 고른 날만 바뀜·합계 다시 셈) ③ 서로 다른 날
+async function pyExportS(){if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');if(!pyS?.sheet)return alert('세원 파일을 다시 올려 주세요.');
+  const S=pyS.sheet,R=S.rows.map(r=>(r||[]).slice()),fix=new Map(),warn=new Map(),W='일월화수목금토',r0=S.r0||0,c0=S.c0||0;
+  const colOf=new Map(S.cols.map(x=>[x.d,x.c])),trS=a=>a.map(k=>k+'/').join(''),put=(i,c,v,old)=>{R[i]=R[i]||[];R[i][c]=v;fix.set(i+','+c,old)};
+  const touched=new Set(),dl=d=>{const t=new Date(d+'T00:00:00');return`${t.getMonth()+1}/${t.getDate()}(${W[t.getDay()]})`};
+  const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}}),thin={style:'thin',color:{argb:'FF999999'}},B={top:thin,left:thin,bottom:thin,right:thin};
+  pyRes.rows.forEach(r=>{const p=pyS.ppl.find(q=>q.name===r.name);if(!p)return;const A=p.at;
+    r.cells.forEach(x=>{if(!x||!x.diff.length)return;const c=colOf.get(x.d);if(c==null)return;
+      if(x.pick!=='g'||x.c.none){if(x.c.none)return;PY_F.forEach(f=>{if(A[f]!=null&&Math.abs((x.c[f]||0)-(x.s[f]||0))>0.001)warn.set(A[f]+','+c,`가치업 기록대로면 ${x.c[f]||0}`)});
+        if(A.교통비!=null&&trS(x.c.tr)!==trS(x.st))warn.set(A.교통비+','+c,`가치업 기록대로면 ${trS(x.c.tr)||'없음'}`);return}
+      PY_F.forEach(f=>{const nv=x.c[f]||0,ov=x.s[f]||0;if(Math.abs(nv-ov)<0.001||A[f]==null)return;put(A[f],c,nv||(typeof R[A[f]][c]==='number'?0:null),`세원 ${ov}`)});
+      const nt=trS(x.c.tr),ot=trS(x.st);if(nt!==ot&&A.교통비!=null)put(A.교통비,c,nt||null,`세원 ${ot||'없음'}`);touched.add(p)})});
+  // 바뀐 사람 합계 다시 셈: 줄마다 시간(합)·횟수, 근태 줄 잔업·특근·특잔·심야·차감, 교통비 조·정·잔 횟수
+  const hc=S.hc,sc=S.sc,cs=S.cols.map(x=>x.c);
+  touched.forEach(p=>{const A=p.at,tot={};
+    PY_F.forEach(f=>{const i=A[f];if(i==null)return;const v=cs.map(c=>pyNum(R[i][c]));tot[f]=v.reduce((a,b)=>a+b,0);R[i][hc]=tot[f];R[i][hc+1]=v.filter(Boolean).length});
+    const sk={잔업:'잔업',특근:'특근',특근잔업:'특잔',심야:'심야',시간공제:'차감'};Object.entries(sk).forEach(([f,k])=>{if(sc[k]!=null&&tot[f]!=null)R[A.근태][sc[k]]=tot[f]});
+    if(A.교통비!=null){const n=k=>cs.filter(c=>String(R[A.교통비][c]??'').includes(k)).length;[['조','조출'],['정','정퇴'],['잔','잔퇴']].forEach(([k,h],j)=>{R[A.교통비][hc+j]=n(k);if(sc[h]!=null)R[A.근태][sc[h]]=n(k)})}});
+  const wb=new ExcelJS.Workbook(),M=+pyS.from.slice(5,7);
+  // ① 가치업 기록
+  const gs=wb.addWorksheet('가치업 기록',{views:[{state:'frozen',ySplit:1}]}),raw=pyG?.raw||new Map(),pair=pyPref().pair||{},endM=pyYmd(new Date(+pyS.from.slice(0,4),M,0));
+  let H0=null;raw.forEach(v=>{if(!H0)H0=v.H});
+  if(H0){const H=H0.map(x=>String(x??'').trim()),ex=['계산 잔업','특근','특근잔업','심야','시간공제','교통비','세원 파일과'];const hrw=gs.addRow([...H,...ex]);hrw.font={bold:true};hrw.eachCell(c=>{c.fill=fill('FFDCE6F1');c.border=B});
+    const ti=new Set(['출근','퇴근']),di=H.indexOf('날짜');H.forEach((h,k)=>{gs.getColumn(k+1).width=h==='날짜'?11:ti.has(h)?8:/이름|매장/.test(h)?24:/계좌/.test(h)?24:9});ex.forEach((_,k)=>gs.getColumn(H.length+k+1).width=k===6?26:8);
+    pyRes.rows.forEach(r=>{const gk=r.g?.name,rw=gk&&raw.get(gk);if(!rw)return;const cm=new Map(r.cells.filter(Boolean).map(x=>[x.d,x]));
+      [...rw.rows.keys()].filter(d=>d>=pyS.from&&d<=endM).sort().forEach(d=>{const src=rw.rows.get(d),x=cm.get(d),c=x?.c||pyCalc(d,r.g.days[d],pyRes.hol,pyPref());
+        const row=gs.addRow([...H.map((h,k)=>src[k]??null),...(c.none?['','','','','','',c.code||'']:[c.잔업||null,c.특근||null,c.특근잔업||null,c.심야||null,c.시간공제||null,trS(c.tr)||null]),x?(x.diff.length?(x.pick==='g'?'다름 → 기록대로 씀':x.pick==='s'?'다름 → 세원대로 씀':'다름: '+x.diff.join('·')):'같음'):d>pyS.to?'세원 기간 뒤':'']);
+        row.eachCell({includeEmpty:true},(cl,k)=>{cl.border=B;const h=H[k-1];if(cl.value instanceof Date)cl.numFmt=h==='날짜'?'yyyy-mm-dd':ti.has(h)?'hh:mm':'yyyy-mm-dd hh:mm'});
+        if(x?.diff.length)row.eachCell({includeEmpty:true},cl=>cl.fill=fill(x.pick==='g'?'FFFFF2CC':'FFFDE2E2'))});
+      gs.addRow([])})}
+  else gs.addRow(['가치업 근무기록을 올리지 않았습니다.']);
+  // ② 세원 가나안 (올린 파일 모양)
+  const ws=wb.addWorksheet('세원 가나안',{views:[{state:'frozen',xSplit:3+c0,ySplit:S.hr+2+r0}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  const maxC=Math.max(...R.map(r=>r.length)),cell=(i,c)=>ws.getCell(i+1+r0,c+1+c0);
+  for(let c=0;c<maxC;c++){const w=S.widths[c+c0];ws.getColumn(c+1+c0).width=w?.wch||(w?.wpx?w.wpx/7:null)||(c<3?9:cs.includes(c)?5.2:6)}
+  R.forEach((r,i)=>(r||[]).forEach((v,c)=>{if(v!=null&&v!=='')cell(i,c).value=v}));
+  S.merges.forEach(m=>{try{ws.mergeCells(m.s.r+1,m.s.c+1,m.e.r+1,m.e.c+1)}catch(e){}});
+  for(let i=S.hr;i<R.length;i++)for(let c=0;c<maxC;c++){const cl=cell(i,c);cl.border=B;cl.font={size:9};cl.alignment={vertical:'middle',horizontal:'center',wrapText:i<=S.hr+1};if(i<=S.hr+1)cl.fill=fill('FFF1F5F9')}
+  for(let i=0;i<S.hr;i++)(R[i]||[]).forEach((v,c)=>{if(v!=null)cell(i,c).font={bold:true,size:11}});
+  warn.forEach((t,k)=>{const[i,c]=k.split(',').map(Number),cl=cell(i,c);cl.fill=fill('FFFDE2E2');cl.font={size:9,bold:true,color:{argb:'FFB91C1C'}};cl.note=t+' (세원 값 그대로 둠)'});
+  fix.forEach((old,k)=>{const[i,c]=k.split(',').map(Number),cl=cell(i,c);cl.fill=fill('FFFFF2CC');cl.font={size:9,bold:true,color:{argb:'FFC00000'}};cl.note=`${old} → 가치업 기록대로 고침`});
+  // ③ 서로 다른 날
+  const ls=wb.addWorksheet('서로 다른 날',{views:[{state:'frozen',ySplit:2}]}),t=d=>d?d.toTimeString().slice(0,5):'';
+  ls.addRow(['노란 줄 = 기록대로 고침, 분홍 줄 = 세원 값 그대로(확인 필요), 흰 줄 = 세원대로 고름']).font={italic:true,color:{argb:'FF64748B'}};
+  const lh=ls.addRow(['날짜','이름','출근','퇴근','다른 칸','세원 잔업','세원 특근','세원 특잔','세원 심야','세원 공제','세원 교통비','기록 잔업','기록 특근','기록 특잔','기록 심야','기록 공제','기록 교통비','쓴 값']);lh.font={bold:true};lh.eachCell(c=>{c.fill=fill('FFDCE6F1');c.border=B});
+  let nd=0;pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;nd++;
+    const row=ls.addRow([dl(x.d),r.name,t(x.io?.i),t(x.io?.o),x.diff.join(','),...PY_F.map(f=>x.s[f]||0),trS(x.st),...PY_F.map(f=>x.c[f]||0),x.c.none?x.c.code:trS(x.c.tr),x.pick==='g'?'기록대로':x.pick==='s'?'세원대로':'세원 값(안 고름)']);
+    row.eachCell({includeEmpty:true},c=>{c.border=B;if(x.pick!=='s')c.fill=fill(x.pick==='g'?'FFFFF2CC':'FFFDE2E2')})}));
+  if(!nd)ls.addRow(['','세원 파일과 가치업 기록이 모두 같습니다.']);
+  ls.columns.forEach((c,k)=>c.width=k<2?10:k===4?16:k===17?16:10);
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=`${M}월 급여 맞춰보기(가치업·가나안·다른 날).xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 })();
