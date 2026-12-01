@@ -1964,3 +1964,5 @@ body.site-locked .iv-nav{display:none!important}
 .sw-grid tr.sw-sh td{background:#f1f5f9;font-weight:700;color:#334155;text-align:left}
 @media(max-width:760px){.py-opts .sw-x{margin-left:0;width:100%}}
 .sw-grid td.pf{background:#f1f5f9;color:#334155}.sw-grid td.sq,.py-k.sq{background:#fff7ed;color:#c2410c;font-weight:700}.sw-grid td[data-swgo]{cursor:pointer}#swTabs b{margin-left:4px}#swTabs b.ng{color:#b91c1c}#swTabs button.on b.ng{color:#fca5a5}#swTabs button.on b.ok,#swTabs b.ok{color:#10b981}.py-list td small{display:block}
+/* v116: 0.5 지운 칸 */
+.sw-grid td.hf{outline:1.5px dashed #d97706;outline-offset:-3px;cursor:pointer}.py-k.hf{outline:1.5px dashed #d97706;outline-offset:-2px;padding:0 4px}
