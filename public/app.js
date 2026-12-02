@@ -663,6 +663,8 @@ function eventOccursOn(e,date){
   // v077: 휴가·결근 등 종류가 달라도 여러 날 일정은 사이 날짜에 모두 표시
   // v092: '기타'(예: 충주 기숙사 계약)는 시작일·종료일에만 표시
   if(e.event_type==='기타')return date===e.start_date||date===end;
+  // v148: 결근이 3일 이상(시작~종료 달력 날짜 수)이면 시작일·종료일에만 표시, 2일 이하는 그대로
+  if(e.event_type==='결근'){const a=isoParts(e.start_date),b=isoParts(end);if(a&&b&&Math.round((Date.UTC(b.y,b.m-1,b.d)-Date.UTC(a.y,a.m-1,a.d))/864e5)+1>=3)return date===e.start_date||date===end}
   return date>=e.start_date&&date<=end;
 }
 function monthCalendarEvents(){
