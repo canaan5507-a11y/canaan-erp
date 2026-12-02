@@ -4188,7 +4188,11 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
   const ppl=R.emps.filter(t=>t.e.name&&!(t.e.retire&&t.e.retire<mS)&&!(t.e.hire&&t.e.hire>mE)).map(t=>{const e=t.e,nm=swNorm(e.name),f=t.f,emp=employees.find(z=>siteOf(z)===`삼우${plant}공장`&&swNorm(z.name)===nm);
       const a=e.hire&&e.hire>mS?e.hire:mS,b=e.retire&&e.retire<mE?e.retire:mE,span=Math.round((new Date(b)-new Date(a))/864e5)+1;let off=0,qn=0,lv=0;
       const sum=i=>{let v=0;for(let d=1;d<=last;d++){const n=+f[i][d];if(isFinite(n))v+=n}return v},spo=sum(3);
-      for(let d=1;d<=last;d++){const ymd=`${ym}-${String(d).padStart(2,'0')}`;if(ymd<a||ymd>b)continue;const c=String(f[0][d]??'');if(c==='무급'||c==='결근')off++;else if(c==='?'){off++;qn++}else if(c==='유급'&&!R.hol.has(ymd)&&new Date(ymd+'T00:00:00').getDay()%6!==0){off++;lv++}}
+      const offD=new Set(),restD=new Set();
+      for(let d=1;d<=last;d++){const ymd=`${ym}-${String(d).padStart(2,'0')}`;if(ymd<a||ymd>b)continue;const c=String(f[0][d]??''),rest=R.hol.has(ymd)||new Date(ymd+'T00:00:00').getDay()%6===0;if(c==='무급'||c==='결근'){off++;offD.add(d)}else if(c==='?'){off++;qn++;offD.add(d)}else if(c==='유급'&&!rest){off++;lv++;offD.add(d)}else if(rest&&!['주','야','특'].includes(c)&&!(+f[2][d]>0)&&!(+f[1][d]>0))restD.add(d)}
+      {/* v155: 쉬는 날(토·일·공휴일, 일 안 함)이 앞뒤로 빠진 날 사이에 끼면 근무일에서 뺌 — 김쌤 11월: 16~30일 빠짐 → 토·일 4일도 빼서 15일 (사용자 12-02 「토요일 일요일 넣으면 안돼」) */
+        const dA=+a.slice(8),dB=+b.slice(8),side=(d,st)=>{for(let k=d+st;k>=dA&&k<=dB;k+=st){if(restD.has(k))continue;return offD.has(k)}return null};
+        restD.forEach(d=>{const L=side(d,-1),Rr=side(d,1);if((L||L===null)&&(Rr||Rr===null)&&(L||Rr))off++})}
       const st=SET[nm]||{},g=gp.get(nm),kor=st.kor??g?.kor??(emp?!String(emp.visa||'').trim():false),dg=DG[nm];
       let w=dg?.w||0;if(!w){w=+st.g||g?.wage||swNum(emp?.hourly_wage)||10320;wf.push(`${e.name}(${w}원${kor?', 한국인 도급 시급 확인':''})`)}
       if(qn)warn.push(`${e.name}: 「?」 ${qn}일은 일 안 한 날로 뺌`);
@@ -4216,6 +4220,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
     if(!full){['G','H'].forEach(c=>red(c+r));if(!o.kor)red('Q'+r);else if(ge3)red('R'+r);if(o.dorm)red('AK'+r)}
     if(o.spo)red('N'+r);if(o.late){red('O'+r);red('P'+r)}});
   for(let r=2+ppl.length;r<=32;r++)x.hide(r);
+  /* v155: 입사 인원·퇴사 인원 (틀에 남아 있던 1·8 대신 이번 달 숫자) */x.set('D34',ppl.filter(o=>o.hire&&o.hire>=mS&&o.hire<=mE).length);x.set('E34',ppl.filter(o=>o.retire).length);
   if(DG_SEOL[Y]!==M&&DG_CHUSEOK[Y]!==M&&(M===7||M===8)&&ppl.some(o=>o.kor))warn.push('여름휴가 상여(한국인 시급×209×20%)는 받는 달을 몰라 비워 뒀습니다. 이번 달이면 T칸에 직접 넣어 주세요.');
   const now=new Date();q.set('I17',`${now.getFullYear()} 년   ${String(now.getMonth()+1).padStart(2,'0')}월  ${String(now.getDate()).padStart(2,'0')}일`);
   const WS={[SN]:x,'청구내역서':q};
