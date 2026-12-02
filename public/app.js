@@ -3797,6 +3797,10 @@ async function pyDgExcel(){await pyZipLib();
   const toBlack=s=>{if(s==null)return s;const k='b'+s;if(stC.has(k))return stC.get(k);const fi=+(xfL()[+s].getAttribute('fontId')||0);const v=isRed(fi)?addX(s,x=>{x.setAttribute('fontId',blackFont(fi));x.setAttribute('applyFont','1')}):s;stC.set(k,v);return v};
   const toYellow=s=>{const k='y'+s;if(stC.has(k))return stC.get(k);if(yelF==null){const f=SD.createElementNS(SN,'fill'),pf=SD.createElementNS(SN,'patternFill'),fg=SD.createElementNS(SN,'fgColor'),bg=SD.createElementNS(SN,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb','FFFFFF00');bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fillsE.appendChild(f);fillsE.setAttribute('count',fillsE.children.length);yelF=fillsE.children.length-1}
     const v=addX(s,x=>{x.setAttribute('fillId',yelF);x.setAttribute('applyFill','1')});stC.set(k,v);return v};
+  // v142: 토요일 칸 색을 하늘색(CCFFFF) → 엑셀 「파랑, 강조 1, 80% 더 밝게」(D9E1F2)로 (사용자 12-02)
+  let satF=null;const toSat=s=>{const k='t'+s;if(stC.has(k))return stC.get(k);const fl=[...fillsE.children][+(xfL()[+s]?.getAttribute('fillId')||0)],fg=fl?.getElementsByTagNameNS(SN,'fgColor')[0];if(!fg||!/^FFCCFFFF$/i.test(fg.getAttribute('rgb')||'')){stC.set(k,s);return s}
+    if(satF==null){const f=SD.createElementNS(SN,'fill'),pf=SD.createElementNS(SN,'patternFill'),g=SD.createElementNS(SN,'fgColor'),bg=SD.createElementNS(SN,'bgColor');pf.setAttribute('patternType','solid');g.setAttribute('rgb','FFD9E1F2');bg.setAttribute('indexed','64');pf.appendChild(g);pf.appendChild(bg);f.appendChild(pf);fillsE.appendChild(f);fillsE.setAttribute('count',fillsE.children.length);satF=fillsE.children.length-1}
+    const v=addX(s,x=>{x.setAttribute('fillId',satF);x.setAttribute('applyFill','1')});stC.set(k,v);return v};
   const blackRows=(x,r1,r2,c2,skip)=>{for(let r=r1;r<=r2;r++){const rw=x.rows.get(r);if(!rw)continue;for(const c of rw.children){const s=c.getAttribute('s'),ci=xlIdx(c.getAttribute('r').replace(/\d+/g,''));if(s==null||ci>c2||skip?.(ci))continue;const b=toBlack(s);if(b!==s)c.setAttribute('s',b)}}};
   const ymdOf=d=>`${Y}-${MM}-${String(d).padStart(2,'0')}`,kindOf=d=>{const ymd=ymdOf(d),w=new Date(Y,M-1,d).getDay();return w===6?'토':w===0||hol.has(ymd)?'휴':'평'};
   // 틀(2026년 10월)의 칸 종류: 10/1 목, 토=3·10·17·24·31, 일=4·11·18·25, 공휴일 5·9 → 같은 줄의 평일 M(6일)·토 Q(10일)·일 R(11일) 칸 서식을 빌려 씀
@@ -3804,6 +3808,7 @@ async function pyDgExcel(){await pyZipLib();
   const sheets=['근태표','근태표1','근태표2','근태표3'];
   for(let si=0;si<4;si++){const x=await open(sheets[si]);
     for(let r=4;r<=86;r++){const ref={평:x.s(refC.평+r),토:x.s(refC.토+r),휴:x.s(refC.휴+r)};for(let d=1;d<=31;d++){const col=xlCol(6+d),k=d<=last?kindOf(d):'평';if(k!==tKind(d)&&ref[k]!=null)x.cell(col+r).setAttribute('s',ref[k])}}
+    for(let d=1;d<=last;d++)if(kindOf(d)==='토'){const col=xlCol(6+d);for(let r=4;r<=86;r++){const s0=x.s(col+r);if(s0==null)continue;const s1=toSat(s0);if(s1!==s0)x.cell(col+r).setAttribute('s',s1)}} // v142: 토요일 색 D9E1F2
     for(let d=1;d<=31;d++){const col=xlCol(6+d);if(d<=last){x.set(col+'5',d);x.set(col+'6',W[new Date(Y,M-1,d).getDay()])}else{x.set(col+'5','');x.set(col+'6','')}}
     x.set('AN6',last);x.hideCols(8+last,38); // v127: 30일·31일 없는 달은 빈 날짜 열 숨김(H=1일 … AL=31일)
     for(let b=0;b<10;b++){const o=rows[si*10+b],r0=7+b*8;if(!o)continue;const cm=new Map(o.r.cells.filter(Boolean).map(c=>[c.d,c]));
@@ -4076,9 +4081,9 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
   const names=SW_SHEETS.filter(n=>path[n]),WS={};for(const n of names)WS[n]=new PyXS(await zip.file(path[n]).async('string'));
   // v126: 틀(26년 10월)의 칸 모양 3가지를 줄마다 가져옴 — H=1일(목) 평일 · K=4일(일) 일요일·공휴일(빨간 글씨·주황 칠) · Q=10일(토) 토요일(파란 칠·검정 글씨)
   // 예전엔 J(3일 토·개천절) 색을 모든 주말에 칠해서 토요일이 빨갛게, 틀에서 공휴일이던 날은 평일인데도 빨간 글씨가 남았음
-  // v127: 토·일 색을 세원 파일과 똑같이 통일 — 토요일 하늘색(CCFFFF)·검정 글씨, 일요일·공휴일 살구색(FFCC99)·빨간 글씨 (사용자 12-01 "색상은 전부 통일")
+  // v127: 토·일 색을 세원 파일과 똑같이 통일 — 토요일 하늘색(v142부터 D9E1F2)·검정 글씨, 일요일·공휴일 살구색(FFCC99)·빨간 글씨 (사용자 12-01 "색상은 전부 통일")
   const addFill=rgb=>{const fe=SD.q('fills'),f=SD.d.createElementNS(SD.ns,'fill'),pf=SD.d.createElementNS(SD.ns,'patternFill'),fg=SD.d.createElementNS(SD.ns,'fgColor'),bg=SD.d.createElementNS(SD.ns,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb',rgb);bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fe.appendChild(f);fe.setAttribute('count',fe.children.length);return String(fe.children.length-1)};
-  const UF={b:addFill('FFCCFFFF'),r:addFill('FFFFCC99')};
+  const UF={b:addFill('FFD9E1F2'),r:addFill('FFFFCC99')};
   const fc2=new Map(),restyle=(s,ps,cls)=>{s=s||'0';ps=ps||'0';const k=s+'|'+ps+'|'+cls;if(fc2.has(k))return fc2.get(k);const xf=SD.xfs[+s],px=SD.xfs[+ps];if(!xf||!px){fc2.set(k,s);return s}
     let fi=px.getAttribute('fillId')||'0';const fo=px.getAttribute('fontId')||'0';if(fi!=='0'&&UF[cls])fi=UF[cls];if((xf.getAttribute('fillId')||'0')===fi&&(xf.getAttribute('fontId')||'0')===fo){fc2.set(k,s);return s}
     const n=xf.cloneNode(true);n.setAttribute('fillId',fi);n.setAttribute('fontId',fo);n.setAttribute('applyFill','1');n.setAttribute('applyFont','1');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);fc2.set(k,id);return id};
