@@ -4195,7 +4195,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
       const a=e.hire&&e.hire>mS?e.hire:mS,b=e.retire&&e.retire<mE?e.retire:mE,span=Math.round((new Date(b)-new Date(a))/864e5)+1;let off=0,qn=0,lv=0;
       const sum=i=>{let v=0;for(let d=1;d<=last;d++){const n=+f[i][d];if(isFinite(n))v+=n}return v},spo=sum(3);
       const offD=new Set(),restD=new Set();
-      for(let d=1;d<=last;d++){const ymd=`${ym}-${String(d).padStart(2,'0')}`;if(ymd<a||ymd>b)continue;const c=String(f[0][d]??''),rest=R.hol.has(ymd)||new Date(ymd+'T00:00:00').getDay()%6===0;if(c==='무급'||c==='결근'){off++;offD.add(d)}else if(c==='?'){off++;qn++;offD.add(d)}else if(c==='유급'&&!rest){off++;lv++;offD.add(d)}else if(rest&&!['주','야','특'].includes(c)&&!(+f[2][d]>0)&&!(+f[1][d]>0))restD.add(d)}
+      for(let d=1;d<=last;d++){const ymd=`${ym}-${String(d).padStart(2,'0')}`;if(ymd<a||ymd>b)continue;const c=String(f[0][d]??''),rest=R.hol.has(ymd)||new Date(ymd+'T00:00:00').getDay()%6===0;if(c==='무급'||c==='결근'){off++;offD.add(d)}else if(c==='?'){off++;qn++;offD.add(d)}else if(c==='유급'&&!rest){off++;lv++;offD.add(d)}else if(new Date(ymd+'T00:00:00').getDay()%6===0&&!['주','야','특'].includes(c)&&!(+f[2][d]>0)&&!(+f[1][d]>0))restD.add(d)}/* v156: 사이에 낀 날로 빼는 건 토·일만. 공휴일·명절(유급)은 빼지도 잇지도 않음 (사용자 12-02 「쭉 쉴 때만, 명절은 안 빼기」, 추연준 25년 1월 28일) */
       {/* v155: 쉬는 날(토·일·공휴일, 일 안 함)이 앞뒤로 빠진 날 사이에 끼면 근무일에서 뺌 — 김쌤 11월: 16~30일 빠짐 → 토·일 4일도 빼서 15일 (사용자 12-02 「토요일 일요일 넣으면 안돼」) */
         const dA=+a.slice(8),dB=+b.slice(8),side=(d,st)=>{for(let k=d+st;k>=dA&&k<=dB;k+=st){if(restD.has(k))continue;return offD.has(k)}return null};
         restD.forEach(d=>{const L=side(d,-1),Rr=side(d,1);if((L||L===null)&&(Rr||Rr===null)&&(L||Rr))off++})}
