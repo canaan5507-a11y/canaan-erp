@@ -3652,15 +3652,18 @@ function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-
     work++}
   const rec=full-miss,half=rec*2>full,I=half?209-8*miss:8*work;
   return{I,full,miss,work,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+work+'일'}`:'만근 209'}}
+function pyPrevWage(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return pyRtHist[y]?.sum?.[nm]?.G||pyRtCache[y]?.[nm]?.G||null}
 function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P.mon||{})[ym]||{},tr=new Map(pyTrRows().map(o=>[o.r.name,o]));
   return pyRes.rows.map((r,i)=>{const emp=pyEmp(r.name),pp=per[r.name]||{},mm=mon[r.name]||{},t=tr.get(r.name);
     const h={N:0,O:0,P:0,Q:0,M:0};r.cells.forEach(x=>{const f=pyFinal(x);if(!f)return;h.N+=f.잔업||0;h.O+=f.특근||0;h.P+=f.특근잔업||0;h.Q+=f.심야||0;h.M-=f.시간공제||0});
     const bh=pyBaseHours(r,emp);const G=+(pp.wage||emp?.hourly_wage||0),H=+(pp.pos||0),I=mm.I!=null&&mm.I!==''?+mm.I:bh.I;
-    const U=G*8*(+mm.U||0),R=+mm.R||0,AD=xr((G+H)*R*1.5)+(+mm.ADx||0),AE=+mm.AE||0,AB=t?t.ab:0,AC=t?t.ac:0;
+    // v159: 1월에 한꺼번에 주는 연차수당은 작년(12월) 시급으로(25·26년 1월 실제 파일 확인, 사용자 12-02). 12월 값=중간저장·도급비 파일, 없으면 칸에 직접
+    const jan=ym.slice(5)==='01',pv=jan?pyPrevWage(r.name,ym):null,UG=mm.UG!=null&&mm.UG!==''?+mm.UG:(jan&&pv?pv:G),UGsrc=mm.UG!=null&&mm.UG!==''?'직접':(jan?(pv?'작년 12월':'12월 값 없음'):'');
+    const U=UG*8*(+mm.U||0),R=+mm.R||0,AD=xr((G+H)*R*1.5)+(+mm.ADx||0),AE=+mm.AE||0,AB=t?t.ab:0,AC=t?t.ac:0;
     const T=G*I,V=-G*h.M,W=G*h.N*1.5,X=G*h.O*1.5,Y=G*h.P*2,Z=G*h.Q*0.5,AA=xr((I+(h.N+h.O)*1.5+h.P*2)*H,-1);
     const AF=xr(T+U+V+W+X+Y+Z+AA+AB+AC+AD+AE,-1),AJ=AF*DG_R.hp,AK=pp.noNP?0:AF*DG_R.np,AL=AF*DG_R.ia,AM=AF*DG_R.ei,AN=AJ*DG_R.lt,AO=xr(AJ+AK+AL+AM+AN,-1);
     const AQ=pp.noFee?0:xr(AF*DG_R.fee,-1),AR=AQ,AU=xr(AQ+AR,-1),AW=xr(AF+AO+AU,-1);
-    return{i,r,emp,pp,mm,bh,dept:pp.dept||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
+    return{UG,UGsrc,jan,i,r,emp,pp,mm,bh,dept:pp.dept||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
 function pyDgExtra(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};const end=pyS.to>pyS.from?new Date(+pyS.from.slice(0,4),+pyS.from.slice(5,7),0):null;
   return{daily:+x.daily||0,retire:(x.retire||[]).concat(pyRtAuto()),retireMan:x.retire||[],date:x.date||(end?pyYmd(end):pyS.to)}}
 function pyDgSave(fn){const P=pyPref(),ym=pyS.from.slice(0,7);P.per=P.per||{};P.mon=P.mon||{};P.mon[ym]=P.mon[ym]||{};fn(P,ym);pySavePref(P);renderPayView()}
@@ -3676,7 +3679,7 @@ function pyDgRender(){const rows=pyDgRows(),X=pyDgExtra(),M=+pyS.from.slice(5,7)
     <td><input type="number" class="dg-in${o.noWage?' bad':''}" data-dgp="${n}" data-f="wage" value="${o.pp.wage||''}" placeholder="${o.emp?.hourly_wage||'없음'}"></td><td><input type="number" class="dg-in" data-dgp="${n}" data-f="pos" value="${o.pp.pos||''}" placeholder="0"></td>
     <td><input type="checkbox" data-dgp="${n}" data-f="noNP"${o.pp.noNP?' checked':''}></td><td><input type="checkbox" data-dgp="${n}" data-f="noFee"${o.pp.noFee?' checked':''}></td>
     <td><input type="number" class="dg-in" data-dgm="${n}" data-f="I" value="${o.mm.I??''}" placeholder="${o.bh.I}" title="${esc(o.bh.why)}"></td><td>${o.M||''}</td><td>${o.N||''}</td><td>${o.O||''}</td><td>${o.P||''}</td><td>${o.Q||''}</td>
-    <td><input type="number" class="dg-in" data-dgm="${n}" data-f="U" value="${o.mm.U||''}"></td><td><input type="number" step="0.5" class="dg-in" data-dgm="${n}" data-f="R" value="${o.mm.R||''}"></td><td><input type="number" class="dg-in" data-dgm="${n}" data-f="ADx" value="${o.mm.ADx||''}"></td><td><input type="number" class="dg-in" data-dgm="${n}" data-f="AE" value="${o.mm.AE||''}"></td>
+    <td><input type="number" class="dg-in" data-dgm="${n}" data-f="U" value="${o.mm.U||''}">${o.jan&&o.mm.U?`<small class="${o.UGsrc==='12월 값 없음'?'ng':''}">작년 시급 <input type="number" class="dg-in sm" data-dgm="${n}" data-f="UG" value="${o.mm.UG??''}" placeholder="${o.UG}" title="${esc(o.UGsrc)}"></small>`:''}</td><td><input type="number" step="0.5" class="dg-in" data-dgm="${n}" data-f="R" value="${o.mm.R||''}"></td><td><input type="number" class="dg-in" data-dgm="${n}" data-f="ADx" value="${o.mm.ADx||''}"></td><td><input type="number" class="dg-in" data-dgm="${n}" data-f="AE" value="${o.mm.AE||''}"></td>
     <td>${won(o.T)}</td><td>${won(o.W+o.X+o.Y+o.Z)}</td><td>${o.AA?won(o.AA):''}</td><td>${won(o.AB)}</td><td>${won(o.AC)}</td><td><b>${won(o.AF)}</b></td><td>${won(o.AO)}</td><td>${won(o.AU)}</td><td><b>${won(o.AW)}</b></td></tr>`}).join('')}</tbody>
     <tfoot><tr><td colspan="16">직원 ${rows.length}명 합계</td><td>${won(sum('T'))}</td><td>${won(sum('W')+sum('X')+sum('Y')+sum('Z'))}</td><td>${won(sum('AA'))}</td><td>${won(sum('AB'))}</td><td>${won(sum('AC'))}</td><td>${won(sum('AF'))}</td><td>${won(sum('AO'))}</td><td>${won(sum('AU'))}</td><td>${won(sum('AW'))}</td></tr></tfoot></table></div>`}
 $('payView').addEventListener('change',e=>{const t=e.target;if(!t.closest('.dg-t,.py-bar'))return;const v=t.type==='checkbox'?t.checked:t.value;
@@ -4788,7 +4791,7 @@ async function pyRtLoad(yms){const need=yms.filter(y=>!(y in pyRtCache));if(!nee
   try{const {data}=await sb.from('erp_pay_months').select('ym,dgsum:data->dgsum').eq('site',PY_SITE).in('ym',need);(data||[]).forEach(r=>{pyRtCache[r.ym]=r.dgsum||r.data?.dgsum||null})}catch(e){}
   // v138: 지난 달 세원 도급비 파일 값(사용자 PC 「3. 근로자 급여」에서 읽어 SQL로 넣은 표 erp_pay_hist). 표가 없으면(SQL 설치 전) 그냥 넘어감
   try{const {data,error}=await sb.from('erp_pay_hist').select('ym,data').eq('site',PY_SITE).in('ym',need);if(!error)(data||[]).forEach(r=>{pyRtHist[r.ym]=r.data||null})}catch(e){}
-  need.forEach(y=>{if(!(y in pyRtCache))pyRtCache[y]=null});pyRtBusy=false;if(pyTab==='rt'||pyTab==='dg')renderPayView()}
+  need.forEach(y=>{if(!(y in pyRtCache))pyRtCache[y]=null});pyRtBusy=false;if(pyTab==='rt'||pyTab==='dg'||pyTab==='sl')renderPayView()}
 function pyRtCfg(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};return{rt:x.rt||{},add:x.rtAdd||[],pay:x.payDate||'',file:x.rtFile||{}}}
 // v140: 기간 = 퇴사 다음 날에서 거꾸로 3개월(원본 김운석 12/14~3/13, 김선희 4/11~7/10처럼 앞뒤 달 일부 → 4칸). 기산일 = 입사일(사용자 12-02).
 // 근무 1년 안 되는 자동 퇴사자는 뺌(사용자 12-02). 직접 고른 사람은 1년 안 돼도 보여 주되 '대상 아님' 표시.
