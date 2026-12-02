@@ -4145,15 +4145,15 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
     const mS=ym+'-01',mE=`${ym}-${String(last).padStart(2,'0')}`;
     /* v156: 만근시간 = (그 달 날수 − 토요일 수)×8, 208보다 적으면 208 (사용자 12-02: 7월 216, 일이 적은 달 208) → 맨 위 만근시간 칸에 넣고 기숙사비를 이 값으로 나눔 */
     let sat=0;for(let d=1;d<=last;d++)if(new Date(Y,M-1,d).getDay()===6)sat++;const MH=Math.max(208,(last-sat)*8),mhC=plant==='2'?'Y2':'AE2';bx.set(mhC,MH);const MHr='$'+mhC.replace('2','')+'$2';
-    /* v156: 설·추석 상여 = 한국인·입사 3개월 이상, 삼우 시급×209×45%(설)·35%(추석). 2공장은 AB(추석상여) 칸, 1공장은 상여 칸이 없어 S(기타수당) 칸 */
-    const bonus=DG_SEOL[Y]===M?0.45:DG_CHUSEOK[Y]===M?0.35:0,bC=plant==='2'?'AB':'S';if(bonus&&plant==='2')bx.set('AB7',DG_SEOL[Y]===M?'설상여':'추석상여');
+    /* v156: 설·추석 상여 = 한국인·입사 3개월 이상, 삼우 시급×209×45%(설)·35%(추석), 2공장 AB칸만 (26년 9월 실제 파일: 2공장 AB =G×209×35% 2명, 1공장은 한국인 있어도 안 넣음) */
+    const bonus=plant==='2'?(DG_SEOL[Y]===M?0.45:DG_CHUSEOK[Y]===M?0.35:0):0,bC='AB';if(bonus&&plant==='2')bx.set('AB7',DG_SEOL[Y]===M?'설상여':'추석상여');
     for(let i=0;i<cap;i++){const pp=ppl[i],r=8+i;if(!pp)break;if(pp.dept)bx.set('B'+r,pp.dept);bx.set('C'+r,pp.name);if(pp.gender)bx.set('D'+r,pp.gender);if(pp.hire)bx.set('E'+r,swYYMMDD(pp.hire));if(pp.end)bx.set('F'+r,swYYMMDD(pp.end));if(pp.wage)bx.set('G'+r,+pp.wage);
       const sn=`'${names[Math.floor(i/10)]}'`,pr=7+(i%10)*8,a=`${sn}!AN${pr+2}+${sn}!AN${pr+3}`,newM=pp.hire&&pp.hire>=mS,ret=pp.end&&pp.end<=mE;
       // 근태표 합계 칸을 그 사람 자리에서 바로 가져옴 (틀 수식은 시트마다 찾는 범위가 달라 근태표3 사람이 0이 되던 것)
       const ap=k=>`IF(${sn}!AP${pr+k}=0,"",${sn}!AP${pr+k})`;bx.set('I'+r,'',`(${sn}!AN${pr}+${sn}!AN${pr+1}+${sn}!AN${pr+4})*8`);bx.set('M'+r,'',ap(6));bx.set('N'+r,'',ap(2));bx.set('O'+r,'',ap(3));bx.set('P'+r,'',ap(4));bx.set('Q'+r,'',ap(5));
       const q=`COUNTIF(${sn}!H${pr}:AL${pr},"~?")`;bx.set('J'+r,'',`IF(${a}+${q}=0,"",${a}+${q})`); // 「?」(빠진 날)도 결근·무급으로 셈 — 엑셀에서 고치면 다시 계산됨
       if(pp.dorm&&!ret)bx.set('AD'+r,'',newM?`INT(100000/${MHr}*I${r})`:`IF(J${r}="",100000,INT(100000/${MHr}*(${MHr}-8*J${r})))`);
-      if(bonus&&pp.kor&&pp.hire&&dgAddM(pp.hire,3)<=mE)bx.set(bC+r,'',`INT(G${r}*209*${bonus*100}%)`);
+      if(bonus&&pp.kor&&pp.hire&&dgAddM(pp.hire,3)<=mE)bx.set(bC+r,'',`G${r}*209*${bonus*100}%`);
       if(pp.kor){if(!ret)bx.set('AE'+r,'',`G${r}*209/12`)}else if(!newM&&!ret)bx.set('AE'+r,'',`IF(J${r}="",G${r}*8,"")`);
       if(pp.aa)bx.set('AA'+r,pp.aa);if(pp.ac)bx.set('AC'+r,pp.ac);if(pp.h)bx.set('H'+r,pp.h)}
     zip.file(path[BN],bx.xml())}
