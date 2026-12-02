@@ -4183,10 +4183,10 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
 const SWP_PDF='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';let swpBusy=false,swpProg='';
 async function swpLibs(){const O=window.IDR_LIB_OVERRIDE||{};if(!window.pdfjsLib)await idrLoadScript(O.pdf||SWP_PDF);pdfjsLib.GlobalWorkerOptions.workerSrc=O.pdfWorker||SWP_PDF.replace('pdf.min.js','pdf.worker.min.js');if(!window.Tesseract)await idrLoadScript(IDR_LIB.tess)}
 function swpGroup(a){const o=[];let s=null,p=null;for(const v of a){if(p!=null&&v-p<=3){p=v;continue}if(s!=null)o.push((s+p)/2|0);s=p=v}if(s!=null)o.push((s+p)/2|0);return o}
-// 표 선: 세로선 = 열 전체에서 검은 점이 가장 많은 열의 60% 넘는 곳, 가로선 = 표 폭의 절반 넘게 검은 줄
+// 표 선: 세로선 = 열 전체에서 검은 점이 가장 많은 열의 60% 넘는 곳, 가로선 = 표 폭의 절반 넘게 검은 줄 (v147: 위아래 1줄까지 같이 봄 — 흐리거나 살짝 기운 가로선, 2공장 23쪽)
 function swpLines(im){const{w,h,d}=im,cc=new Int32Array(w),rc=new Int32Array(h);for(let y=0;y<h;y++){const o=y*w;for(let x=0;x<w;x++)if(d[o+x]<140)cc[x]++}
   let mx=0;for(let x=0;x<w;x++)if(cc[x]>mx)mx=cc[x];const vs=[];for(let x=0;x<w;x++)if(cc[x]>mx*0.6)vs.push(x);const V=swpGroup(vs);if(V.length<2)return{V,H:[]};const L=V[0],R=V[V.length-1];
-  for(let y=0;y<h;y++){let c=0;const o=y*w;for(let x=L;x<=R;x++)if(d[o+x]<200)c++;rc[y]=c}const hs=[];for(let y=0;y<h;y++)if(rc[y]>(R-L)*0.5)hs.push(y);return{V,H:swpGroup(hs)}}
+  for(let y=1;y<h-1;y++){let c=0;const o=y*w;for(let x=L;x<=R;x++)if(d[o+x]<200||d[o-w+x]<200||d[o+w+x]<200)c++;rc[y]=c}const hs=[];for(let y=0;y<h;y++)if(rc[y]>(R-L)*0.5)hs.push(y);return{V,H:swpGroup(hs)}}
 const swpN=s=>{s=String(s||'').replace(/[^\d.]/g,'');if(!s)return 0;let v=parseFloat(s);if(!/\./.test(s)&&v>=100)v/=100;return isFinite(v)?v:0};
 const swpT=s=>{const m=String(s||'').replace(/[^\d:]/g,'').match(/(\d{1,2}):?(\d{2})$/);return m&&+m[1]<30&&+m[2]<60?`${m[1].padStart(2,'0')}:${m[2]}`:''};
 const SWP_F=[['work',7,'근로'],['ot',8,'연장'],['night',9,'야간'],['hol',10,'휴일'],['late',13,'지각'],['early',14,'조퇴'],['go',15,'외출'],['oth',17,'잔업시간']];
@@ -4196,20 +4196,22 @@ function swpCols(D,w){if(D.length<2)return null;let best=null;for(let i=0;i<D.le
 async function swpPage(im,num,kor){const Lr=swpLines(im),HL=Lr.H,V=swpCols(Lr.V,im.w);if(!V||HL.length<4)return{bad:'이 쪽은 표 모양을 못 찾았습니다. 스캔이 비뚤어졌거나 다른 서류일 수 있어요.'};
   const df=[];for(let i=1;i<HL.length;i++){const x=HL[i]-HL[i-1];if(x>20&&x<60)df.push(x)}df.sort((a,b)=>a-b);const pitch=df[df.length>>1]||37,f=HL[0],l=HL[HL.length-1],n=Math.round((l-f)/pitch);if(n<3)return{bad:'이 쪽은 표의 줄을 못 찾았습니다. 스캔이 흐리거나 비뚤어졌을 수 있어요.'};
   const H=[];for(let k=0;k<=n;k++){const e=f+k*(l-f)/n,near=HL.find(v=>Math.abs(v-e)<8);H.push(near??Math.round(e))}
-  const cell=async(r,c,wk)=>{const x0=V[c]+4,x1=V[c+1]-3,y0=H[r]+4,y1=H[r+1]-3,W=x1-x0,Hh=y1-y0;if(W<4||Hh<4)return'';let ink=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(im.d[y*im.w+x]<130)ink++;if(ink<12)return'';
+  const cell=async(r,c,wk,sc=2)=>{const x0=V[c]+4,x1=V[c+1]-3,y0=H[r]+4,y1=H[r+1]-3,W=x1-x0,Hh=y1-y0;if(W<4||Hh<4)return'';let ink=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(im.d[y*im.w+x]<130)ink++;if(ink<12)return'';
     const cv=document.createElement('canvas');cv.width=W+16;cv.height=Hh+16;const cx=cv.getContext('2d');const id=cx.createImageData(cv.width,cv.height);id.data.fill(255);
-    for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const v=im.d[(y0+y)*im.w+x0+x],o=((y+8)*cv.width+x+8)*4;id.data[o]=id.data[o+1]=id.data[o+2]=v}cx.putImageData(id,0,0);const{data}=await wk.recognize(cv);return String(data.text||'').trim()};
+    for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const v=im.d[(y0+y)*im.w+x0+x],o=((y+8)*cv.width+x+8)*4;id.data[o]=id.data[o+1]=id.data[o+2]=v}cx.putImageData(id,0,0);const c2=document.createElement('canvas');c2.width=cv.width*sc;c2.height=cv.height*sc;const x2=c2.getContext('2d');x2.imageSmoothingEnabled=true;x2.imageSmoothingQuality='high';x2.drawImage(cv,0,0,c2.width,c2.height);const{data}=await wk.recognize(c2);return String(data.text||'').trim()};
   const rawName=await cell(1,1,kor),id=(await cell(1,0,num)).replace(/\D/g,'');const name=rawName.replace(/[\(（\[{『].*$/,'').replace(/[^가-힣0-9]/g,'');
   // v142: 맨 아래 합계 줄 = 글자가 있는 마지막 줄 (표 밑에 선이 더 잡혀 빈 줄을 합계로 읽던 문제, 예츠슬라와 4쪽)
   const inkRow=r=>{let k=0;for(let c=5;c<=17;c++){const x0=V[c]+4,x1=V[c+1]-3,y0=H[r]+4,y1=H[r+1]-3;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(im.d[y*im.w+x]<130)k++}return k};let last=n-1;while(last>2&&inkRow(last)<12)last--;
   const rows=[];for(let r=1;r<last;r++){const dt=await cell(r,2,num),m=dt.replace(/\D/g,'').match(/(\d{2})$/);const o={r,dr:m?+m[1]:0,kind:(await cell(r,4,kor)).replace(/[^가-힣]/g,''),in:swpT(await cell(r,5,num)),out:swpT(await cell(r,6,num))};
     for(const[k,c]of SWP_F)o[k]=swpN(await cell(r,c,num));rows.push(o)}
   // 날짜: 줄 번호와 읽은 날짜로 첫 날을 정함(많이 나온 값)
-  const vote={};rows.forEach((o,i)=>{if(o.dr>=1&&o.dr<=31){const k=o.dr-i;vote[k]=(vote[k]||0)+1}});const d0=+Object.entries(vote).sort((a,b)=>b[1]-a[1])[0]?.[0]||1;rows.forEach((o,i)=>{o.d=d0+i;delete o.r;delete o.dr});
+  const vote={};rows.forEach((o,i)=>{if(o.dr>=1&&o.dr<=31){const k=o.dr-i;vote[k]=(vote[k]||0)+1}});const d0=+Object.entries(vote).sort((a,b)=>b[1]-a[1])[0]?.[0]||1;rows.forEach((o,i)=>{o.d=d0+i;o.i=o.r;delete o.r;delete o.dr});
   const tot={};for(const[k,c]of SWP_F)tot[k]=swpN(await cell(last,c,num));const sum=k=>+rows.reduce((a,o)=>a+o[k],0).toFixed(2);
+  // v147: 날짜 합≠합계인 칸은 말이 안 되는 값(24시간 넘음·0.5 단위 아님)을 크기 바꿔 다시 읽음 (미카일2 휴일 7.50→50)
+  const odd=v=>v>24||Math.abs(v*2-Math.round(v*2))>0.01;for(const[k,c]of SWP_F){if(Math.abs(sum(k)-tot[k])<=0.01)continue;for(const o of rows){if(!odd(o[k]))continue;for(const sc of[3,1,4]){const v=swpN(await cell(o.i,c,num,sc));if(v>0&&!odd(v)){o[k]=v;break}}}if(Math.abs(sum(k)-tot[k])>0.01&&odd(tot[k]))for(const sc of[3,1,4]){const v=swpN(await cell(last,c,num,sc));if(!(v>31*24)&&Math.abs(sum(k)-v)<=0.01){tot[k]=v;break}}}
   const totMiss=SWP_F.every(([k])=>!tot[k])&&SWP_F.some(([k])=>sum(k)>0),badK=totMiss?[]:SWP_F.filter(([k])=>Math.abs(sum(k)-tot[k])>0.01).map(([k])=>k);
   const chk=totMiss?['PDF 맨 아래 합계 줄을 못 읽었습니다. 날짜별 숫자는 읽었으니 아래 비교는 그대로 보시면 됩니다.']:SWP_F.filter(([k])=>badK.includes(k)).map(([k,,lb])=>`${lb}: 날짜별로 더하면 ${sum(k)}시간인데 맨 아래 합계는 ${tot[k]}시간 → 숫자 하나를 잘못 읽었을 수 있어요. PDF를 보고 확인해 주세요.`);
-  return{id,name,raw:rawName,rows,tot,chk,totMiss,badK}}
+  rows.forEach(o=>delete o.i);return{id,name,raw:rawName,rows,tot,chk,totMiss,badK}}
 async function swpRead(file,onProg){await swpLibs();const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   const num=await Tesseract.createWorker('eng',1,IDR_LIB.tessOpt);await num.setParameters({tessedit_char_whitelist:'0123456789.:',tessedit_pageseg_mode:'7'});
   const kor=await Tesseract.createWorker('kor',1,IDR_LIB.tessOpt);await kor.setParameters({tessedit_pageseg_mode:'7'});const out=[];
