@@ -4207,7 +4207,9 @@ async function swpPage(im,num,kor){const Lr=swpLines(im),HL=Lr.H,V=swpCols(Lr.V,
   const rows=[];for(let r=1;r<last;r++){const dt=await cell(r,2,num),m=dt.replace(/\D/g,'').match(/(\d{2})$/);const o={r,dr:m?+m[1]:0,kind:(await cell(r,4,kor)).replace(/[^가-힣]/g,''),in:swpT(await cell(r,5,num)),out:swpT(await cell(r,6,num))};
     for(const[k,c]of SWP_F)o[k]=swpN(await cell(r,c,num));rows.push(o)}
   // 날짜: 줄 번호와 읽은 날짜로 첫 날을 정함(많이 나온 값)
-  const vote={};rows.forEach((o,i)=>{if(o.dr>=1&&o.dr<=31){const k=o.dr-i;vote[k]=(vote[k]||0)+1}});const d0=+Object.entries(vote).sort((a,b)=>b[1]-a[1])[0]?.[0]||1;rows.forEach((o,i)=>{o.d=d0+i;o.i=o.r;delete o.r;delete o.dr});
+  // v149: 날짜 = 줄마다 읽은 날짜(앞뒤 2줄과 같이 봐서 많이 나온 값) — 중간에 날짜가 건너뛰는 사람(얀슬라와 11/08→11/23, 다른 공장에 있던 기간)
+  const vote={};rows.forEach((o,i)=>{if(o.dr>=1&&o.dr<=31){const k=o.dr-i;vote[k]=(vote[k]||0)+1}});const d0=+Object.entries(vote).sort((a,b)=>b[1]-a[1])[0]?.[0]||1;const K=rows.map((o,i)=>o.dr>=1&&o.dr<=31?o.dr-i:null);let pd=0;
+  rows.forEach((o,i)=>{const c={};for(let j=Math.max(0,i-2);j<=Math.min(rows.length-1,i+2);j++)if(K[j]!=null)c[K[j]]=(c[K[j]]||0)+(j===i?1.5:1);const b=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];let d=(b?+b[0]:d0)+i;if(d<=pd||d>31)d=pd+1;pd=d;o.d=d;o.i=o.r;delete o.r;delete o.dr});
   const tot={};for(const[k,c]of SWP_F)tot[k]=swpN(await cell(last,c,num));const sum=k=>+rows.reduce((a,o)=>a+o[k],0).toFixed(2);
   // v147: 날짜 합≠합계인 칸은 말이 안 되는 값(24시간 넘음·0.5 단위 아님)을 크기 바꿔 다시 읽음 (미카일2 휴일 7.50→50)
   const odd=v=>v>24||Math.abs(v*2-Math.round(v*2))>0.01;for(const[k,c]of SWP_F){if(Math.abs(sum(k)-tot[k])<=0.01)continue;for(const o of rows){if(!odd(o[k]))continue;for(const sc of[3,1,4]){const v=swpN(await cell(o.i,c,num,sc));if(v>0&&!odd(v)){o[k]=v;break}}}if(Math.abs(sum(k)-tot[k])>0.01&&odd(tot[k]))for(const sc of[3,1,4]){const v=swpN(await cell(last,c,num,sc));if(!(v>31*24)&&Math.abs(sum(k)-v)<=0.01){tot[k]=v;break}}}
@@ -4239,7 +4241,7 @@ function swpCompare(R){const p=swPref(),D=(p.pdf||{})[swB.plant+'|'+swB.ym];if(!
   D.people.forEach(pp=>{if(pp.bad){ppl.push({pp});return}const t=A.get(pp)||null;const S={pdf:{days:0,ot:0,hol:0,night:0,late:0},our:{days:0,ot:0,hol:0,night:0,late:0}};
     pp.rows.forEach(o=>{if(o.d<1||o.d>R.last)return;const P={st:swpState(o),ot:o.ot,hol:o.hol,night:o.night,late:+(o.late+o.early).toFixed(2)};S.pdf.days+=P.st==='근무'?1:0;['ot','hol','night','late'].forEach(k=>S.pdf[k]+=P[k]);if(!t)return;
       const U=swpOurs(t,o.d,R);S.our.days+=U.st==='근무'?1:0;['ot','hol','night','late'].forEach(k=>S.our[k]+=U[k]);
-      const diff=[];const PN=!P.st&&!o.in&&!o.out&&!P.ot&&!P.hol&&!P.night&&!U.hol&&![0,6].includes(new Date(R.Y,R.M-1,o.d).getDay())&&!R.hol.has(`${swB.ym}-${String(o.d).padStart(2,'0')}`);if((U.none&&P.st==='무급')||(PN&&U.st==='무급')){}else if((U.none||PN||P.st==='무급')&&P.st!==U.st&&!['근무','특근'].includes(P.st==='무급'?U.st:U.none?P.st:U.st))diff.push('무급 안 됨 확인 필요');else if(P.st!==U.st)diff.push(P.st==='출퇴근만'?'삼우 근무 인정 안 함':'출근');[['ot','연장'],['hol','휴일'],['night','야간'],['late','지각조퇴 확인 필요']].forEach(([k,lb])=>{if(Math.abs(P[k]-U[k])>0.01)diff.push(lb)});const key=swpKey(t,o.d);
+      const diff=[];const PN=!P.st&&!o.in&&!o.out&&!P.ot&&!P.hol&&!P.night&&!U.hol&&![0,6].includes(new Date(R.Y,R.M-1,o.d).getDay())&&!R.hol.has(`${swB.ym}-${String(o.d).padStart(2,'0')}`);const WE=new Date(R.Y,R.M-1,o.d).getDay()%6===0;if((U.none&&P.st==='무급')||(PN&&U.st==='무급')||(WE&&!P.st!==!U.st&&[P.st,U.st].includes('무급'))){}else if((U.none||PN||P.st==='무급')&&P.st!==U.st&&!['근무','특근'].includes(P.st==='무급'?U.st:U.none?P.st:U.st))diff.push('무급 안 됨 확인 필요');else if(P.st!==U.st)diff.push(P.st==='출퇴근만'?'삼우 근무 인정 안 함':'출근');[['ot','연장'],['hol','휴일'],['night','야간'],['late','지각조퇴 확인 필요']].forEach(([k,lb])=>{if(Math.abs(P[k]-U[k])>0.01)diff.push(lb)});const key=swpKey(t,o.d);
       if(diff.length||fix[key])rows.push({t,pp,o,P,U,d:o.d,diff,key,pick:fix[key]?'p':ours[key]?'o':''})});
     ppl.push({pp,t,S})});
   R.emps.filter(t=>t.e.name&&!used.has(t)).forEach(t=>ppl.push({t,noPdf:true}));rows.sort((a,b)=>a.d-b.d||a.t.e.name.localeCompare(b.t.e.name,'ko'));return{D,rows,ppl}}
@@ -4351,7 +4353,7 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
     // v123: 공유달력 '결근' 일정 → 출근칸 무급 (가치업 출근 기록 없는 날만)
     {const site=swB.dh?'대한전선':swB.plant?`삼우${swB.plant}공장`:'',nm=swNorm(e.name),emp=employees.find(x=>(!site||siteOf(x)===site)&&swNorm(x.name)===nm);
       calendarEvents.filter(ev=>ev.event_type==='결근'&&(emp&&ev.employee_id?ev.employee_id===emp.id:(!ev.employee_id&&swNorm(ev.title||'').includes(nm)&&(!site||!ev.site||ev.site===site)))).forEach(ev=>{
-        for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||ymd(d)<ev.start_date||ymd(d)>(ev.end_date||ev.start_date))continue;const v=String(t.v[0][d]??'');
+        for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||ymd(d)<ev.start_date||ymd(d)>(ev.end_date||ev.start_date)||new Date(Y,M-1,d).getDay()%6===0)continue;const v=String(t.v[0][d]??''); // v149: 토·일은 결근이어도 무급 안 넣음
           if(v===''||v==='?'||v==='무급'){set0(t,0,d,'무급');absent.push(`${e.name} ${M}/${d}`)}else absentSkip.push(`${e.name} ${M}/${d}(${v})`)}})}
     // v129: 공유달력 '지각/조퇴'(직원+시간) → 지각·조퇴 줄(6째 줄). 달력 값이 우선, 가치업 계산과 다르면 알림 (삼우1·2공장)
     if(!swB.dh){const site=swB.plant?`삼우${swB.plant}공장`:'',nm=swNorm(e.name),emp=employees.find(x=>(!site||siteOf(x)===site)&&swNorm(x.name)===nm),per={};
