@@ -4217,7 +4217,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
     if(!o.kor)x.set('Q'+r,'',full?'$AR$2':`INT($AR$2*12/365*G${r})`);
     else if(ge3){x.set('R'+r,'',full?`INT(F${r}*209/12)`:`INT(F${r}*209/365*G${r})`);if(DG_SEOL[Y]===M)x.set('S'+r,'',`INT(F${r}*209*45%)`);if(DG_CHUSEOK[Y]===M)x.set('U'+r,'',`INT(F${r}*209*35%)`)}
     if(o.knife)x.set('V'+r,o.knife);if(o.best)x.set('W'+r,o.best);
-    if(o.retire){const by=dgLeaveAccrual(o.hire,o.retire),ks=Object.keys(by).map(Number).sort();if(ks.length)x.set('X'+r,'',ks.map(y=>`${dgMinW(y)}*8*${by[y]}`).join('+'))}
+    if(o.retire){const by=dgLeaveAccrual(o.hire,o.retire),ks=Object.keys(by).map(Number).sort();if(ks.length)x.set('X'+r,'',o.kor?`F${r}*8*${ks.reduce((t,y)=>t+by[y],0)}`:ks.map(y=>`${dgMinW(y)}*8*${by[y]}`).join('+'))/* v157: 한국인 퇴사자 연차수당은 본인 시급×8×일수 (사용자 12-02, 11월 김용신), 외국인은 해마다 최저시급 그대로 */}
     x.set('Z'+r,'',`H${r}+J${r}+L${r}+N${r}-P${r}+Q${r}+R${r}+S${r}+T${r}+U${r}+V${r}+W${r}+X${r}+Y${r}`);
     [['AA',`INT(Z${r}*$AO$2)`],['AB',`INT(AA${r}*$AO$3)`],['AC',`INT(Z${r}*$AO$4)`],['AD',`INT(Z${r}*$AO$5)`],['AE',`INT(Z${r}*$AO$6)`],['AF',`SUM(AA${r}:AE${r})`],['AG',`INT(Z${r}*$AO$7)`],['AH',`INT(Z${r}*$AO$8)`],['AI',`SUM(AG${r}:AH${r})`],['AJ',`AF${r}+AI${r}`]].forEach(([c,fm])=>x.set(c+r,'',fm));
     if(o.dorm)x.set('AK'+r,'',full?'INT(120000)':`INT(120000*12/365*G${r})`);
