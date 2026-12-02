@@ -2040,3 +2040,4 @@ body.site-locked .iv-nav{display:none!important}
 .sw-pdf-ctl{gap:8px;flex-wrap:wrap}.sw-pdf-ctl select{padding:4px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px}.py-list th.sw-srt{cursor:pointer;text-decoration:underline dotted;white-space:nowrap}
 .sw-set small.sw-ddiff{display:block;color:#dc2626;font-weight:600} /* v158 부서 다름 */
 .sw-okd{margin:6px 0;font-size:13px;color:#475569}.sw-okd summary{cursor:pointer;color:#64748b}.sw-okd div{margin-top:4px;line-height:1.6} /* v160 */
+.dg-hist{margin:6px 0 8px;padding:8px 10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;font-size:13px}.dg-hms{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.dg-hm{padding:2px 8px;border-radius:10px;font-size:12px;white-space:nowrap}.dg-hm.on{background:#dcfce7;color:#166534}.dg-hm.off{background:#f1f5f9;color:#94a3b8}.dg-need{margin-top:6px}.dg-miss{color:#dc2626;font-weight:600}.dg-ok{color:#16a34a;font-weight:600} /* v161 보관 자료 */
