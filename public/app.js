@@ -4371,7 +4371,7 @@ function swLateEarly(s,e){let late=0,early=0;
   return Math.floor(late/30)*0.5+(early>0?Math.ceil(early/30)*0.5:0)}
 // v125 대한전선 하루 규칙 (10월 출하반·포장반 파일에서 찾음): 평일 출근 = 주 + 잔업 1(시각 상관없이) · 토요일·공휴일 출근 = 특근 8시간(7시부터 세서 점심 1시간 빼고 8시간 넘으면 시간 단위 반올림, 가나안요청 특근 승인이 있으면 그 시간) · 평일 공휴일 = 유급
 function dhSp(rec){let s=rec.i,e=rec.o;if(e<s)e=new Date(+e+864e5);const st=swAt(s,7);if(s<st)s=st;return Math.max(8,Math.round(Math.max(0,e-s)/36e5-1))}
-function dhDay(rec,kind){const o={code:null,ot:0,sp:0,spo:0,night:0,late:0,tot:swRD(Math.max(0,+rec.o-rec.i))};if(kind==='wk'){o.code='주';o.ot=1}else{o.sp=dhSp(rec);if(kind==='hol')o.code='유급'}return o}
+function dhDay(rec,kind){const o={code:null,ot:0,sp:0,spo:0,night:0,late:0,tot:swRD(Math.max(0,+rec.o-rec.i))};if(kind==='wk'){o.code='주';o.ot=1}else{const h=dhSp(rec);/* v156: 특근 8시간 넘으면 특근잔업 */o.sp=Math.min(h,8);o.spo=h>8?+(h-8).toFixed(2):0;if(kind==='hol')o.code='유급'}return o}
 function dhCalH(ev,def){const m=String(ev.title||'').match(/(\d{1,2}):(\d{2})\s*~\s*(\d{1,2}):(\d{2})/);if(!m)return def;let h=(+m[3]*60+ +m[4]-(+m[1]*60+ +m[2]))/60;if(h<0)h+=24;h=Math.floor(h*2)/2;return h>0?h:def}
 // 공유달력(연차·반차·조출·잔업·특근) + 가치업 안 찍힌 평일은 주(잔업 1)로 넣고 목록에 표시 + 퇴사 다음 날 「퇴사」
 function dhFill(t,e,c){const {last,ymd,wdOf,isHol,after,before,set0,norec,calNote}=c,M=+swB.ym.slice(5),nm=swNorm(e.name),emp=employees.find(x=>siteOf(x)==='대한전선'&&swNorm(x.name)===nm);
@@ -4385,7 +4385,7 @@ function dhFill(t,e,c){const {last,ymd,wdOf,isHol,after,before,set0,norec,calNot
       if(pick==='주'){set0(t,0,d,'주');set0(t,1,d,1)}else if(pick==='반차'){set0(t,0,d,'주');set0(t,1,d,'')}else if(pick)set0(t,0,d,pick);else set0(t,0,d,'?')}}
   for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||after(d)||before(d))continue;
     evs.filter(ev=>['조출','잔업','특근'].includes(ev.event_type)&&on(ev,d)).forEach(ev=>{const T=ev.event_type;
-      if(T==='특근'){let h=dhCalH(ev,8);if(h>8)h-=1;set0(t,2,d,h);calNote.push(`${e.name} ${M}/${d} 특근 ${h}`)}
+      if(T==='특근'){let h=dhCalH(ev,8);if(h>8)h-=1;/* v156: 8시간 넘는 건 특근잔업 줄로 (26년 2/7 박진수 특근 8+특근잔업 1, 사용자 12-02) */set0(t,2,d,Math.min(h,8));set0(t,3,d,h>8?+(h-8).toFixed(2):'');calNote.push(`${e.name} ${M}/${d} 특근 ${h}`)}
       else if(V(0,d)==='주'){const h=dhCalH(ev,1);set0(t,1,d,(+t.v[1][d]||0)+h);calNote.push(`${e.name} ${M}/${d} ${T} +${h}`)}})}
   if(e.retire&&e.retire.startsWith(swB.ym)){const d=+e.retire.slice(8)+1;if(d<=last&&t.s.cols.has(d))set0(t,0,d,'퇴사')}}
 function swDay(rec,kind,dept,fromStart){let s=rec.i,e=rec.o;if(e<s)e=new Date(+e+864e5);const sl=/슬리터/.test(dept||'');if(fromStart){const st=s.getHours()>=15?swAt(s,20):swAt(s,sl?7:8);if(s<st)s=st}let tot=swRD(+e-s);const code=s.getHours()>=15?'야':'주',night=code==='야'?swNightH(s,e):0;
