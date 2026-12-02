@@ -4928,30 +4928,50 @@ function pyRtNotes(m,G){const s=m.src;if(!s)return{};const n={},L=[];const hh=(l
   const E=[];if(s.AA)E.push(`직책수당 ${won(s.AA)}원`);if(!s.tr){if(s.AB)E.push(`기능수당 ${won(s.AB)}원`);if(s.AC)E.push(`교통비 ${won(s.AC)}원`)}const t=s.tr||{};if(t.night)E.push(`심야 교통비 ${won(t.night)}원`);if(t.조)E.push(`조기교통비 ${t.조}개`);if(t.정)E.push(`정시교통비 ${t.정}개`);if(t.잔)E.push(`잔업교통비 ${t.잔}개`);
   if(s.AD)E.push(`전월소급분 ${won(s.AD)}원`);if(s.AE)E.push(`기타수당 ${won(s.AE)}원`);if(E.length)n.etc=E.join('\n')+`\n\n총 ${won(s.AA+s.AB+s.AC+s.AD+s.AE)}원`;
   if(s.M)n.ded=`지조 ${s.M}시간`;return n}
-async function pyRtExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');const L=pyRtList().filter(x=>!x.short);if(!L.length)return;
-  const res=await fetch('tpl/sewon-retire.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('퇴직금 틀 파일을 불러오지 못했습니다.');const buf0=await res.arrayBuffer();
-  const wb=new ExcelJS.Workbook();wb.calcProperties.fullCalcOnLoad=true;const ser=v=>v?new Date(v+'T00:00:00Z'):null;
-  for(const x of L){const tw=new ExcelJS.Workbook();await tw.xlsx.load(buf0);const T=tw.worksheets[0],ws=wb.addWorksheet(x.nm.slice(0,28),{pageSetup:T.pageSetup,properties:T.properties,views:T.views});
-    ws.model=Object.assign({},T.model,{name:x.nm.slice(0,28),mergeCells:T.model.merges});
-    const set=(a,v)=>{ws.getCell(a).value=v},F=(a,f,r)=>{ws.getCell(a).value={formula:f,result:r}};
-    set('B5',x.nm);set('B6',x.emp?.resident_no||'');set('B7',x.emp?.address||'');set('B8',ser(x.o?.hire||x.emp?.hire_date));set('B9',ser(x.base));set('B10',ser(x.term));
-    F('B11','B10-B9+1',x.work);F('F11','B11',x.work);F('B12',`${x.G}*8`,x.day);
-    const cols=(x.months.length>3?[['C','C']]:[]).concat([['D','E'],['F','G'],['H','J']]).slice(0,Math.max(3,x.months.length));x.months.forEach((m0,i)=>{const[c]=cols[i],G=x.G,m=m0.pro?{...m0,src:null}:m0,s=m.src,nt=pyRtNotes(m,G);
+// v162: 퇴직금 엑셀을 ExcelJS 대신 틀 파일을 그대로 복사해서 칸만 채우는 방식(도급비 최종본과 같은 방식)으로 — ExcelJS로 만든 파일이 엑셀에서 빈 화면으로 열림(사용자 12-02)
+// 사람마다 틀 시트 1장, 수식은 그대로 넣고 값도 미리 계산(pyXlCalc), 메모는 xlWriteComments
+async function pyRtExcel(){const L=pyRtList().filter(x=>!x.short);if(!L.length)return;await pyZipLib();
+  const res=await fetch('tpl/sewon-retire.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('퇴직금 틀 파일을 불러오지 못했습니다.');
+  const zip=await JSZip.loadAsync(await res.arrayBuffer()),sx0=await zip.file('xl/worksheets/sheet1.xml').async('string');
+  const names=[],used=new Set();L.forEach(x=>{let b=String(x.nm||'이름없음').replace(/[\\\/?*\[\]:']/g,'').slice(0,28)||'이름없음',n=b,k=2;while(used.has(n.toLowerCase()))n=b.slice(0,25)+'('+(k++)+')';used.add(n.toLowerCase());names.push(n)});
+  const WS={},notes={};
+  L.forEach((x,si)=>{const X=new PyXS(sx0),nm=names[si];WS[nm]=X;const NL=notes[nm]=[];
+    const set=(a,v)=>X.set(a,v==null||v===''?null:v),F=(a,f)=>X.set(a,null,f),note=(a,t)=>{if(t)NL.push({ref:a,text:t})};
+    set('B5',x.nm);set('B6',x.emp?.resident_no||'');set('B7',x.emp?.address||'');set('B8',xlSerial(x.o?.hire||x.emp?.hire_date));set('B9',xlSerial(x.base));set('B10',xlSerial(x.term));
+    F('B11','B10-B9+1');F('F11','B11');F('B12',`${x.G}*8`);
+    const cols=(x.months.length>3?[['C','C']]:[]).concat([['D','E'],['F','G'],['H','J']]).slice(0,Math.max(3,x.months.length));
+    x.months.forEach((m0,i)=>{const[c]=cols[i],G=x.G,m=m0.pro?{...m0,src:null}:m0,s=m.src,nt=pyRtNotes(m,G);
       set(c+'15',rtLab(m0));set(c+'16',m0.days);
-      if(m0.pro)ws.getCell(c+'15').note={texts:[{text:`${+m0.ym.slice(5)}월 금액 × ${m0.days}/${m0.md}일 (날짜 비율, 확인 필요)`,font:{size:9,name:'맑은 고딕'}}]};
+      if(m0.pro)note(c+'15',`${+m0.ym.slice(5)}월 금액 × ${m0.days}/${m0.md}일 (날짜 비율, 확인 필요)`);
       if(!m.ok)return;const mm=m.m||{},I=s?(s.I!=null?s.I:(G?s.T/G:null)):null;
-      if(s&&mm.T==null&&I!=null&&Number.isFinite(I)&&Math.abs(I*G-s.T)<0.5)F(c+'17',`${+I.toFixed(4)}*${G}`,m.v.T);else set(c+'17',Math.round(m.v.T));
-      const ex=[[s?.N,1.5],[s?.O,1.5],[s?.P,2],[s?.Q,0.5]].filter(a=>a[0]);if(s&&mm.ext==null&&Math.abs(ex.reduce((t,[h,r])=>t+G*h*r,0)-m.v.ext)<0.5){const p=ex.map(([h,r])=>`${G}*${h}*${r}`);p.length?F(c+'18',p.join('+'),m.v.ext):set(c+'18',null)}else set(c+'18',m.v.ext?Math.round(m.v.ext):null);
-      if(s&&mm.etc==null){const p=[s.AA,s.AB+s.AC,s.AD,s.AE].filter(Boolean);p.length?F(c+'19',p.join('+'),m.v.etc):set(c+'19',null)}else set(c+'19',m.v.etc?Math.round(m.v.etc):null);
-      if(m.v.ded){if(s&&mm.ded==null&&s.M&&Math.abs(s.M*G+s.V)<0.5)F(c+'20',`-${s.M}*${G}`,m.v.ded);else set(c+'20',Math.round(m.v.ded))}
-      [['ext',18],['etc',19],['ded',20]].forEach(([k,r])=>{if(nt[k])ws.getCell(c+r).note={texts:[{text:nt[k],font:{size:9,name:'맑은 고딕'}}]}})});
-    const t=k=>x.months.reduce((a,m)=>a+(m.ok?(m.v[k]||0):0),0);
-    F('B21','ROUND(SUM(B17:B20),-1)',0);x.months.forEach((m,i)=>{const[c,e]=cols[i];F(c+'21',`ROUND(SUM(${c}17:${e}20),-1)`,m.tot)});if(x.months.length<4)F('C21','ROUND(SUM(C17:C20),-1)',0);
-    F('K16','SUM(B16:J16)',x.dsum);F('K17','SUM(B17:G17)+SUM(H17)',t('T'));F('K18','SUM(B18:G18)+SUM(H18)',t('ext'));F('K19','SUM(B19:G19)+SUM(H19)',t('etc'));F('K20','SUM(B20:G20)+SUM(H20)',t('ded'));F('K21','SUM(B21:G21)+SUM(H21)',x.sum);
-    if(x.bonus)set('B22',x.bonus);if(x.leave)set('D23',x.leave);F('K22','C22/G22',x.bonus/4);F('K23','D23/G23',x.leave/4);F('D24','K21',x.sum);F('G24','+K22+K23',x.bonus/4+x.leave/4);F('K24','K21+K22+K23',x.avg);
-    F('C25','K24',x.avg);F('E25','K16',x.dsum);F('G25','B11',x.work);F('L25','ROUND((C25/E25)*G25/I25*K25,-1)',x.L25);F('D26','B12',x.day);if(x.ann)set('G26',x.ann);F('K26','D26*G26',x.day*x.ann);F('K27','L25+K26',x.K27);
-    F('L30','K27',x.K27);if(x.s.tax1)set('L32',+x.s.tax1);if(x.s.tax2)set('L33',+x.s.tax2);F('L31','L32+L33',x.tax);F('L34','L30-L31',x.net);
-    if(x.pay){set('A39',ser(x.pay));F('J40','A39',ser(x.pay))}else set('J40','');F('J41','B5',x.nm)}
-  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      if(s&&mm.T==null&&I!=null&&Number.isFinite(I)&&Math.abs(I*G-s.T)<0.5)F(c+'17',`${+I.toFixed(4)}*${G}`);else set(c+'17',Math.round(m.v.T));
+      const ex=[[s?.N,1.5],[s?.O,1.5],[s?.P,2],[s?.Q,0.5]].filter(a=>a[0]);if(s&&mm.ext==null&&Math.abs(ex.reduce((t,[h,r])=>t+G*h*r,0)-m.v.ext)<0.5){const p=ex.map(([h,r])=>`${G}*${h}*${r}`);if(p.length)F(c+'18',p.join('+'))}else set(c+'18',m.v.ext?Math.round(m.v.ext):null);
+      if(s&&mm.etc==null){const p=[s.AA,s.AB+s.AC,s.AD,s.AE].filter(Boolean);if(p.length)F(c+'19',p.join('+'))}else set(c+'19',m.v.etc?Math.round(m.v.etc):null);
+      if(m.v.ded){if(s&&mm.ded==null&&s.M&&Math.abs(s.M*G+s.V)<0.5)F(c+'20',`-${s.M}*${G}`);else set(c+'20',Math.round(m.v.ded))}
+      [['ext',18],['etc',19],['ded',20]].forEach(([k,r])=>note(c+r,nt[k]))});
+    F('C21','ROUND(SUM(C17:C20),-1)'); // 틀에 C21 수식이 없어서 4달째(C열) 합계가 빠지지 않게 늘 넣음
+    // 상여금 칸은 B22:D22 합친 칸이라 값은 B22 — 틀의 K22(=C22/G22)는 늘 0이 돼서 B22로 고침
+    if(x.bonus)set('B22',x.bonus);if(x.leave)set('D23',x.leave);F('K22','B22/G22');
+    if(x.ann)set('G26',x.ann);if(x.s.tax1)set('L32',+x.s.tax1);if(x.s.tax2)set('L33',+x.s.tax2);
+    if(x.pay)set('A39',xlSerial(x.pay));else{X.set('J40',null)}
+    if(si===0)X.d.getElementsByTagNameNS(X.ns,'sheetView')[0]?.setAttribute('tabSelected','1')});
+  const cr=pyXlCalc(WS,[]);if(cr.err)console.warn('퇴직금 수식 계산 못 한 칸',cr.errs);
+  // 시트 파일·통합문서 목록 다시 쓰기
+  zip.remove('xl/worksheets/sheet1.xml');
+  let ct=await zip.file('[Content_Types].xml').async('string');ct=ct.replace(/<Override PartName="\/xl\/worksheets\/sheet1\.xml"[^>]*\/>/,'');
+  let rel=await zip.file('xl/_rels/workbook.xml.rels').async('string');rel=rel.replace(/<Relationship [^>]*Id="rId1"[^>]*\/>/,'');
+  const sh=[],dn=[];
+  names.forEach((nm,i)=>{const p=`xl/worksheets/sheet${i+1}.xml`,rid=`rIdS${i+1}`;zip.file(p,WS[nm].xml());
+    ct=ct.replace('</Types>',`<Override PartName="/${p}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`);
+    rel=rel.replace('</Relationships>',`<Relationship Id="${rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/></Relationships>`);
+    sh.push(`<sheet name="${xlEsc(nm)}" sheetId="${i+1}" state="visible" r:id="${rid}"/>`);dn.push(`<definedName name="_xlnm.Print_Area" localSheetId="${i}">'${xlEsc(nm)}'!$A$1:$L$43</definedName>`)});
+  zip.file('[Content_Types].xml',ct);zip.file('xl/_rels/workbook.xml.rels',rel);
+  let wbx=await zip.file('xl/workbook.xml').async('string');
+  wbx=wbx.replace(/<sheets>[\s\S]*<\/sheets>/,`<sheets>${sh.join('')}</sheets>`).replace(/<definedNames>[\s\S]*<\/definedNames>/,`<definedNames>${dn.join('')}</definedNames>`);
+  if(!/xmlns:r=/.test(wbx.slice(0,400)))wbx=wbx.replace('<workbook ','<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+  zip.file('xl/workbook.xml',wbx);
+  for(let i=0;i<names.length;i++)await xlWriteComments(zip,`xl/worksheets/sheet${i+1}.xml`,notes[names[i]]);
+  const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download=`세원 ${+pyS.from.slice(5,7)}월 퇴직금 정산${L.length===1?'_'+L[0].nm:''}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 })();
