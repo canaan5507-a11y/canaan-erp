@@ -4052,7 +4052,8 @@ function dhTeamOf(g){const nm=swNorm(g.name),e=employees.find(x=>siteOf(x)==='�
   const d=String(g.dept||'')+' '+String(g.title||'')+' '+String(g.src||'');if(/사무|대표/.test(d))return'';return/포장|마킹/.test(d)||/포장|마킹/.test(String(e?.department||''))?'p':'c'}
 function swGOk(g,plant){if(swIsDh(plant))return dhTeamOf(g)===plant;const gp=swGPlant(g);return!(gp&&gp!==plant)}
 function swPlantNow(){return currentTab==='대한근태'?dhTeamSel:currentTab==='대한근태c'?'c':currentTab==='대한근태p'?'p':currentTab==='삼우근태2'?'2':currentTab==='삼우근태1'?'1':currentCompany==='삼우2공장'?'2':currentCompany==='삼우1공장'?'1':(swB?.plant||'1')}
-function swGPlant(g){return(String(g.src||'').match(/삼우\s*([12])\s*공장/)||[])[1]||''}
+// v139: 공장은 ERP 직원 목록(삼우1·2공장)이 먼저, 없으면 가치업 시트 이름 (노영규: ERP 2공장인데 1공장에 들어간 문제)
+function swGPlant(g){const nm=swNorm(g.name||''),ps=nm?[...new Set(employees.filter(x=>swNorm(x.name)===nm).map(x=>(String(siteOf(x)).match(/^삼우\s*([12])\s*공장/)||[])[1]).filter(Boolean))]:[];if(ps.length===1)return ps[0];return(String(g.src||'').match(/삼우\s*([12])\s*공장/)||[])[1]||''}
 function swAutoYm(plant){const cnt=new Map();(swG?[...swG.values()]:[]).forEach(g=>{if(!swGOk(g,plant))return;g.recs.forEach((r,d)=>{const k=d.slice(0,7);cnt.set(k,(cnt.get(k)||0)+1)})});
   const n=new Date();n.setDate(1);n.setMonth(n.getMonth()-1);const prev=swYmd(n).slice(0,7);if(cnt.get(prev))return prev;return[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||prev}
 const swYYMMDD=s=>s?`${String(s).slice(2,4)}.${String(s).slice(5,7)}.${String(s).slice(8,10)}`:'';
@@ -4316,7 +4317,7 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
     swB.sheets.forEach(s=>{const cand=emps.filter(x=>x.s===s&&x.e.name&&!x.g&&!pairedT.has(x));const nm=swNorm(g.name),dp=swNorm(g.dept);
       const t=cand.find(x=>swNorm(x.e.name)===nm&&(!dp||dp.includes(swNorm(x.e.dept))||swNorm(x.e.dept).includes(dp)))||cand.find(x=>swNorm(x.e.name)===nm);if(!t)return;
       hit=true;fillG(t,g)});
-    if(!hit&&[...g.recs.keys()].some(k=>k.startsWith(swB.ym+'-'))){if(swB.dh){if(swB.plant&&dhTeamOf(g)!==swB.plant)other.push(g);else skipped.push(g);return}const gp=(g.src.match(/삼우\s*([12])\s*공장/)||[])[1];if(gp&&swB.plant&&gp!==swB.plant)other.push(g);else skipped.push(g)}});
+    if(!hit&&[...g.recs.keys()].some(k=>k.startsWith(swB.ym+'-'))){if(swB.dh){if(swB.plant&&dhTeamOf(g)!==swB.plant)other.push(g);else skipped.push(g);return}const gp=swGPlant(g);if(gp&&swB.plant&&gp!==swB.plant)other.push(g);else skipped.push(g)}});
   function set0(t,i,d,val){if(t.v[i][d]!==val){t.v[i][d]=val;t.ch.add(i+':'+d)}}
   // 공휴일 유급 · 주휴 · 빠진 날 「?」
   const pdfAuto=[],pdfMap=swB.dh?new Map():swpMap(emps.filter(t=>t.e.name));emps.forEach(t=>{const e=t.e;if(!e.name)return;{const fx=p.pdfFix||{},keep=p.pdfKeep||{},z=v=>v===''||v==null?'':v,pp=pdfMap.get(t);for(let d=1;d<=last;d++){const k=`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`,o=swB.dh?null:fx[k];if(!t.s.cols.has(d))continue;
