@@ -4143,19 +4143,20 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
     // v120 수당 규칙(5~10월 파일에서 찾음): J 결근·무급 일수 = 근태표 결근+무급 / 기숙사비 AD = 결근·무급 없으면 10만, 있으면 10만÷208×(208−8×일수), 그 달 입사는 10만÷208×평일근로시간, 그 달 퇴사는 없음
     // 만근수당 AE = 한국인 시급×209÷12(매달), 외국인 결근·무급 없으면 시급×8 (그 달 입사·퇴사는 없음) / 나이프·우수수당·직책시급은 사람별 설정
     const mS=ym+'-01',mE=`${ym}-${String(last).padStart(2,'0')}`;
-    /* v156: 만근시간 = (그 달 날수 − 토요일 수)×8, 208보다 적으면 208 (사용자 12-02: 7월 216, 일이 적은 달 208) → 맨 위 만근시간 칸에 넣고 기숙사비를 이 값으로 나눔 */
-    let sat=0;for(let d=1;d<=last;d++)if(new Date(Y,M-1,d).getDay()===6)sat++;const MH=Math.max(208,(last-sat)*8),mhC=plant==='2'?'Y2':'AE2';bx.set(mhC,MH);const MHr='$'+mhC.replace('2','')+'$2';
-    /* v156: 설·추석 상여 = 한국인·입사 3개월 이상, 삼우 시급×209×45%(설)·35%(추석), 2공장 AB칸만 (26년 9월 실제 파일: 2공장 AB =G×209×35% 2명, 1공장은 한국인 있어도 안 넣음) */
-    const bonus=plant==='2'?(DG_SEOL[Y]===M?0.45:DG_CHUSEOK[Y]===M?0.35:0):0,bC='AB';if(bonus&&plant==='2')bx.set('AB7',DG_SEOL[Y]===M?'설상여':'추석상여');
+    /* v156: 만근시간 = (그 달 날수 − 토요일 수)×8 (사용자 12-02 「그달 만근시간」, 바탕화면 파일: 26년 2월 192·3월 216·7월 216, 나머지 208) → 맨 위 만근시간 칸에 넣고 기숙사비 = INT(10만÷만근시간×근무시간) */
+    let sat=0;for(let d=1;d<=last;d++)if(new Date(Y,M-1,d).getDay()===6)sat++;const MH=(last-sat)*8,mhC=plant==='2'?'Y2':'AE2';bx.set(mhC,MH);const MHr='$'+mhC.replace('2','')+'$2';
+    /* v156: 내국인 설·추석 상여 (사용자 12-02 「내국인 추석,설날 상여 넣어야해」) = 한국인·입사 3개월 이상, INT(삼우 시급×209×45%(설)·35%(추석)). 바탕화면 파일: 2공장 AB 「설상여/추석상여」 칸(26년 2월 노영규·김용신), 1공장 AC 「성과수당」 칸 */
+    const bonus=DG_SEOL[Y]===M?0.45:DG_CHUSEOK[Y]===M?0.35:0,bC=plant==='2'?'AB':'AC';if(bonus&&plant==='2')bx.set('AB7',DG_SEOL[Y]===M?'설상여':'추석상여');
     for(let i=0;i<cap;i++){const pp=ppl[i],r=8+i;if(!pp)break;if(pp.dept)bx.set('B'+r,pp.dept);bx.set('C'+r,pp.name);if(pp.gender)bx.set('D'+r,pp.gender);if(pp.hire)bx.set('E'+r,swYYMMDD(pp.hire));if(pp.end)bx.set('F'+r,swYYMMDD(pp.end));if(pp.wage)bx.set('G'+r,+pp.wage);
       const sn=`'${names[Math.floor(i/10)]}'`,pr=7+(i%10)*8,a=`${sn}!AN${pr+2}+${sn}!AN${pr+3}`,newM=pp.hire&&pp.hire>=mS,ret=pp.end&&pp.end<=mE;
       // 근태표 합계 칸을 그 사람 자리에서 바로 가져옴 (틀 수식은 시트마다 찾는 범위가 달라 근태표3 사람이 0이 되던 것)
       const ap=k=>`IF(${sn}!AP${pr+k}=0,"",${sn}!AP${pr+k})`;bx.set('I'+r,'',`(${sn}!AN${pr}+${sn}!AN${pr+1}+${sn}!AN${pr+4})*8`);bx.set('M'+r,'',ap(6));bx.set('N'+r,'',ap(2));bx.set('O'+r,'',ap(3));bx.set('P'+r,'',ap(4));bx.set('Q'+r,'',ap(5));
       const q=`COUNTIF(${sn}!H${pr}:AL${pr},"~?")`;bx.set('J'+r,'',`IF(${a}+${q}=0,"",${a}+${q})`); // 「?」(빠진 날)도 결근·무급으로 셈 — 엑셀에서 고치면 다시 계산됨
-      if(pp.dorm&&!ret)bx.set('AD'+r,'',newM?`INT(100000/${MHr}*I${r})`:`IF(J${r}="",100000,INT(100000/${MHr}*(${MHr}-8*J${r})))`);
-      if(bonus&&pp.kor&&pp.hire&&dgAddM(pp.hire,3)<=mE)bx.set(bC+r,'',`G${r}*209*${bonus*100}%`);
-      if(pp.kor){if(!ret)bx.set('AE'+r,'',`G${r}*209/12`)}else if(!newM&&!ret)bx.set('AE'+r,'',`IF(J${r}="",G${r}*8,"")`);
-      if(pp.aa)bx.set('AA'+r,pp.aa);if(pp.ac)bx.set('AC'+r,pp.ac);if(pp.h)bx.set('H'+r,pp.h)}
+      if(pp.dorm&&!ret)bx.set('AD'+r,'',`INT(100000/${MHr}*I${r})`);
+      const bon=bonus&&pp.kor&&pp.hire&&dgAddM(pp.hire,3)<=mE?`INT(G${r}*209*${bonus*100}%)`:'';
+      if(pp.kor){/* v156: 한국인 상여는 입사 3개월 지난 달부터 (바탕화면 파일: 25-11-03 입사 → 26년 2월부터, 사용자 12-02) */if(!ret&&(!pp.hire||dgAddM(pp.hire,3)<=mE))bx.set('AE'+r,'',`G${r}*209/12`)}else if(!newM&&!ret)bx.set('AE'+r,'',`IF(J${r}="",G${r}*8,"")`);
+      if(pp.aa)bx.set('AA'+r,pp.aa);if(pp.ac)bx.set('AC'+r,pp.ac);if(pp.h)bx.set('H'+r,pp.h);
+      if(bon)bx.set(bC+r,'',bC==='AC'&&pp.ac?`${+pp.ac}+${bon}`:bon)}
     zip.file(path[BN],bx.xml())}
   if(path['공휴일']){const hx=new PyXS(await zip.file(path['공휴일']).async('string'));[...hol].sort().forEach((d,i)=>hx.set('A'+(i+2),d));zip.file(path['공휴일'],hx.xml())}
   for(const f of Object.keys(zip.files).filter(f=>/^xl\/drawings\/drawing\d+\.xml$/.test(f))){const t=await zip.file(f).async('string');zip.file(f,t.replace(/(<a:t>)\d{1,2}(<\/a:t>)/g,`$1${MM}$2`))}
@@ -4502,7 +4503,7 @@ let swCalTried=false;function renderSwView(){if(!isSwTab())return;showErpView('s
   $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button>${swB.gen&&!swB.dh?`<button type="button" data-swtab="set" class="${swTab==='set'?'on':''}">사람별 수당</button>`:''}${R.diffs.length||swTab==='list'?`<button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">파일과 다른 날 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button>`:''}<button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">${swB.dh?'기록 없는 날':'「?」 빠진 날'} <b class="${R.q.filter(x=>!x.pick).length?'ng':'ok'}">${swB.dh?R.q.filter(x=>!x.pick).length+'/'+R.q.length:R.q.length}</b></button>${swB.dh?'':(()=>{const C=swpCompare(R),o=C?C.rows.filter(x=>!x.pick).length:0;return`<button type="button" data-swtab="pdf" class="${swTab==='pdf'?'on':''}">삼우 PDF 비교${C?` <b class="${o?'ng':'ok'}">${o}/${C.rows.length}</b>`:''}</button>`})()}`;
   const io=x=>x?`${x.rec.i.toTimeString().slice(0,5)}~${x.rec.o.toTimeString().slice(0,5)}`:'',lab=L=>`${esc(L.a)}${L.n.length?' '+L.n.join(' '):''}`||'(빈칸)';
   if(swTab==='set'&&swB.dh)swTab='grid';if(swTab==='set'&&swB.gen){const P=swB.genPeople;
-    $('swOut').innerHTML=`<p class="py-help">청구내역서 수당 규칙 (5~10월 파일에서 찾음): <b>기숙사비</b> 결근·무급 없으면 10만원, 있으면 하루당 8시간씩 빼서 나눔(10만÷만근시간×(만근시간−8×일수), 만근시간=(그 달 날수−토요일 수)×8, 208보다 적으면 208), 그 달 입사는 일한 시간만큼, 그 달 퇴사는 없음. <b>만근수당</b> 한국인은 시급×209÷12 매달, 외국인은 결근·무급 없을 때 시급×8 (그 달 입사·퇴사는 없음). 나이프·우수수당·직책시급은 사람마다 정해진 금액이라 여기 적어 두면 다음 달에도 그대로 씁니다 (이 기기에 저장).</p>
+    $('swOut').innerHTML=`<p class="py-help">청구내역서 수당 규칙 (5~10월 파일에서 찾음): <b>기숙사비</b> 10만÷만근시간×근무시간 (만근시간=(그 달 날수−토요일 수)×8, 예 2월 192·7월 216·보통 208), 그 달 퇴사는 없음. <b>설·추석 상여</b> 한국인·입사 3개월 이상 시급×209×45%·35% (2공장 설·추석상여 칸, 1공장 성과수당 칸). <b>만근수당</b> 한국인은 시급×209÷12 매달, 외국인은 결근·무급 없을 때 시급×8 (그 달 입사·퇴사는 없음). 나이프·우수수당·직책시급은 사람마다 정해진 금액이라 여기 적어 두면 다음 달에도 그대로 씁니다 (이 기기에 저장).</p>
      <div class="py-bar"><label class="ghost sm sw-imp">지난달 삼우 파일에서 가져오기<input type="file" id="swImp" accept=".xlsx,.xlsm" class="hidden"></label></div>
      <div class="py-wrap"><table class="py-list sw-set"><thead><tr><th>이름</th><th>한국인<br><small>(안분상여)</small></th><th>기숙사</th><th>나이프수당</th><th>우수·성과수당</th><th>직책시급</th><th>피복비 안 뗌<br><small>(도급직, 짧게 일하기로 약속)</small></th></tr></thead><tbody>${P.map(x=>`<tr><td><b>${esc(x.name)}</b><small>${esc(x.dept)}${x.set?'':' · 처음'}</small></td>
        <td><input type="checkbox" data-sws="${esc(x.name)}" data-k="kor"${x.kor?' checked':''}></td><td><input type="checkbox" data-sws="${esc(x.name)}" data-k="dorm"${x.dorm?' checked':''}></td>
