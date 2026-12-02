@@ -4550,7 +4550,7 @@ const pyRtCache={},pyRtHist={};let pyRtBusy=false;
 const ymAdd=(ym,k)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+k,1);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
 async function pyRtLoad(yms){const need=yms.filter(y=>!(y in pyRtCache));if(!need.length||pyRtBusy)return;pyRtBusy=true;
   try{const {data}=await sb.from('erp_pay_months').select('ym,dgsum:data->dgsum').eq('site',PY_SITE).in('ym',need);(data||[]).forEach(r=>{pyRtCache[r.ym]=r.dgsum||r.data?.dgsum||null})}catch(e){}
-  // v137: 지난 달 세원 도급비 파일 값(사용자 PC 「3. 근로자 급여」에서 읽어 SQL로 넣은 표 erp_pay_hist). 표가 없으면(SQL 설치 전) 그냥 넘어감
+  // v138: 지난 달 세원 도급비 파일 값(사용자 PC 「3. 근로자 급여」에서 읽어 SQL로 넣은 표 erp_pay_hist). 표가 없으면(SQL 설치 전) 그냥 넘어감
   try{const {data,error}=await sb.from('erp_pay_hist').select('ym,data').eq('site',PY_SITE).in('ym',need);if(!error)(data||[]).forEach(r=>{pyRtHist[r.ym]=r.data||null})}catch(e){}
   need.forEach(y=>{if(!(y in pyRtCache))pyRtCache[y]=null});pyRtBusy=false;if(pyTab==='rt'||pyTab==='dg')renderPayView()}
 function pyRtCfg(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};return{rt:x.rt||{},add:x.rtAdd||[],pay:x.payDate||'',file:x.rtFile||{}}}
