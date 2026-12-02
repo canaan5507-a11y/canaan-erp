@@ -4890,7 +4890,7 @@ function pyRtPerson(nm,ym,C,rows,cur){const o=rows.find(r=>r.r.name===nm),emp=o?
   if(S){for(let y=S.slice(0,7);y<=term.slice(0,7);y=ymAdd(y,1)){const md=new Date(+y.slice(0,4),+y.slice(5,7),0).getDate(),mS=y+'-01',mE=`${y}-${String(md).padStart(2,'0')}`,from=S>mS?S:mS,to=term<mE?term:mE;
     const fs=C.file[y]?.sum?.[nm]||pyRtHist[y]?.sum?.[nm],ss=y===ym?cur[nm]:pyRtCache[y]?.[nm],src=(y===ym?ss||fs:fs||ss),m=(s.m||{})[y]||{},days=rtDays(from,to),first=from>mS;
     const r=first&&src?days/md:1,v={T:src?src.T*r:null,ext:src?(src.W+src.X+src.Y+src.Z)*r:null,etc:src?(src.AA+src.AB+src.AC+src.AD+src.AE)*r:null,ded:src?(src.V||0)*r:null};
-    ['T','ext','etc','ded'].forEach(k=>{if(m[k]!=null&&m[k]!=='')v[k]=+m[k]});
+    ['T','ext','etc','ded'].forEach(k=>{if(m[k]!=null&&m[k]!==''&&!(k!=='ded'&&+m[k]<0))v[k]=+m[k]}); // v168: 기본급·연장·기타에 음수 직접 입력(마우스 휠로 잘못 바뀐 값)은 무시
     const ok=v.T!=null,tot=ok?xr((v.T||0)+(v.ext||0)+(v.etc||0)+(v.ded||0),-1):0,pro=first&&src&&['T','ext','etc','ded'].some(k=>m[k]==null||m[k]==='');
     months.push({ym:y,from,to,days,md,first,src,v,m,ok,tot,pro,from_:(y===ym&&ss?'이번 달':src===fs&&fs?'도급비 파일':src?'중간저장':(Object.keys(m).length?'직접 입력':''))})}}
   const work=term&&base?rtDays(base,term):0,dsum=months.reduce((a,x)=>a+x.days,0),sum=months.reduce((a,x)=>a+x.tot,0);
@@ -4944,7 +4944,9 @@ $('payView').addEventListener('change',e=>{const t=e.target;
   if(t.id==='rtFile'){pyRtFiles([...t.files]);t.value='';return}
   if(t.id==='rtAdd'&&t.value)pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{};(x.rtAdd=x.rtAdd||[]).push(t.value)});
   else if(t.dataset.rtn)pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{},rt=x.rt=x.rt||{},s=rt[t.dataset.rtn]=rt[t.dataset.rtn]||{},k=t.dataset.k,v=t.value;
-    if(t.dataset.m){const m=(s.m=s.m||{})[t.dataset.m]=(s.m[t.dataset.m]||{});if(v==='')delete m[k];else m[k]=+v}else if(v==='')delete s[k];else s[k]=t.type==='number'?+v:v})});
+    if(t.dataset.m){const m=(s.m=s.m||{})[t.dataset.m]=(s.m[t.dataset.m]||{});if(v===''||(k!=='ded'&&+v<0))delete m[k];else m[k]=+v}else if(v==='')delete s[k];else s[k]=t.type==='number'?+v:v})});
+// v168: 숫자 칸에 커서 둔 채 마우스 휠을 굴리면 값이 -1·-2·-3으로 바뀌던 문제(최홍준 10월 기본급 -3) → 휠 굴리면 칸에서 빠져나와 값 안 바뀜
+$('payView').addEventListener('wheel',e=>{const t=e.target;if(t.tagName==='INPUT'&&t.type==='number'&&document.activeElement===t)t.blur()},{passive:true});
 $('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.rtfdel)pyDgSave((P,ym)=>{const x=P.mon[ym]._||{};if(x.rtFile)delete x.rtFile[t.dataset.rtfdel]});
   else if(t.dataset.rtdel)pyDgSave((P,ym)=>{const x=P.mon[ym]._||{};x.rtAdd=(x.rtAdd||[]).filter(n=>n!==t.dataset.rtdel)});
