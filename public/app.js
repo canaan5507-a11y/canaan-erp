@@ -3797,6 +3797,10 @@ async function pyDgExcel(){await pyZipLib();
   const toBlack=s=>{if(s==null)return s;const k='b'+s;if(stC.has(k))return stC.get(k);const fi=+(xfL()[+s].getAttribute('fontId')||0);const v=isRed(fi)?addX(s,x=>{x.setAttribute('fontId',blackFont(fi));x.setAttribute('applyFont','1')}):s;stC.set(k,v);return v};
   const toYellow=s=>{const k='y'+s;if(stC.has(k))return stC.get(k);if(yelF==null){const f=SD.createElementNS(SN,'fill'),pf=SD.createElementNS(SN,'patternFill'),fg=SD.createElementNS(SN,'fgColor'),bg=SD.createElementNS(SN,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb','FFFFFF00');bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fillsE.appendChild(f);fillsE.setAttribute('count',fillsE.children.length);yelF=fillsE.children.length-1}
     const v=addX(s,x=>{x.setAttribute('fillId',yelF);x.setAttribute('applyFill','1')});stC.set(k,v);return v};
+  // v142: 토요일 칸 색을 하늘색(CCFFFF) → 엑셀 「파랑, 강조 1, 80% 더 밝게」(D9E1F2)로 (사용자 12-02)
+  let satF=null;const toSat=s=>{const k='t'+s;if(stC.has(k))return stC.get(k);const fl=[...fillsE.children][+(xfL()[+s]?.getAttribute('fillId')||0)],fg=fl?.getElementsByTagNameNS(SN,'fgColor')[0];if(!fg||!/^FFCCFFFF$/i.test(fg.getAttribute('rgb')||'')){stC.set(k,s);return s}
+    if(satF==null){const f=SD.createElementNS(SN,'fill'),pf=SD.createElementNS(SN,'patternFill'),g=SD.createElementNS(SN,'fgColor'),bg=SD.createElementNS(SN,'bgColor');pf.setAttribute('patternType','solid');g.setAttribute('rgb','FFD9E1F2');bg.setAttribute('indexed','64');pf.appendChild(g);pf.appendChild(bg);f.appendChild(pf);fillsE.appendChild(f);fillsE.setAttribute('count',fillsE.children.length);satF=fillsE.children.length-1}
+    const v=addX(s,x=>{x.setAttribute('fillId',satF);x.setAttribute('applyFill','1')});stC.set(k,v);return v};
   const blackRows=(x,r1,r2,c2,skip)=>{for(let r=r1;r<=r2;r++){const rw=x.rows.get(r);if(!rw)continue;for(const c of rw.children){const s=c.getAttribute('s'),ci=xlIdx(c.getAttribute('r').replace(/\d+/g,''));if(s==null||ci>c2||skip?.(ci))continue;const b=toBlack(s);if(b!==s)c.setAttribute('s',b)}}};
   const ymdOf=d=>`${Y}-${MM}-${String(d).padStart(2,'0')}`,kindOf=d=>{const ymd=ymdOf(d),w=new Date(Y,M-1,d).getDay();return w===6?'토':w===0||hol.has(ymd)?'휴':'평'};
   // 틀(2026년 10월)의 칸 종류: 10/1 목, 토=3·10·17·24·31, 일=4·11·18·25, 공휴일 5·9 → 같은 줄의 평일 M(6일)·토 Q(10일)·일 R(11일) 칸 서식을 빌려 씀
@@ -3804,6 +3808,7 @@ async function pyDgExcel(){await pyZipLib();
   const sheets=['근태표','근태표1','근태표2','근태표3'];
   for(let si=0;si<4;si++){const x=await open(sheets[si]);
     for(let r=4;r<=86;r++){const ref={평:x.s(refC.평+r),토:x.s(refC.토+r),휴:x.s(refC.휴+r)};for(let d=1;d<=31;d++){const col=xlCol(6+d),k=d<=last?kindOf(d):'평';if(k!==tKind(d)&&ref[k]!=null)x.cell(col+r).setAttribute('s',ref[k])}}
+    for(let d=1;d<=last;d++)if(kindOf(d)==='토'){const col=xlCol(6+d);for(let r=4;r<=86;r++){const s0=x.s(col+r);if(s0==null)continue;const s1=toSat(s0);if(s1!==s0)x.cell(col+r).setAttribute('s',s1)}} // v142: 토요일 색 D9E1F2
     for(let d=1;d<=31;d++){const col=xlCol(6+d);if(d<=last){x.set(col+'5',d);x.set(col+'6',W[new Date(Y,M-1,d).getDay()])}else{x.set(col+'5','');x.set(col+'6','')}}
     x.set('AN6',last);x.hideCols(8+last,38); // v127: 30일·31일 없는 달은 빈 날짜 열 숨김(H=1일 … AL=31일)
     for(let b=0;b<10;b++){const o=rows[si*10+b],r0=7+b*8;if(!o)continue;const cm=new Map(o.r.cells.filter(Boolean).map(c=>[c.d,c]));
@@ -4076,9 +4081,9 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
   const names=SW_SHEETS.filter(n=>path[n]),WS={};for(const n of names)WS[n]=new PyXS(await zip.file(path[n]).async('string'));
   // v126: 틀(26년 10월)의 칸 모양 3가지를 줄마다 가져옴 — H=1일(목) 평일 · K=4일(일) 일요일·공휴일(빨간 글씨·주황 칠) · Q=10일(토) 토요일(파란 칠·검정 글씨)
   // 예전엔 J(3일 토·개천절) 색을 모든 주말에 칠해서 토요일이 빨갛게, 틀에서 공휴일이던 날은 평일인데도 빨간 글씨가 남았음
-  // v127: 토·일 색을 세원 파일과 똑같이 통일 — 토요일 하늘색(CCFFFF)·검정 글씨, 일요일·공휴일 살구색(FFCC99)·빨간 글씨 (사용자 12-01 "색상은 전부 통일")
+  // v127: 토·일 색을 세원 파일과 똑같이 통일 — 토요일 하늘색(v142부터 D9E1F2)·검정 글씨, 일요일·공휴일 살구색(FFCC99)·빨간 글씨 (사용자 12-01 "색상은 전부 통일")
   const addFill=rgb=>{const fe=SD.q('fills'),f=SD.d.createElementNS(SD.ns,'fill'),pf=SD.d.createElementNS(SD.ns,'patternFill'),fg=SD.d.createElementNS(SD.ns,'fgColor'),bg=SD.d.createElementNS(SD.ns,'bgColor');pf.setAttribute('patternType','solid');fg.setAttribute('rgb',rgb);bg.setAttribute('indexed','64');pf.appendChild(fg);pf.appendChild(bg);f.appendChild(pf);fe.appendChild(f);fe.setAttribute('count',fe.children.length);return String(fe.children.length-1)};
-  const UF={b:addFill('FFCCFFFF'),r:addFill('FFFFCC99')};
+  const UF={b:addFill('FFD9E1F2'),r:addFill('FFFFCC99')};
   const fc2=new Map(),restyle=(s,ps,cls)=>{s=s||'0';ps=ps||'0';const k=s+'|'+ps+'|'+cls;if(fc2.has(k))return fc2.get(k);const xf=SD.xfs[+s],px=SD.xfs[+ps];if(!xf||!px){fc2.set(k,s);return s}
     let fi=px.getAttribute('fillId')||'0';const fo=px.getAttribute('fontId')||'0';if(fi!=='0'&&UF[cls])fi=UF[cls];if((xf.getAttribute('fillId')||'0')===fi&&(xf.getAttribute('fontId')||'0')===fo){fc2.set(k,s);return s}
     const n=xf.cloneNode(true);n.setAttribute('fillId',fi);n.setAttribute('fontId',fo);n.setAttribute('applyFill','1');n.setAttribute('applyFont','1');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);fc2.set(k,id);return id};
@@ -4183,19 +4188,23 @@ function swpLines(im){const{w,h,d}=im,cc=new Int32Array(w),rc=new Int32Array(h);
 const swpN=s=>{s=String(s||'').replace(/[^\d.]/g,'');if(!s)return 0;let v=parseFloat(s);if(!/\./.test(s)&&v>=100)v/=100;return isFinite(v)?v:0};
 const swpT=s=>{const m=String(s||'').replace(/[^\d:]/g,'').match(/(\d{1,2}):?(\d{2})$/);return m&&+m[1]<30&&+m[2]<60?`${m[1].padStart(2,'0')}:${m[2]}`:''};
 const SWP_F=[['work',7,'근로'],['ot',8,'연장'],['night',9,'야간'],['hol',10,'휴일'],['late',13,'지각'],['early',14,'조퇴'],['go',15,'외출'],['oth',17,'잔업시간']];
-async function swpPage(im,num,kor){const Lr=swpLines(im),V=Lr.V,HL=Lr.H;if(V.length!==19||HL.length<4)return{bad:`표 칸을 못 찾음(세로선 ${V.length}개)`};
-  const df=[];for(let i=1;i<HL.length;i++){const x=HL[i]-HL[i-1];if(x>20&&x<60)df.push(x)}df.sort((a,b)=>a-b);const pitch=df[df.length>>1]||37,f=HL[0],l=HL[HL.length-1],n=Math.round((l-f)/pitch);if(n<3)return{bad:'줄을 못 찾음'};
+async function swpPage(im,num,kor){const Lr=swpLines(im),V=Lr.V,HL=Lr.H;if(V.length!==19||HL.length<4)return{bad:'이 쪽은 표 모양을 못 찾았습니다. 스캔이 비뚤어졌거나 다른 서류일 수 있어요.'};
+  const df=[];for(let i=1;i<HL.length;i++){const x=HL[i]-HL[i-1];if(x>20&&x<60)df.push(x)}df.sort((a,b)=>a-b);const pitch=df[df.length>>1]||37,f=HL[0],l=HL[HL.length-1],n=Math.round((l-f)/pitch);if(n<3)return{bad:'이 쪽은 표의 줄을 못 찾았습니다. 스캔이 흐리거나 비뚤어졌을 수 있어요.'};
   const H=[];for(let k=0;k<=n;k++){const e=f+k*(l-f)/n,near=HL.find(v=>Math.abs(v-e)<8);H.push(near??Math.round(e))}
   const cell=async(r,c,wk)=>{const x0=V[c]+4,x1=V[c+1]-3,y0=H[r]+4,y1=H[r+1]-3,W=x1-x0,Hh=y1-y0;if(W<4||Hh<4)return'';let ink=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(im.d[y*im.w+x]<130)ink++;if(ink<12)return'';
     const cv=document.createElement('canvas');cv.width=W+16;cv.height=Hh+16;const cx=cv.getContext('2d');const id=cx.createImageData(cv.width,cv.height);id.data.fill(255);
     for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const v=im.d[(y0+y)*im.w+x0+x],o=((y+8)*cv.width+x+8)*4;id.data[o]=id.data[o+1]=id.data[o+2]=v}cx.putImageData(id,0,0);const{data}=await wk.recognize(cv);return String(data.text||'').trim()};
   const rawName=await cell(1,1,kor),id=(await cell(1,0,num)).replace(/\D/g,'');const name=rawName.replace(/[\(（\[{『].*$/,'').replace(/[^가-힣0-9]/g,'');
-  const rows=[],last=n-1;for(let r=1;r<last;r++){const dt=await cell(r,2,num),m=dt.replace(/\D/g,'').match(/(\d{2})$/);const o={r,dr:m?+m[1]:0,kind:(await cell(r,4,kor)).replace(/[^가-힣]/g,''),in:swpT(await cell(r,5,num)),out:swpT(await cell(r,6,num))};
+  // v142: 맨 아래 합계 줄 = 글자가 있는 마지막 줄 (표 밑에 선이 더 잡혀 빈 줄을 합계로 읽던 문제, 예츠슬라와 4쪽)
+  const inkRow=r=>{let k=0;for(let c=5;c<=17;c++){const x0=V[c]+4,x1=V[c+1]-3,y0=H[r]+4,y1=H[r+1]-3;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(im.d[y*im.w+x]<130)k++}return k};let last=n-1;while(last>2&&inkRow(last)<12)last--;
+  const rows=[];for(let r=1;r<last;r++){const dt=await cell(r,2,num),m=dt.replace(/\D/g,'').match(/(\d{2})$/);const o={r,dr:m?+m[1]:0,kind:(await cell(r,4,kor)).replace(/[^가-힣]/g,''),in:swpT(await cell(r,5,num)),out:swpT(await cell(r,6,num))};
     for(const[k,c]of SWP_F)o[k]=swpN(await cell(r,c,num));rows.push(o)}
   // 날짜: 줄 번호와 읽은 날짜로 첫 날을 정함(많이 나온 값)
   const vote={};rows.forEach((o,i)=>{if(o.dr>=1&&o.dr<=31){const k=o.dr-i;vote[k]=(vote[k]||0)+1}});const d0=+Object.entries(vote).sort((a,b)=>b[1]-a[1])[0]?.[0]||1;rows.forEach((o,i)=>{o.d=d0+i;delete o.r;delete o.dr});
-  const tot={};for(const[k,c]of SWP_F)tot[k]=swpN(await cell(last,c,num));const chk=SWP_F.filter(([k])=>Math.abs(rows.reduce((a,o)=>a+o[k],0)-tot[k])>0.01).map(([k,,lb])=>`${lb} 날짜 합 ${+rows.reduce((a,o)=>a+o[k],0).toFixed(2)} ≠ 합계 줄 ${tot[k]}`);
-  return{id,name,raw:rawName,rows,tot,chk}}
+  const tot={};for(const[k,c]of SWP_F)tot[k]=swpN(await cell(last,c,num));const sum=k=>+rows.reduce((a,o)=>a+o[k],0).toFixed(2);
+  const totMiss=SWP_F.every(([k])=>!tot[k])&&SWP_F.some(([k])=>sum(k)>0),badK=totMiss?[]:SWP_F.filter(([k])=>Math.abs(sum(k)-tot[k])>0.01).map(([k])=>k);
+  const chk=totMiss?['PDF 맨 아래 합계 줄을 못 읽었습니다. 날짜별 숫자는 읽었으니 아래 비교는 그대로 보시면 됩니다.']:SWP_F.filter(([k])=>badK.includes(k)).map(([k,,lb])=>`${lb}: 날짜별로 더하면 ${sum(k)}시간인데 맨 아래 합계는 ${tot[k]}시간 → 숫자 하나를 잘못 읽었을 수 있어요. PDF를 보고 확인해 주세요.`);
+  return{id,name,raw:rawName,rows,tot,chk,totMiss,badK}}
 async function swpRead(file,onProg){await swpLibs();const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   const num=await Tesseract.createWorker('eng',1,IDR_LIB.tessOpt);await num.setParameters({tessedit_char_whitelist:'0123456789.:',tessedit_pageseg_mode:'7'});
   const kor=await Tesseract.createWorker('kor',1,IDR_LIB.tessOpt);await kor.setParameters({tessedit_pageseg_mode:'7'});const out=[];
@@ -4228,9 +4237,9 @@ function swpTab(R){const C=swpCompare(R),W='일월화수목금토',f2=v=>v?(+v).
   const up=`<div class="py-bar"><label class="primary sm sw-imp">${C?'다른 PDF 올리기':'삼우 근태 PDF 올리기'}<input type="file" id="swPdfIn" accept=".pdf,application/pdf" class="hidden"></label>${swpBusy?`<span class="ml-msg">${esc(swpProg||'읽는 중…')}</span>`:''}${C?`<span>${esc(C.D.file||'')} · ${C.D.people.length}장 · ${esc(C.D.at||'')}</span>`:''}</div>`;
   if(!C)return`<p class="py-help">삼우에서 받은 「기간별 개인 근태 현황」 스캔 PDF(${pl}공장, ${+swB.ym.slice(5)}월)를 올리면 글자를 읽어서 이 근태표와 날마다 맞춰 봅니다. 한 장에 1~2초쯤 걸립니다. 스캔이라 숫자를 잘못 읽을 수 있어, 각 사람 합계 줄과 날짜별 숫자를 더한 값이 다르면 「확인 필요」로 알려 드립니다.</p>${up}`;
   const open=C.rows.filter(x=>!x.pick).length,pairs=((swPref().pdfPair||{})[pl])||{};
-  const sumT=`<div class="py-wrap"><table class="py-list"><thead><tr><th>PDF 이름</th><th>근태표 이름</th><th>근무일<br><small>삼우/우리</small></th><th>연장</th><th>휴일</th><th>야간</th><th>지각조퇴</th><th>글자 읽기</th></tr></thead><tbody>${C.ppl.map(x=>{if(x.noPdf)return`<tr><td class="ng">PDF에 없음</td><td><b>${esc(x.t.e.name)}</b><small>${esc(x.t.s.name)}</small></td><td colspan="6"></td></tr>`;const pp=x.pp;if(pp.bad)return`<tr><td class="ng">${pp.page}쪽</td><td colspan="7" class="ng">${esc(pp.bad)}</td></tr>`;
+  const sumT=`<div class="py-wrap"><table class="py-list"><thead><tr><th>PDF 이름</th><th>근태표 이름</th><th>근무일<br><small>삼우/우리</small></th><th>연장</th><th>휴일</th><th>야간</th><th>지각조퇴</th><th>PDF 읽기</th></tr></thead><tbody>${C.ppl.map(x=>{if(x.noPdf)return`<tr><td class="ng">PDF에 없음</td><td><b>${esc(x.t.e.name)}</b><small>${esc(x.t.s.name)}</small></td><td colspan="6"></td></tr>`;const pp=x.pp;if(pp.bad)return`<tr><td class="ng">${pp.page}쪽</td><td colspan="7" class="ng">${esc(pp.bad)}</td></tr>`;
     const c=(k)=>{const a=+x.S.pdf[k].toFixed(2),b=x.t?+x.S.our[k].toFixed(2):'';return`<td class="${x.t&&Math.abs(a-b)>0.01?'ng':''}">${a} / ${b}</td>`};
-    return`<tr><td><b>${esc(pp.name||'?')}</b><small>${pp.page}쪽 · ${esc(pp.id||'')}</small></td><td>${x.t?`<b>${esc(x.t.e.name)}</b>`:''}<select data-swpdfpair="${esc(pp.id||pp.name)}"><option value="">${x.t?'(자동)':'(못 찾음)'}</option>${R.emps.filter(t=>t.e.name).map(t=>`<option value="${esc(t.e.name)}"${pairs[pp.id||pp.name]===t.e.name?' selected':''}>${esc(t.e.name)}</option>`).join('')}</select></td>${['days','ot','hol','night','late'].map(c).join('')}<td class="${pp.chk.length?'ng':'ok'}">${pp.chk.length?'확인 필요: '+pp.chk.map(esc).join(', '):'합계 맞음'}</td></tr>`}).join('')}</tbody></table></div>`;
+    return`<tr><td><b>${esc(pp.name||'?')}</b><small>${pp.page}쪽 · ${esc(pp.id||'')}</small></td><td>${x.t?`<b>${esc(x.t.e.name)}</b>`:''}<select data-swpdfpair="${esc(pp.id||pp.name)}"><option value="">${x.t?'(자동)':'(못 찾음)'}</option>${R.emps.filter(t=>t.e.name).map(t=>`<option value="${esc(t.e.name)}"${pairs[pp.id||pp.name]===t.e.name?' selected':''}>${esc(t.e.name)}</option>`).join('')}</select></td>${['days','ot','hol','night','late'].map(c).join('')}<td class="${pp.chk.length&&!pp.totMiss?'ng':'ok'}">${pp.chk.length?(pp.totMiss?'':'<b>확인 필요</b><br>')+pp.chk.map(esc).join('<br>'):'합계 맞음'}</td></tr>`}).join('')}</tbody></table></div>`;
   const lab=(o,io)=>[o.st&&o.st!=='근무'?o.st:'',io,o.ot?`연장 ${f2(o.ot)}`:'',o.hol?`휴일 ${f2(o.hol)}`:'',o.night?`야간 ${f2(o.night)}`:'',o.late?`지각조퇴 ${f2(o.late)}`:''].filter(Boolean).join(' · ')||'(없음)';
   const io=x=>{const g=x.t.days[x.d];return g?`${g.rec.i.toTimeString().slice(0,5)}~${g.rec.o.toTimeString().slice(0,5)}`:''};
   const nL=C.rows.filter(x=>!x.pick&&x.diff.includes('지각조퇴 확인 필요')).length;const list=C.rows.length?`<div class="py-bar"><span>다른 날 ${C.rows.length}건 · 안 고른 것 ${open}건${nL?` · <b class="ng">지각조퇴 확인 필요 ${nL}건</b> (삼우와 지각·조퇴 시간이 달라 자동으로 안 바꿈)`:''}</span><button type="button" class="ghost sm" id="swPdfAll">남은 것 모두 삼우대로</button><button type="button" class="ghost sm" id="swPdfClear">고른 것 모두 풀기</button></div>
@@ -4243,8 +4252,8 @@ async function swpUpload(f){if(!f||swpBusy||!swB)return;swpBusy=true;swpProg='PD
   try{const people=await swpRead(f,(i,n)=>{swpProg=`${n}장 중 ${i}장째 읽는 중… (한 장 1~2초)`;if(swTab==='pdf')renderSwView()});const p=swPref();p.pdf=p.pdf||{};
     // 이 기기에는 최근 4달치만 둠
     const ks=Object.keys(p.pdf).filter(k=>k.startsWith(pl+'|')&&k!==pl+'|'+ym).sort();while(ks.length>3)delete p.pdf[ks.shift()];
-    p.pdf[pl+'|'+ym]={file:f.name,at:new Date().toLocaleString('ko-KR'),people};swSavePref(p);const bad=people.filter(x=>x.bad).length,chk=people.filter(x=>x.chk?.length).length;
-    swMsg(`삼우 PDF ${people.length}장을 읽었습니다.${bad?` 표를 못 찾은 쪽 ${bad}장.`:''}${chk?` 합계가 안 맞아 확인할 사람 ${chk}명.`:''}`)}catch(e){swMsg('PDF를 읽지 못했습니다: '+(e.message||e),true)}finally{swpBusy=false;swpProg=''}renderSwView()}
+    p.pdf[pl+'|'+ym]={file:f.name,at:new Date().toLocaleString('ko-KR'),people};swSavePref(p);const bad=people.filter(x=>x.bad).length,chk=people.filter(x=>x.chk?.length&&!x.totMiss).length;
+    swMsg(`삼우 PDF ${people.length}장을 읽었습니다.${bad?` 표를 못 찾은 쪽 ${bad}장.`:''}${chk?` 숫자를 잘못 읽었을 수 있어 확인할 사람 ${chk}명.`:''}`)}catch(e){swMsg('PDF를 읽지 못했습니다: '+(e.message||e),true)}finally{swpBusy=false;swpProg=''}renderSwView()}
 $('swView').addEventListener('change',e=>{const t=e.target;if(t.id==='swPdfIn'&&t.files[0]){const f=t.files[0];t.value='';swpUpload(f);return}
   if(t.dataset.swpdfpair!==undefined){const p=swPref(),pl=swB?.plant;p.pdfPair=p.pdfPair||{};const P=p.pdfPair[pl]=p.pdfPair[pl]||{};if(t.value)P[t.dataset.swpdfpair]=t.value;else delete P[t.dataset.swpdfpair];swSavePref(p);renderSwView()}});
 $('swView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!swB)return;const p=swPref();p.pdfFix=p.pdfFix||{};
@@ -4322,7 +4331,7 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
   // 공휴일 유급 · 주휴 · 빠진 날 「?」
   const pdfAuto=[],pdfMap=swB.dh?new Map():swpMap(emps.filter(t=>t.e.name));emps.forEach(t=>{const e=t.e;if(!e.name)return;{const fx=p.pdfFix||{},keep=p.pdfKeep||{},z=v=>v===''||v==null?'':v,pp=pdfMap.get(t);for(let d=1;d<=last;d++){const k=`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`,o=swB.dh?null:fx[k];if(!t.s.cols.has(d))continue;
       // v137: 삼우 PDF가 있으면 연장(잔업)은 삼우 PDF대로 (사용자 결정: 삼우 규칙). 둘 다 출근한 날만, 「우리대로」 고른 날은 그대로
-      if(!o&&pp&&!keep[k]){const r=pp.rows.find(x=>x.d===d),c=String(t.v[0][d]??'');if(r&&swpState(r)==='근무'&&['주','야'].includes(c)&&r.ot<=12&&!(pp.chk||[]).some(x=>x.startsWith('연장'))){const was=+t.v[1][d]||0;if(Math.abs(was-r.ot)>0.01){set0(t,1,d,r.ot>0?r.ot:'');pdfAuto.push({t,d,from:was,to:r.ot,key:k})}}}
+      if(!o&&pp&&!keep[k]){const r=pp.rows.find(x=>x.d===d),c=String(t.v[0][d]??'');if(r&&swpState(r)==='근무'&&['주','야'].includes(c)&&r.ot<=12&&!(pp.badK?pp.badK.includes('ot'):(pp.chk||[]).some(x=>x.startsWith('연장')))){const was=+t.v[1][d]||0;if(Math.abs(was-r.ot)>0.01){set0(t,1,d,r.ot>0?r.ot:'');pdfAuto.push({t,d,from:was,to:r.ot,key:k})}}}
       if(!o)continue;set0(t,0,d,z(o.c));set0(t,1,d,z(o.ot));set0(t,2,d,z(o.sp));set0(t,3,d,z(o.spo));set0(t,4,d,z(o.night));set0(t,5,d,z(o.late))}}const after=d=>e.retire&&ymd(d)>e.retire,before=d=>e.hire&&ymd(d)<e.hire;
     for(let d=1;d<=last;d++){if(!t.s.cols.has(d))continue;const w=wdOf(d);if(w===0||w===6||!isHol(d)||after(d)||before(d))continue;const v=String(t.v[0][d]??'');if(v===''||v==='?')set0(t,0,d,'유급')}
     // v123: 공유달력 '결근' 일정 → 출근칸 무급 (가치업 출근 기록 없는 날만)
