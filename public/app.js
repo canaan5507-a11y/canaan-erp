@@ -4188,7 +4188,10 @@ function swpLines(im){const{w,h,d}=im,cc=new Int32Array(w),rc=new Int32Array(h);
 const swpN=s=>{s=String(s||'').replace(/[^\d.]/g,'');if(!s)return 0;let v=parseFloat(s);if(!/\./.test(s)&&v>=100)v/=100;return isFinite(v)?v:0};
 const swpT=s=>{const m=String(s||'').replace(/[^\d:]/g,'').match(/(\d{1,2}):?(\d{2})$/);return m&&+m[1]<30&&+m[2]<60?`${m[1].padStart(2,'0')}:${m[2]}`:''};
 const SWP_F=[['work',7,'근로'],['ot',8,'연장'],['night',9,'야간'],['hol',10,'휴일'],['late',13,'지각'],['early',14,'조퇴'],['go',15,'외출'],['oth',17,'잔업시간']];
-async function swpPage(im,num,kor){const Lr=swpLines(im),V=Lr.V,HL=Lr.H;if(V.length!==19||HL.length<4)return{bad:'이 쪽은 표 모양을 못 찾았습니다. 스캔이 비뚤어졌거나 다른 서류일 수 있어요.'};
+// v143: 세로선은 표 양 끝 사이의 정해진 비율 자리로 맞춤 — 선 하나가 흐려 안 잡히고 다른 선이 더 잡히면 칸이 한 칸씩 밀려 야간 값을 연장으로 읽던 문제(백스트샤드)
+const SWP_COLR=[0,.0727,.1618,.2565,.2908,.4019,.4479,.4937,.5394,.5852,.6312,.677,.7228,.7686,.8143,.8601,.906,.9516,1];
+function swpCols(D,w){if(D.length<2)return null;let best=null;for(let i=0;i<D.length;i++)for(let j=D.length-1;j>i;j--){const L=D[i],R=D[j],W=R-L;if(W<w*0.5)continue;const tol=Math.max(6,W*0.006);let hit=0;const V=SWP_COLR.map(r=>{const e=L+r*W,n=D.find(v=>Math.abs(v-e)<=tol);if(n!=null)hit++;return n??Math.round(e)});if(!best||hit>best.hit)best={hit,V}}return best&&best.hit>=12?best.V:null}
+async function swpPage(im,num,kor){const Lr=swpLines(im),HL=Lr.H,V=swpCols(Lr.V,im.w);if(!V||HL.length<4)return{bad:'이 쪽은 표 모양을 못 찾았습니다. 스캔이 비뚤어졌거나 다른 서류일 수 있어요.'};
   const df=[];for(let i=1;i<HL.length;i++){const x=HL[i]-HL[i-1];if(x>20&&x<60)df.push(x)}df.sort((a,b)=>a-b);const pitch=df[df.length>>1]||37,f=HL[0],l=HL[HL.length-1],n=Math.round((l-f)/pitch);if(n<3)return{bad:'이 쪽은 표의 줄을 못 찾았습니다. 스캔이 흐리거나 비뚤어졌을 수 있어요.'};
   const H=[];for(let k=0;k<=n;k++){const e=f+k*(l-f)/n,near=HL.find(v=>Math.abs(v-e)<8);H.push(near??Math.round(e))}
   const cell=async(r,c,wk)=>{const x0=V[c]+4,x1=V[c+1]-3,y0=H[r]+4,y1=H[r+1]-3,W=x1-x0,Hh=y1-y0;if(W<4||Hh<4)return'';let ink=0;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(im.d[y*im.w+x]<130)ink++;if(ink<12)return'';
