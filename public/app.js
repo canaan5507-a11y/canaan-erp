@@ -4062,7 +4062,7 @@ function swPeople(plant,ym){const out=[],dh=swIsDh(plant),site=dh?'대한전선'
     const nm=swNorm(g.name),e=employees.find(x=>siteOf(x)===site&&swNorm(x.name)===nm)||(dh?null:employees.find(x=>String(siteOf(x)).startsWith('삼우')&&swNorm(x.name)===nm));
     const td=String(e?.termination_date||'').slice(0,10),ed=td&&td<=end?td:''; // v127: 직원 퇴사일 칸은 termination_date (예전엔 없는 end_date를 봐서 퇴사자도 퇴사 뒤 날짜가 「?」였음)
     const st=((swPref().set||{})[plant]||{})[nm]||{},korGuess=e?!String(e.visa||'').trim():/^[가-힣]{3}$/.test(g.name)&&/^[김이박최정강조윤장임한오서신권황안송류유홍전고문양손배백허남심노하곽성차주우구민진나엄원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용예봉경사부황보]/.test(g.name);
-    out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):((/슬리터/.test(g.dept||'')&&!/슬리터/.test(e?.department||''))?swDeptClean(g.dept):(String(e?.department||'').trim()||swDeptClean(g.dept))),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||swNum(e?.hourly_wage)||g.wage||'',emp:!!e,
+    out.push({name:g.name,dept:dh?dhDeptName(e?.department||g.dept||g.title):st.dept||(((swPref().dg||{})[plant]||{})[nm]||{}).d||((/슬리터/.test(g.dept||'')&&!/슬리터/.test(e?.department||''))?swDeptClean(g.dept):(String(e?.department||'').trim()||swDeptClean(g.dept))),hire:e?.hire_date?String(e.hire_date).slice(0,10):'',end:ed,gender:swGender(e?.gender),wage:+st.g||swNum(e?.hourly_wage)||g.wage||'',emp:!!e,
       kor:st.kor??korGuess,dorm:st.dorm??true,aa:+st.aa||0,ac:+st.ac||0,h:+st.h||0,set:!!Object.keys(st).length})});
   out.sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));return out}
 async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);const res=await fetch(`tpl/${dh?'daehan':'samwoo'+plant}.xlsx?v=erp127`);if(!res.ok)throw new Error('기본 틀을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
@@ -4121,10 +4121,10 @@ function dgLeaveAccrual(hire,retire){const by={};if(!hire||!retire||retire<hire)
 async function dgImport(f,plant){await pyZipLib();const sh=await pyRows(f),s=sh[0];if(!s)throw new Error('시트를 못 읽었습니다.');const rows=s.rows||[];
   let hr=-1,H=[];for(let i=0;i<Math.min(rows.length,10);i++){const r=(rows[i]||[]).map(v=>String(v??'').replace(/\s+/g,''));if(r.includes('성명')&&r.includes('시급')){hr=i;H=r;break}}
   if(hr<0)throw new Error('도급직 급여 파일 모양이 아닙니다. (성명·시급 칸이 있는 첫 시트)');
-  const c=k=>H.indexOf(k),cN=c('성명'),cW=c('시급'),cV=c('나이프수당'),cU=c('우수수당'),pl=(/당진\s*1|1\s*공장/.test(s.name+f.name)?'1':/당진\s*2|2\s*공장/.test(s.name+f.name)?'2':plant);
+  const c=k=>H.indexOf(k),cN=c('성명'),cW=c('시급'),cV=c('나이프수당'),cU=c('우수수당'),cD=c('부서'),pl=(/당진\s*1|1\s*공장/.test(s.name+f.name)?'1':/당진\s*2|2\s*공장/.test(s.name+f.name)?'2':plant);
   const p=swPref();p.dg=p.dg||{};const P=p.dg[pl]=p.dg[pl]||{};let n=0;
   for(let i=hr+1;i<rows.length;i++){const r=rows[i]||[],nm=String(r[cN]??'').trim();if(/총|합\s*계/.test(nm))break;if(!nm||/^[\d.]+$/.test(nm))continue;const w=swNum(r[cW]);if(!w)continue;
-    P[swNorm(nm)]={w,v:cV>=0?swNum(r[cV]):0,u:cU>=0?swNum(r[cU]):0};n++}
+    P[swNorm(nm)]={w,v:cV>=0?swNum(r[cV]):0,u:cU>=0?swNum(r[cU]):0,d:cD>=0?swDeptClean(r[cD]):''};n++}
   swSavePref(p);return{n,plant:pl}}
 async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const plant=swB.plant||swPlantNow(),R=swRes,Y=R.Y,M=R.M,last=R.last,MM=String(M).padStart(2,'0'),ym=swB.ym,mS=ym+'-01',mE=`${ym}-${String(last).padStart(2,'0')}`;
   const res=await fetch('tpl/samwoo-dogeup.xlsx?v=erp132b');if(!res.ok)throw new Error('도급직 틀 파일을 불러오지 못했습니다.');
@@ -4138,7 +4138,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
       const st=SET[nm]||{},g=gp.get(nm),kor=st.kor??g?.kor??(emp?!String(emp.visa||'').trim():false),dg=DG[nm];
       let w=dg?.w||0;if(!w){w=+st.g||g?.wage||swNum(emp?.hourly_wage)||10320;wf.push(`${e.name}(${w}원${kor?', 한국인 도급 시급 확인':''})`)}
       if(qn)warn.push(`${e.name}: 「?」 ${qn}일은 일 안 한 날로 뺌`);
-      return{name:e.name,dept:e.dept,hire:e.hire||'',retire:e.retire&&e.retire<=mE?e.retire:'',w,G:Math.max(0,span-off),lv,kor,dorm:st.dorm??g?.dorm??true,
+      return{name:e.name,dept:DG[nm]?.d||SET[nm]?.dept||e.dept,hire:e.hire||'',retire:e.retire&&e.retire<=mE?e.retire:'',w,G:Math.max(0,span-off),lv,kor,dorm:st.dorm??g?.dorm??true,
         ot:sum(1),nt:sum(4),wk:sum(2)+spo,spo,late:sum(5),knife:dg?.v||+st.aa||0,best:dg?.u||0}}).sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));
   if(ppl.length>31)throw new Error(`사람이 ${ppl.length}명이라 도급직 틀(31명)보다 많습니다.`);
   const dot=s=>s?s.slice(0,10).replace(/-/g,'.'):'',v=n=>n?+(+n).toFixed(2):'';
@@ -4171,7 +4171,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
 async function swImportSet(f,plant){await pyZipLib();const zip=await JSZip.loadAsync(await f.arrayBuffer()),{path}=await swPaths(zip),BN='청구내역서(생산직)';if(!path[BN])throw new Error('청구내역서(생산직) 시트가 없는 파일입니다.');
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),x=new PyXS(await zip.file(path[BN]).async('string')),V=ref=>swCellV(x,ref,sst),p=swPref();p.set=p.set||{};const P=p.set[plant]=p.set[plant]||{};let n=0;
   for(let r=8;r<200;r++){const a=String(V('A'+r)??'').trim();if(/합계|소계/.test(a))break;const nm=String(V('C'+r)??'').trim();if(!nm)continue;const g=+V('G'+r)||0,ae=+V('AE'+r)||0,fe=[...x.cell('AE'+r).children].find(c=>c.localName==='f')?.textContent||'';
-    P[swNorm(nm)]={kor:/209\s*\/\s*12/.test(fe)||(g>0&&Math.abs(ae-g*209/12)<1),dorm:+V('AD'+r)>0||/100000/.test([...x.cell('AD'+r).children].find(c=>c.localName==='f')?.textContent||''),aa:+V('AA'+r)||0,ac:+V('AC'+r)||0,h:+V('H'+r)||0,g};n++}
+    P[swNorm(nm)]={kor:/209\s*\/\s*12/.test(fe)||(g>0&&Math.abs(ae-g*209/12)<1),dorm:+V('AD'+r)>0||/100000/.test([...x.cell('AD'+r).children].find(c=>c.localName==='f')?.textContent||''),aa:+V('AA'+r)||0,ac:+V('AC'+r)||0,h:+V('H'+r)||0,g,dept:swDeptClean(V('B'+r))};n++}
   swSavePref(p);return n}
 let swGenNext=null;async function swGen(ym){if(!swG)return;if(swGenBusy){swGenNext=ym||'';return}swGenBusy=true;const plant=swPlantNow();swMsg('기본 틀에 가치업 사람을 넣는 중…');
   try{swB=await swMakeBook(plant,ym||swAutoYm(plant));swB.label=`✓ 기본 틀로 만듦 · ${swIsDh(plant)?'대한전선 '+DH_TEAM[plant]:'삼우 '+plant+'공장'} ${+swB.ym.slice(5)}월 · ${swB.genPeople.length}명`;$('swNameB').textContent=swB.label;swMsg('')}catch(e){swMsg(e.message||String(e),true)}finally{swGenBusy=false}if(swGenNext!=null){const n=swGenNext;swGenNext=null;return swGen(n||swB?.ym)}renderSwView()}
