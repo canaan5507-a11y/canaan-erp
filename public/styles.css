@@ -2082,3 +2082,28 @@ body.site-locked .iv-nav{display:none!important}
   body.print-sws .sws-slip{box-shadow:none;width:auto;break-after:page;page-break-after:always;padding:0}
   body.print-sws .sws-slip:last-child{break-after:auto;page-break-after:auto}
 }
+/* v172: 삼우 명세서 근무표 */
+.sws-days{border-collapse:collapse;table-layout:fixed;width:100%;font-size:10.5px;margin-top:-1px}
+.sws-days col.lb{width:70px}
+.sws-days th,.sws-days td{border:1px solid #777;height:18px;padding:0;text-align:center;white-space:nowrap;overflow:hidden}
+.sws-days th{background:#fff;font-weight:400}.sws-days tr.hd th{background:#ccecff}.sws-days tr.hd td{font-weight:700}
+.sws-days td.sat{background:#dce6f1}.sws-days td.sun{background:#fce4d6}.sws-days tr.hd td.sun,.sws-days tr:nth-child(3) td.sun{color:#e00}
+.sws-days td.no{background:#f1f5f9}
+/* v172: 삼우 기숙사(방별)·가불 탭 */
+.sws-ph0{color:#94a3b8;font-size:11px}
+.swd-t td.nm input{text-align:left;font-weight:600;min-width:110px}
+.swd-mem{white-space:normal!important;min-width:280px}
+.swd-chip{display:inline-flex;align-items:center;gap:2px;background:#e0e7ff;color:#3730a3;border-radius:10px;padding:1px 2px 1px 8px;margin:2px 4px 2px 0;font-size:12px}
+.swd-chip.gone{background:#fee2e2;color:#991b1b}
+.swd-chip input.swd-d{width:46px;border:0;border-radius:6px;background:rgba(255,255,255,.7);font:inherit;font-size:11px;padding:1px 3px;text-align:center}
+.swd-chip input.swd-d:not(:placeholder-shown){background:#fef3c7;color:#92400e}
+.swd-x{border:0;background:transparent;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 4px}
+.swd-add{font:inherit;font-size:12px;border:1px dashed #93c5fd;border-radius:8px;color:#1d4ed8;background:#fff;padding:1px 4px}
+.swd-del{font-size:11.5px;border:1px solid #fecaca;color:#b91c1c;background:#fff;border-radius:6px;padding:1px 6px;cursor:pointer}
+.sws-ded tfoot td{font-weight:700;background:#f8fafc}
+.swa-form input,.swa-form select{font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px}
+.swa-cols{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}.swa-cols>div{flex:1;min-width:320px}
+.swa-cols h4{margin:4px 0 6px;font-size:13px}
+.swa-t{min-width:0}.swa-t tr.miss td{background:#fee2e2}
+.swa-del{font-size:11.5px;border:0;background:transparent;color:#94a3b8;cursor:pointer}.swa-del:hover{color:#b91c1c}
+.sws-t td.sm{font-size:10.5px;letter-spacing:-.4px;padding:0 1px}
