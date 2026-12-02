@@ -4223,15 +4223,15 @@ async function dgImport(f,plant){await pyZipLib();const sh=await pyRows(f),s=sh[
   /* v161: 파일 이름의 「N월」로 그 파일의 달을 정함 → 사람별 그 달 금액(퇴직금 3개월 평균임금용)을 dgHist에 모음. 시급·부서·메모는 가장 최근 달 파일 것만 씀 */
   const fm=+((f.name.match(/(\d{1,2})\s*월/)||[])[1]||0),cur=swB?.ym||swYmd(new Date()).slice(0,7);let fym='';if(fm>=1&&fm<=12){let y=+cur.slice(0,4);if(`${y}-${String(fm).padStart(2,'0')}`>cur)y--;fym=`${y}-${String(fm).padStart(2,'0')}`}
   p.dgYm=p.dgYm||{};const newest=!fym||!p.dgYm[pl]||fym>=p.dgYm[pl];if(fym&&newest)p.dgYm[pl]=fym;
-  p.dgHist=p.dgHist||{};const HI=p.dgHist[pl]=p.dgHist[pl]||{},hc=k=>H.indexOf(k),HK={G:'총근무일',H:'기본급',J:'연장수당',L:'심야수당',N:'주말수당',P:'공제수당',Q:'만근상여',V:'나이프수당',W:'우수수당'};
+  p.dgHist=p.dgHist||{};const HI=p.dgHist[pl]=p.dgHist[pl]||{},hc=k=>H.indexOf(k),HK={G:'총근무일',H:'기본급',J:'연장수당',L:'심야수당',N:'주말수당',P:'공제수당',Q:'만근상여',R:'안분상여',V:'나이프수당',W:'우수수당'};
   for(let i=hr+1;i<rows.length;i++){const r=rows[i]||[],nm=String(r[cN]??'').trim();if(/총|합\s*계/.test(nm))break;if(!nm||/^[\d.]+$/.test(nm))continue;const w=swNum(r[cW]);if(!w)continue;
-    if(fym){const o={w};Object.entries(HK).forEach(([k,h])=>{const c=hc(h);o[k]=c>=0?Math.round(swNum(r[c])):0});(HI[swNorm(nm)]=HI[swNorm(nm)]||{})[fym]=o}
+    if(fym){const o={w,src:'file'};Object.entries(HK).forEach(([k,h])=>{const c=hc(h);o[k]=c>=0?Math.round(swNum(r[c])):0});(HI[swNorm(nm)]=HI[swNorm(nm)]||{})[fym]=o}
     if(newest)P[swNorm(nm)]={w,v:cV>=0?swNum(r[cV]):0,u:cU>=0?swNum(r[cU]):0,d:cD>=0?swDeptClean(r[cD]):''};n++}
   let mc=0;try{const zip=await JSZip.loadAsync(await f.arrayBuffer()),{path}=await swPaths(zip),sp=path[s.name];if(sp){const r0=s.r0||0,list=await xlReadComments(zip,sp);
     const nmAt=R=>{const v=String((rows[R-1-r0]||[])[cN]??'').trim();return v&&!/^[\d.]+$/.test(v)&&!/총|합\s*계/.test(v)?swNorm(v):''};const M=xlMemoSplit(list,hr+2+r0,nmAt);if(newest){p.dgMemo=p.dgMemo||{};p.dgMemo[pl]=M;mc=list.length}}}catch(e){console.warn('memo',e)}
   swSavePref(p);return{n,plant:pl,mc,ym:fym,newest}}
 // ===== v161: 도급직 퇴직금 정산 시트 — 1년 이상 일하고 이번 달 퇴사한 사람마다 「이름 퇴직금」 + 「표지 (퇴직금)」 (10월 파일 루슬란 시트 모양 그대로) =====
-// 평균임금 = 퇴사일 전 3개월(첫 달은 날짜만큼 ÷30×일수, 파일과 같음): 기본급(H)·연장근로수당(연장J+심야L+주말N)·기타수당(만근상여Q+나이프V+우수W)·공제(−P). 이번 달은 이 파일 값, 지난달들은 「지난달 도급직 파일」로 가져온 값(dgHist)
+// 평균임금 = 퇴사일 전 3개월(첫 달은 날짜만큼 ÷30×일수, 파일과 같음): 기본급(H)·연장근로수당(연장J+심야L+주말N)·기타수당(만근상여Q+한국인 상여R+나이프V+우수W)·공제(−P). 이번 달은 이 파일 값, 지난달들은 「지난달 도급직 파일」로 가져온 값(dgHist)
 async function xlAddSheet(zip,name,xml,after,drawingXml){const files=Object.keys(zip.files);let n=1;while(files.includes(`xl/worksheets/sheet${n}.xml`))n++;const sp=`xl/worksheets/sheet${n}.xml`;
   let wbx=await zip.file('xl/workbook.xml').async('string'),rel=await zip.file('xl/_rels/workbook.xml.rels').async('string'),ct=await zip.file('[Content_Types].xml').async('string');
   let rid=`rIdS${n}`;while(rel.includes(`Id="${rid}"`))rid+='x';const ids=[...wbx.matchAll(/sheetId="(\d+)"/g)].map(m=>+m[1]),sid=Math.max(0,...ids)+1;
@@ -4245,7 +4245,7 @@ async function xlAddSheet(zip,name,xml,after,drawingXml){const files=Object.keys
   zip.file(sp,xml);zip.file('xl/workbook.xml',wbx);zip.file('xl/_rels/workbook.xml.rels',rel);zip.file('[Content_Types].xml',ct);return sp}
 async function dgRetireSheets(zip,{x,ppl,plant,Y,M,ym,warn,p}){
   {/* 이번 달 금액도 모아 둠 → 다음 달부터 지난달 파일 안 넣어도 퇴직금 계산에 씀 (중간저장에도 들어감) */const g=ref=>{const e=[...x.cell(ref).children].find(k=>k.localName==='v');return e?Math.round(+e.textContent||0):0};
-    p.dgHist=p.dgHist||{};const HI=p.dgHist[plant]=p.dgHist[plant]||{};ppl.forEach((o,i)=>{const r=2+i;(HI[swNorm(o.name)]=HI[swNorm(o.name)]||{})[ym]={w:o.w,G:o.G,H:g('H'+r),J:g('J'+r),L:g('L'+r),N:g('N'+r),P:g('P'+r),Q:g('Q'+r),V:g('V'+r),W:g('W'+r)}});swSavePref(p)}
+    p.dgHist=p.dgHist||{};const HI=p.dgHist[plant]=p.dgHist[plant]||{};ppl.forEach((o,i)=>{const r=2+i,hn=HI[swNorm(o.name)]=HI[swNorm(o.name)]||{};if(hn[ym]?.src==='file')return;/* v164: 실제 파일에서 넣은 값이 있으면 ERP 계산값으로 덮지 않음 */hn[ym]={w:o.w,G:o.G,H:g('H'+r),J:g('J'+r),L:g('L'+r),N:g('N'+r),P:g('P'+r),Q:g('Q'+r),R:g('R'+r),V:g('V'+r),W:g('W'+r)}});swSavePref(p)}
   const tg=ppl.map((o,i)=>({o,r:2+i})).filter(({o})=>o.retire&&o.hire&&dgAddM(o.hire,12)<=dgAddM(o.retire,0)&&(Date.parse(o.retire)-Date.parse(o.hire))/864e5+1>=365);if(!tg.length)return;
   const [t1,t2,t3]=await Promise.all(['samwoo-retire-sheet.xml','samwoo-retire-cover.xml','samwoo-retire-cover-drawing.xml'].map(f=>fetch('tpl/'+f+'?v=erp161').then(r=>{if(!r.ok)throw new Error('퇴직금 틀 파일을 불러오지 못했습니다.');return r.text()})));
   const gv=ref=>{const e=[...x.cell(ref).children].find(k=>k.localName==='v');return e?Math.round(+e.textContent||0):0};
@@ -4258,10 +4258,10 @@ async function dgRetireSheets(zip,{x,ppl,plant,Y,M,ym,warn,p}){
     while(a<=o.retire){const y=+a.slice(0,4),m=+a.slice(5,7),last=new Date(y,m,0).getDate(),me=`${a.slice(0,7)}-${String(last).padStart(2,'0')}`,b=me<o.retire?me:o.retire;segs.push({ym:a.slice(0,7),a,b,days:+b.slice(8)-+a.slice(8)+1,full:a.endsWith('-01')&&b===me,last});a=swYmd(new Date(y,m,1))}
     const cols=segs.length===4?['C','D','F','H']:['D','F','H'].slice(3-segs.length),miss=[];
     segs.forEach((g,i)=>{const c=cols[i];if(!c)return;sx.set(c+'15',`${yy(g.a)}.${mmdd(g.a)}~${mmdd(g.b)}`);sx.set(c+'16',g.days);
-      let v=null;if(g.ym===ym)v={H:gv('H'+r),J:gv('J'+r),L:gv('L'+r),N:gv('N'+r),P:gv('P'+r),Q:gv('Q'+r),V:gv('V'+r),W:gv('W'+r)};else v=(HI[nm]||{})[g.ym]||null;
+      let v=null;if(g.ym===ym)v={H:gv('H'+r),J:gv('J'+r),L:gv('L'+r),N:gv('N'+r),P:gv('P'+r),Q:gv('Q'+r),R:gv('R'+r),V:gv('V'+r),W:gv('W'+r)};else v=(HI[nm]||{})[g.ym]||null;
       if(!v){miss.push(+g.ym.slice(5)+'월');return}
       const part=i===0&&!g.full&&g.a.slice(8)!=='01'/* v163: ÷30×일수는 3개월 맨 앞 중간부터인 달만. 퇴사한 달은 그 달 급여(이미 근무일만큼) 그대로 — 김용신 11월이 또 ÷30×6 되던 것 */,wrap=e=>part?`INT((${e})/30*${g.days})`:e,terms=a2=>a2.filter(n=>n).join('+')||'0';
-      const base=v.H||0,ot=terms([v.J,v.L,v.N]),etc=terms([v.Q,v.V,v.W]),ded=v.P?`-${v.P}`:'';
+      const base=v.H||0,ot=terms([v.J,v.L,v.N]),etc=terms([v.Q,v.R,v.V,v.W])/* v164: 한국인 상여(R 안분상여)도 기타수당에 (사용자 12-02 「상여 해줘」) */,ded=v.P?`-${v.P}`:'';
       if(part){sx.set(c+'17','',wrap(base));sx.set(c+'18','',wrap(ot));sx.set(c+'19','',wrap(etc));if(ded)sx.set(c+'20','',wrap(ded))}
       else{sx.set(c+'17',base);sx.set(c+'18','',ot);sx.set(c+'19','',etc);if(ded)sx.set(c+'20',-v.P)}});
     if(miss.length)warn.unshift(`⚠ ${o.name} 퇴직금: ${miss.join('·')} 금액이 없어 비워 뒀습니다 — 「지난달 도급직 파일」에 그 달 도급직 파일을 넣고 다시 받으면 채워집니다.`);
