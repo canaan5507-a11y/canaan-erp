@@ -4206,6 +4206,7 @@ async function swpRead(file,onProg){await swpLibs();const doc=await pdfjsLib.get
 function swpMatch(pp,emps,pairs){const k=pairs[pp.id||pp.name];if(k){const t=emps.find(t=>t.e.name===k);if(t)return t}const N=s=>swNorm(String(s).replace(/\(.*$/,'')),nm=N(pp.name),nd=nm.replace(/\d+$/,'');
   const ed=(a,b)=>{if(a.length!==b.length)return 9;let c=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])c++;return c};const L=emps.filter(t=>t.e.name);
   return L.find(t=>N(t.e.name)===nm)||L.find(t=>N(t.e.name).replace(/\d+$/,'')===nd&&!L.some(u=>u!==t&&N(u.e.name).replace(/\d+$/,'')===nd))||L.find(t=>ed(N(t.e.name),nm)<=1)||L.find(t=>ed(N(t.e.name).replace(/\d+$/,''),nd)<=1)||null}
+function swpMap(emps){const p=swPref(),D=swB&&(p.pdf||{})[swB.plant+'|'+swB.ym],m=new Map();if(!D)return m;const pairs=(p.pdfPair||{})[swB.plant]||{},used=new Set();D.people.forEach(pp=>{if(pp.bad)return;const t=swpMatch(pp,emps.filter(x=>!used.has(x)),pairs);if(t){used.add(t);m.set(t,pp)}});return m}
 const swpKey=(t,d)=>`${swB.plant}|${swB.ym}|${t.s.name}|${t.e.name}|${d}`;
 function swpState(o){const w=!!(o.in&&o.out)||o.work>0||o.hol>0;return w?(o.hol>0&&!o.work?'특근':'근무'):/무급|결근/.test(o.kind)?'무급':/연차|유급|휴가|반차/.test(o.kind)?'휴가':''}
 function swpOurs(t,d,R){const c=String(t.v[0][d]??''),n=i=>+t.v[i][d]||0,hol=R.hol.has(`${swB.ym}-${String(d).padStart(2,'0')}`),w=new Date(R.Y,R.M-1,d).getDay();
@@ -4235,7 +4236,8 @@ function swpTab(R){const C=swpCompare(R),W='일월화수목금토',f2=v=>v?(+v).
    <div class="py-wrap"><table class="py-list"><thead><tr><th>날짜</th><th>이름</th><th>삼우 PDF</th><th>우리 근태표</th><th>다른 것</th><th>고르기</th></tr></thead><tbody>${C.rows.map(x=>`<tr class="${x.pick?'done':''}"><td>${R.M}/${x.d}(${W[new Date(R.Y,R.M-1,x.d).getDay()]})</td><td><b>${esc(x.t.e.name)}</b><small>${esc(x.t.s.name)}</small></td>
      <td>${esc(lab(x.P,x.o.in||x.o.out?`${x.o.in}~${x.o.out}`:''))}${x.o.kind?` <small>${esc(x.o.kind)}</small>`:''}</td><td>${esc(x.pick?'삼우대로 바꿈':lab(x.U,[x.U.c&&!['주','야'].includes(x.U.c)?x.U.c:'',io(x)].filter(Boolean).join(' ')))}</td><td class="ng">${x.pick?'':x.diff.join(', ')}</td>
      <td class="py-pick"><button type="button" class="${!x.pick?'on':''}" data-swpdf="${esc(x.key)}" data-v="">우리대로</button><button type="button" class="${x.pick?'on':''}" data-swpdf="${esc(x.key)}" data-v="p">삼우대로</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="ml-msg">삼우 PDF와 근태표가 다른 날이 없습니다.</div>';
-  return`<p class="py-help">삼우 PDF(스캔)를 읽은 값과 지금 근태표를 맞춰 봅니다. 「삼우대로」를 누르면 그날 출근·잔업(연장)·특근(휴일)·야간·지각조퇴를 PDF 값으로 바꿉니다. 고르지 않으면 지금 근태표대로 둡니다. 숫자 옆 빨강은 합계가 다른 사람입니다.</p>${up}${sumT}${list}`}
+  const AU=R.pdfAuto||[],kp=swPref().pdfKeep||{},kept=C.rows.length?0:0;const auto=`<details class="py-pair"${AU.length?'':' hidden'}><summary><b>연장(잔업)을 삼우 PDF대로 바꾼 날 ${AU.length}건</b> <small>삼우는 17:00부터 30분 단위로 세고, 30분 잔업 인정분(잔업시간 0.5)도 연장에 넣습니다. 글자 읽기 합계가 안 맞는 사람은 자동으로 안 바꿉니다. 누르면 목록</small></summary><table class="py-list"><tbody>${AU.map(x=>`<tr><td>${R.M}/${x.d}(${W[new Date(R.Y,R.M-1,x.d).getDay()]})</td><td><b>${esc(x.t.e.name)}</b></td><td>${f2(x.from)||0} → <b>${f2(x.to)||0}</b></td><td class="py-pick"><button type="button" data-swpdfkeep="${esc(x.key)}">우리대로</button></td></tr>`).join('')}</tbody></table></details>${Object.keys(kp).some(k=>k.startsWith(swB.plant+'|'+swB.ym+'|'))?`<p class="py-help">연장을 우리대로 둔 날 ${Object.keys(kp).filter(k=>k.startsWith(swB.plant+'|'+swB.ym+'|')).length}건 <button type="button" class="ghost sm" id="swPdfKeepClear">모두 삼우대로</button></p>`:''}`;
+  return`<p class="py-help">삼우 PDF(스캔)를 읽은 값과 지금 근태표를 맞춰 봅니다. 연장(잔업)은 삼우 규칙대로 PDF 값을 바로 씁니다. 「삼우대로」를 누르면 그날 출근·잔업(연장)·특근(휴일)·야간·지각조퇴를 PDF 값으로 바꿉니다. 고르지 않으면 지금 근태표대로 둡니다. 숫자 옆 빨강은 합계가 다른 사람입니다.</p>${up}${sumT}${auto}${list}`}
 async function swpUpload(f){if(!f||swpBusy||!swB)return;swpBusy=true;swpProg='PDF 여는 중…';const pl=swB.plant,ym=swB.ym;renderSwView();
   try{const people=await swpRead(f,(i,n)=>{swpProg=`${n}장 중 ${i}장째 읽는 중… (한 장 1~2초)`;if(swTab==='pdf')renderSwView()});const p=swPref();p.pdf=p.pdf||{};
     // 이 기기에는 최근 4달치만 둠
@@ -4245,6 +4247,7 @@ async function swpUpload(f){if(!f||swpBusy||!swB)return;swpBusy=true;swpProg='PD
 $('swView').addEventListener('change',e=>{const t=e.target;if(t.id==='swPdfIn'&&t.files[0]){const f=t.files[0];t.value='';swpUpload(f);return}
   if(t.dataset.swpdfpair!==undefined){const p=swPref(),pl=swB?.plant;p.pdfPair=p.pdfPair||{};const P=p.pdfPair[pl]=p.pdfPair[pl]||{};if(t.value)P[t.dataset.swpdfpair]=t.value;else delete P[t.dataset.swpdfpair];swSavePref(p);renderSwView()}});
 $('swView').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!swB)return;const p=swPref();p.pdfFix=p.pdfFix||{};
+  if(b.dataset.swpdfkeep){p.pdfKeep=p.pdfKeep||{};p.pdfKeep[b.dataset.swpdfkeep]=1;swSavePref(p);renderSwView();return}if(b.id==='swPdfKeepClear'){const pre=swB.plant+'|'+swB.ym+'|';Object.keys(p.pdfKeep||{}).forEach(k=>{if(k.startsWith(pre))delete p.pdfKeep[k]});swSavePref(p);renderSwView();return}
   const C=b.dataset.swpdf!==undefined||b.id==='swPdfAll'||b.id==='swPdfClear'?swpCompare(swRes):null;if(!C)return;
   const setFix=x=>{p.pdfFix[x.key]=swpFixOf(x.o,x.U.c)};
   if(b.dataset.swpdf!==undefined){const x=C.rows.find(r=>r.key===b.dataset.swpdf);if(!x)return;if(b.dataset.v)setFix(x);else delete p.pdfFix[x.key]}
@@ -4316,7 +4319,10 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
     if(!hit&&[...g.recs.keys()].some(k=>k.startsWith(swB.ym+'-'))){if(swB.dh){if(swB.plant&&dhTeamOf(g)!==swB.plant)other.push(g);else skipped.push(g);return}const gp=(g.src.match(/삼우\s*([12])\s*공장/)||[])[1];if(gp&&swB.plant&&gp!==swB.plant)other.push(g);else skipped.push(g)}});
   function set0(t,i,d,val){if(t.v[i][d]!==val){t.v[i][d]=val;t.ch.add(i+':'+d)}}
   // 공휴일 유급 · 주휴 · 빠진 날 「?」
-  emps.forEach(t=>{const e=t.e;if(!e.name)return;{const fx=p.pdfFix||{},z=v=>v===''||v==null?'':v;for(let d=1;d<=last;d++){const o=swB.dh?null:fx[`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`];if(!o||!t.s.cols.has(d))continue;set0(t,0,d,z(o.c));set0(t,1,d,z(o.ot));set0(t,2,d,z(o.sp));set0(t,3,d,z(o.spo));set0(t,4,d,z(o.night));set0(t,5,d,z(o.late))}}const after=d=>e.retire&&ymd(d)>e.retire,before=d=>e.hire&&ymd(d)<e.hire;
+  const pdfAuto=[],pdfMap=swB.dh?new Map():swpMap(emps.filter(t=>t.e.name));emps.forEach(t=>{const e=t.e;if(!e.name)return;{const fx=p.pdfFix||{},keep=p.pdfKeep||{},z=v=>v===''||v==null?'':v,pp=pdfMap.get(t);for(let d=1;d<=last;d++){const k=`${swB.plant}|${swB.ym}|${t.s.name}|${e.name}|${d}`,o=swB.dh?null:fx[k];if(!t.s.cols.has(d))continue;
+      // v137: 삼우 PDF가 있으면 연장(잔업)은 삼우 PDF대로 (사용자 결정: 삼우 규칙). 둘 다 출근한 날만, 「우리대로」 고른 날은 그대로
+      if(!o&&pp&&!keep[k]){const r=pp.rows.find(x=>x.d===d),c=String(t.v[0][d]??'');if(r&&swpState(r)==='근무'&&['주','야'].includes(c)&&r.ot<=12&&!(pp.chk||[]).some(x=>x.startsWith('연장'))){const was=+t.v[1][d]||0;if(Math.abs(was-r.ot)>0.01){set0(t,1,d,r.ot>0?r.ot:'');pdfAuto.push({t,d,from:was,to:r.ot,key:k})}}}
+      if(!o)continue;set0(t,0,d,z(o.c));set0(t,1,d,z(o.ot));set0(t,2,d,z(o.sp));set0(t,3,d,z(o.spo));set0(t,4,d,z(o.night));set0(t,5,d,z(o.late))}}const after=d=>e.retire&&ymd(d)>e.retire,before=d=>e.hire&&ymd(d)<e.hire;
     for(let d=1;d<=last;d++){if(!t.s.cols.has(d))continue;const w=wdOf(d);if(w===0||w===6||!isHol(d)||after(d)||before(d))continue;const v=String(t.v[0][d]??'');if(v===''||v==='?')set0(t,0,d,'유급')}
     // v123: 공유달력 '결근' 일정 → 출근칸 무급 (가치업 출근 기록 없는 날만)
     {const site=swB.dh?'대한전선':swB.plant?`삼우${swB.plant}공장`:'',nm=swNorm(e.name),emp=employees.find(x=>(!site||siteOf(x)===site)&&swNorm(x.name)===nm);
@@ -4344,7 +4350,7 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
     t.ch=new Set();t.s.cols.forEach((c,d)=>{for(let i=0;i<6;i++)if(String(t.f[i][d]??'')!==String(o[i][d]??''))t.ch.add(i+':'+d)})});
   const q=[];if(swB.dh)norec.forEach(x=>q.push(x));else emps.forEach(t=>{if(!t.e.name)return;for(let d=1;d<=last;d++)if(t.f[0][d]==='?')q.push({t,d})});if(calNote.length)warn.push(`공유달력에서 가져온 것: ${calNote.join(', ')}`);
   if(absent.length)warn.push(`공유달력 결근 → 무급으로 넣은 날 ${absent.length}건: ${absent.join(', ')}`);if(lateDiff.length)warn.push(`공유달력 지각·조퇴 시간으로 넣은 날 ${lateDiff.length}건: ${lateDiff.join(', ')}`);if(lateSame.length)warn.push(`공유달력 지각·조퇴가 가치업 계산과 같은 날: ${lateSame.join(', ')}`);if(lateNo.length)warn.push(`공유달력 지각·조퇴인데 시간이 없어 못 넣은 날(일정 열어 시간 고르기): ${lateNo.join(', ')}`);if(absentSkip.length)warn.push(`공유달력엔 결근인데 출근 기록이 있어 그대로 둔 날: ${absentSkip.join(', ')}`);if(calendarLoadError)warn.push('공유달력을 못 불러와 결근(무급)을 확인하지 못했습니다.');
-  return{emps:emps.filter(t=>t.e.name),all:emps,absent,skipped,other,q,hol,last,warn,Y,M,diffs,halfs,noG:emps.filter(t=>t.e.name&&!t.g)}}
+  return{emps:emps.filter(t=>t.e.name),all:emps,absent,skipped,other,q,hol,last,warn,Y,M,diffs,halfs,pdfAuto,noG:emps.filter(t=>t.e.name&&!t.g)}}
 // 엑셀 받기: 올린 파일에 바뀐 칸만 쓰고 수식 값 다시 계산
 // v133: 근태표 엑셀 받을 때 근태 시트는 확대/축소 배율 55%, 청구내역서 시트는 100% (사용자 요청)
 function xlZoomXml(t,z){return String(t).replace(/<sheetView\b([^>]*?)(\/?)>/g,(m,a,sl)=>{a=a.replace(/\s(zoomScale|zoomScaleNormal|zoomScalePageLayoutView|zoomScaleSheetLayoutView)="[^"]*"/g,'');return`<sheetView${a} zoomScale="${z}" zoomScaleNormal="${z}" zoomScalePageLayoutView="${z}" zoomScaleSheetLayoutView="${z}"${sl}>`})}
@@ -4464,7 +4470,7 @@ function swSaveUi(){const sel=$('swSaved');if(!sel)return;if(swSaved===null||swS
   $('swSave').disabled=!swB||!swG||!!swSavedErr||swGenBusy;$('swSave').textContent=ym?`${+ym.slice(5)}월 중간저장`:'이 달 중간저장';$('swLoadSaved').disabled=!swSaved.length;
   if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
 function swPrefOf(P,ym){const p=swPref(),pick=(o,pre)=>{const r={};Object.entries(o||{}).forEach(([k,v])=>{if(k.startsWith(pre))r[k]=v});return r};
-  return{dec:pick(p.dec,`${P}|${ym}|`),pair:pick(p.pair,`${P}|`),set:(p.set||{})[P]||{},hol:(p.hol||{})[`${P}|${ym}`]||null,fromStart:p.fromStart,pdf:(p.pdf||{})[`${P}|${ym}`]||null,pdfFix:pick(p.pdfFix,`${P}|${ym}|`),pdfPair:(p.pdfPair||{})[P]||{}}}
+  return{dec:pick(p.dec,`${P}|${ym}|`),pair:pick(p.pair,`${P}|`),set:(p.set||{})[P]||{},hol:(p.hol||{})[`${P}|${ym}`]||null,fromStart:p.fromStart,pdf:(p.pdf||{})[`${P}|${ym}`]||null,pdfFix:pick(p.pdfFix,`${P}|${ym}|`),pdfKeep:pick(p.pdfKeep,`${P}|${ym}|`),pdfPair:(p.pdfPair||{})[P]||{}}}
 async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`,key=site+'|'+ym,sig=swSig();
   if(!auto&&!AUTO.own.has(key)&&swSaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
   const g=new Map();swG.forEach((v,k)=>g.set(k,{...v}));
@@ -4479,7 +4485,7 @@ async function swLoadMonth(){const ym=$('swSaved').value,site=swSite();if(!ym)re
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',site).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
     const D=data.data||{},P=D.plant||swPlantNow(),q=D.pref||{},p=swPref();
     p.dec=p.dec||{};Object.keys(p.dec).forEach(k=>{if(k.startsWith(`${P}|${ym}|`))delete p.dec[k]});Object.assign(p.dec,q.dec||{});
-    p.pair={...(p.pair||{}),...(q.pair||{})};p.set=p.set||{};p.set[P]={...(p.set[P]||{}),...(q.set||{})};if(q.hol){p.hol=p.hol||{};p.hol[`${P}|${ym}`]=q.hol}if(q.fromStart!==undefined)p.fromStart=q.fromStart;if(q.pdf){p.pdf=p.pdf||{};p.pdf[`${P}|${ym}`]=q.pdf}if(q.pdfFix){p.pdfFix=p.pdfFix||{};Object.keys(p.pdfFix).forEach(k=>{if(k.startsWith(`${P}|${ym}|`))delete p.pdfFix[k]});Object.assign(p.pdfFix,q.pdfFix)}if(q.pdfPair){p.pdfPair=p.pdfPair||{};p.pdfPair[P]={...(p.pdfPair[P]||{}),...q.pdfPair}}swSavePref(p);
+    p.pair={...(p.pair||{}),...(q.pair||{})};p.set=p.set||{};p.set[P]={...(p.set[P]||{}),...(q.set||{})};if(q.hol){p.hol=p.hol||{};p.hol[`${P}|${ym}`]=q.hol}if(q.fromStart!==undefined)p.fromStart=q.fromStart;if(q.pdf){p.pdf=p.pdf||{};p.pdf[`${P}|${ym}`]=q.pdf}if(q.pdfFix){p.pdfFix=p.pdfFix||{};Object.keys(p.pdfFix).forEach(k=>{if(k.startsWith(`${P}|${ym}|`))delete p.pdfFix[k]});Object.assign(p.pdfFix,q.pdfFix)}if(q.pdfKeep){p.pdfKeep=p.pdfKeep||{};Object.keys(p.pdfKeep).forEach(k=>{if(k.startsWith(`${P}|${ym}|`))delete p.pdfKeep[k]});Object.assign(p.pdfKeep,q.pdfKeep)}if(q.pdfPair){p.pdfPair=p.pdfPair||{};p.pdfPair[P]={...(p.pdfPair[P]||{}),...q.pdfPair}}swSavePref(p);
     swG=D.g?pyUnpack(D.g):null;$('swNameG').textContent=swG?(D.nameG||`✓ 가치업 · ${swG.size}명`):'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
     delete swBy[P];AUTO.own.add(site+'|'+ym);const when=`${swTime(data.saved_at)} 저장${data.saved_by?' · '+data.saved_by:''}`;
     if(D.file?.b64){swB=await swLoadBook(new File([swUnB64(D.file.b64)],D.file.name));swB.ym=ym;swB.label=`✓ ${D.file.name} (저장본)`;$('swNameB').textContent=swB.label;renderSwView()}
