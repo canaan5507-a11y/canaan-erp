@@ -3440,7 +3440,7 @@ $('mlDown').onclick=()=>mlDownload().catch(e=>alert('엑셀을 만들지 못했�
 // 규칙은 「세원 근무시간」 표 + 4~10월 실제 급여와 맞춰 본 값(퇴근은 10분 여유 후 30분 내림, 지각 30분 올림, 조퇴 30분 내림)
 // 파일 내용은 화면 메모리에만 둠(저장 안 함). 기기에 남기는 것: 고른 결정·이름 짝·공휴일·정시교통비 규칙(localStorage erp_pay_pref)
 const PY_KEY='erp_pay_pref',PY_F=['잔업','특근','특근잔업','심야','시간공제'],PY_TR={조:5000,정:2000,잔:5000},PY_NIGHT_WEEK=100000;
-const PY_HOL=['2026-01-01','2026-02-16','2026-02-17','2026-02-18','2026-03-01','2026-03-02','2026-05-05','2026-05-24','2026-05-25','2026-06-03','2026-06-06','2026-08-15','2026-08-17','2026-09-24','2026-09-25','2026-09-26','2026-10-03','2026-10-05','2026-10-09','2026-12-25',
+const PY_HOL=['2026-01-01','2026-02-16','2026-02-17','2026-02-18','2026-03-01','2026-03-02','2026-05-01','2026-05-05','2026-05-24','2026-05-25','2026-06-03','2026-06-06','2026-07-17','2026-08-15','2026-08-17','2026-09-24','2026-09-25','2026-09-26','2026-10-03','2026-10-05','2026-10-09','2026-12-25',
  '2027-01-01','2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-03-01','2027-05-05','2027-05-13','2027-06-06','2027-08-15','2027-08-16','2027-09-14','2027-09-15','2027-09-16','2027-10-03','2027-10-04','2027-10-09','2027-10-11','2027-12-25','2027-12-27'];
 let pyS=null,pyG=null,pyTab='grid',pyRes=null;
 function pyPref(){try{return JSON.parse(localStorage.getItem(PY_KEY)||'{}')}catch{return{}}}
@@ -3496,13 +3496,14 @@ function pyCalc(ymd,io,hol,pref){
   const base=new Date(ymd+'T00:00:00'),kind=pyKind(ymd,hol);
   const im=pyMin(io.i,base);let om=pyMin(io.o,base);om=Math.floor((om+10)/30)*30;
   if(om-im>20*60||om<=im){r.code='기록이상';r.none=true;return r}
-  const night=im>=12*60;r.night=night&&kind==='평';
+  // v175: 야간은 15시 이후 출근만(삼우 swLateEarly와 같음). 12~15시 출근은 주간 지각(8월 임동경 14:10·황천수 12:44을 야간으로 봐서 야간교통비 일할 2만이 붙었음)
+  const night=im>=15*60;r.night=night&&kind==='평';
   if(!night){
-    let st=510,late=0;if(im>st){late=Math.ceil((im-st)/30)*30;st+=late}
+    let st=510,late=0;if(im>st){late=Math.ceil((im-st-pyOv(st,im,750,810))/30)*30;st+=late} // v175: 지각에서 점심시간(12:30~13:30) 뺌 — 세원 파일 12:59 출근 = 지각 4, 14:10 = 5
     const brk=pyOv(st,om,750,810)+pyOv(st,om,1110,1140);const work=om-st-brk,sim=pyOv(st,om,1320,1800);
-    if(kind==='평'){const need=480-late-(late?0:0);const base8=Math.min(work,480);
-      r.잔업=pyH(Math.max(0,work-(480-late)));
-      const short=late+Math.max(0,(480-late)-work);r.시간공제=short?-pyH(short):0;r.심야=pyH(sim);
+    if(kind==='평'){
+      r.잔업=late?pyH(Math.max(0,om-1050-pyOv(1050,om,1110,1140))):pyH(Math.max(0,work-480)); // v175: 지각한 날 잔업은 17:30 뒤만
+      const short=late?late+Math.max(0,1050-Math.max(om,st)-pyOv(Math.max(om,st),1050,750,810)):Math.max(0,480-work);r.시간공제=short?-pyH(short):0;r.심야=pyH(sim);
       const ot=r.잔업;
       if(pref.jung==='1830'?om>=1110:om===1050&&!late)r.tr.push('정');
       if(om>=1230)r.tr.push('잔');
@@ -3647,13 +3648,13 @@ function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-
   const hire=emp?.hire_date||'',term=emp?.termination_date||'',kt=new Map();r.cells.forEach(x=>{if(x)kt.set(x.d,x.pick==='g'&&!x.c.none?'':x.s.근태||'')}); // 「기록대로」 고른 날은 출근으로 봄
   let full=0,miss=0,work=0,why=[];const out=k=>(hire&&k<hire)||(term&&k>term);
   for(let d=1;d<=last;d++){const dt=new Date(y,m,d),w=dt.getDay(),k=pyYmd(dt);if(w===6)continue;full++;
-    if(w===0){let lost=false;for(let j=1;j<=6;j++){const q=new Date(y,m,d-j),qk=pyYmd(q);if(q.getDay()===6||hol.has(qk))continue;if(out(qk)||/(결근|무급|무휴)/.test(kt.get(qk)||''))lost=true}
+    if(w===0){let lost=false;for(let j=1;j<=6;j++){const q=new Date(y,m,d-j),qk=pyYmd(q);if(q.getDay()===6)continue;if(out(qk)){lost=true;continue}if(hol.has(qk))continue;if(/(결근|무급|무휴)/.test(kt.get(qk)||''))lost=true} // v175: 입사 전·퇴사 후 날은 공휴일이어도 주휴 없음(8월 김지성 8/18 입사: 8/17 공휴일 낀 8/23 주휴 없음, 실제 유급인정일 11)
       if(out(k))lost=true;if(lost){miss++;why.push(`${m+1}/${d} 주휴`)}continue}
     if(out(k)){miss++;why.push(`${m+1}/${d} ${hire&&k<hire?'입사 전':'퇴사 후'}`);continue}
     if(!hol.has(k)&&/(결근|무급|무휴)/.test(kt.get(k)||'')){miss++;why.push(`${m+1}/${d} ${(kt.get(k).match(/결근|무급|무휴/)||[''])[0]}`);continue}
     work++}
-  const rec=full-miss,half=rec*2>full,I=half?209-8*miss:8*work;
-  return{I,full,miss,work,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+work+'일'}`:'만근 209'}}
+  const rec=full-miss,half=rec*2>=full,I=half?209-8*miss:8*rec; // v175: 반 이하면 8×유급인정일(주휴·유급 포함), 딱 반이면 209−8×빠진 날 — 26년 1~8월 세원 도급비 24건 모두 이 규칙(예 8월 김지성 88, 6월 김영웅 105)
+  return{I,full,miss,work,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × 인정 '+rec+'일'}`:'만근 209'}}
 function pyPrevWage(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return pyRtHist[y]?.sum?.[nm]?.G||pyRtCache[y]?.[nm]?.G||null}
 function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P.mon||{})[ym]||{},tr=new Map(pyTrRows().map(o=>[o.r.name,o]));
   return pyRes.rows.map((r,i)=>{const emp=pyEmp(r.name),pp=per[r.name]||{},mm=mon[r.name]||{},t=tr.get(r.name);
