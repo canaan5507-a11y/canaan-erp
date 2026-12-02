@@ -4108,8 +4108,8 @@ function swGender(v){v=String(v||'').trim();return/^(남|m|male)/i.test(v)?'남'
 const swNum=v=>{if(typeof v==='number')return isFinite(v)?v:0;const n=+String(v??'').replace(/[^\d.]/g,'');return isFinite(n)?n:0}; // v130: '10,320원' 같은 글자 시급도 숫자로
 // v132: 부서는 ERP 직원 부서가 먼저. 없을 때만 가치업 시트 이름의 부서를 쓰고, 끝에 붙은 숫자(입사일 등 '출하26'·'3')는 뗌 (사용자 12-02)
 /* v158: 부서는 지난달 청구(삼우 청구내역서 → 도급직 파일) 우선, 없을 때만 ERP. ERP와 다르면 바꾸지 않고 「다름」만 알림 (사용자 12-02 「전 청구 부서 우선, 다르면 알려주고」) */
-const swDeptPrev=(plant,nm)=>{const p=swPref();return String((((p.set||{})[plant]||{})[nm]||{}).dept||(((p.dg||{})[plant]||{})[nm]||{}).d||'').trim()};
-const swDeptDiff=(a,b)=>{a=swNorm(a||'');b=swNorm(b||'');return !!(a&&b&&a!==b)};
+const swDeptPrev=(plant,nm,dgFirst)=>{const p=swPref(),a=(((p.set||{})[plant]||{})[nm]||{}).dept,b=(((p.dg||{})[plant]||{})[nm]||{}).d;return String((dgFirst?b||a:a||b)||'').trim()}; // 삼우 파일은 지난달 삼우 청구내역서, 도급직 파일은 지난달 도급직 파일 먼저
+const swDeptDiff=(a,b)=>{a=swNorm(a||'');b=swNorm(b||'');return !!(a&&b&&!a.includes(b)&&!b.includes(a))}; // 「도금 중경」과 「도금」처럼 한쪽이 더 자세한 건 같은 부서로 봄
 const swDeptClean=d=>{d=String(d||'').replace(/\s*[\d.\-]+$/,'').trim();return /^none$/i.test(d)?'':d};
 function swPeople(plant,ym){const out=[],dh=swIsDh(plant),site=dh?'대한전선':`삼우${plant}공장`,end=`${ym}-31`;
   (swG?[...swG.values()]:[]).forEach(g=>{if(!swGOk(g,plant))return;if(![...g.recs.keys()].some(k=>k.startsWith(ym+'-')))return;
@@ -4160,7 +4160,8 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
       if(pp.kor){/* v156: 한국인 상여는 입사 3개월 지난 달부터 (바탕화면 파일: 25-11-03 입사 → 26년 2월부터, 사용자 12-02) */if(!ret&&(!pp.hire||dgAddM(pp.hire,3)<=mE))bx.set('AE'+r,'',`G${r}*209/12`)}else if(!newM&&!ret)bx.set('AE'+r,'',`IF(J${r}="",G${r}*8,"")`);
       if(pp.aa)bx.set('AA'+r,pp.aa);if(pp.ac)bx.set('AC'+r,pp.ac);if(pp.h)bx.set('H'+r,pp.h);
       if(bon)bx.set(bC+r,'',bC==='AC'&&pp.ac?`${+pp.ac}+${bon}`:bon)}
-    zip.file(path[BN],bx.xml())}
+    zip.file(path[BN],bx.xml());
+    {const MM0=(swPref().setMemo||{})[plant];if(MM0){const L=[...(MM0.hdr||[])];for(let i=0;i<cap;i++){const pp=ppl[i];if(!pp)break;const m=MM0.people[swNorm(pp.name)];if(m)Object.entries(m).forEach(([c,t])=>L.push({ref:c+(8+i),text:t}))}await xlWriteComments(zip,path[BN],L)}}}
   if(path['공휴일']){const hx=new PyXS(await zip.file(path['공휴일']).async('string'));[...hol].sort().forEach((d,i)=>hx.set('A'+(i+2),d));zip.file(path['공휴일'],hx.xml())}
   for(const f of Object.keys(zip.files).filter(f=>/^xl\/drawings\/drawing\d+\.xml$/.test(f))){const t=await zip.file(f).async('string');zip.file(f,t.replace(/(<a:t>)\d{1,2}(<\/a:t>)/g,`$1${MM}$2`))}
   zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
@@ -4181,6 +4182,30 @@ function dgLeaveAccrual(hire,retire){const by={};if(!hire||!retire||retire<hire)
   for(let n=1;n<=60;n++){const d=dgAddM(hire,12*n);if(d>retire)break;const y=+d.slice(0,4);by[y]=(by[y]||0)+Math.min(25,15+Math.floor((n-1)/2))}
   return by}
 // 지난달 도급직 파일 → 사람별 도급 시급·나이프·우수수당 (이 기기에 저장, 다음 달에도 씀)
+/* v158: 엑셀 메모(노트) 읽기·쓰기 — 지난달 청구서 사람 줄에 달린 메모를 이번 달 그 사람 줄 같은 칸으로 옮김 (사용자 12-02 「메모도 전 청구서 그대로」) */
+const xlUnesc=t=>String(t).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#10;/g,'\n').replace(/&#13;/g,'').replace(/&amp;/g,'&');
+const xlEsc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+async function xlReadComments(zip,sheetPath){const rp=sheetPath.replace(/([^/]+)$/,'_rels/$1.rels'),rf=zip.file(rp);if(!rf)return[];const rel=await rf.async('string'),out=[];
+  for(const m of rel.matchAll(/<Relationship [^>]*>/g)){const tag=m[0];if(!/\/comments"/.test(tag))continue;let t=(tag.match(/Target="([^"]+)"/)||[])[1]||'';
+    const base=sheetPath.replace(/[^/]+$/,'');let full=t.startsWith('/')?t.slice(1):base+t;const seg=[];full.split('/').forEach(x=>{if(x==='..')seg.pop();else if(x&&x!=='.')seg.push(x)});full=seg.join('/');
+    const cf=zip.file(full);if(!cf)continue;const cx=await cf.async('string');
+    for(const c of cx.matchAll(/<comment [^>]*ref="([A-Z]+\d+)"[^>]*>([\s\S]*?)<\/comment>/g)){const text=[...c[2].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(k=>xlUnesc(k[1])).join('');if(text.trim())out.push({ref:c[1],text})}}
+  return out}
+async function xlWriteComments(zip,sheetPath,list){if(!list.length)return;const files=Object.keys(zip.files);let n=1;while(files.includes(`xl/comments${n}.xml`)||files.includes(`xl/drawings/vmlDrawing${n}.vml`))n++;
+  const rp=sheetPath.replace(/([^/]+)$/,'_rels/$1.rels');let rel=zip.file(rp)?await zip.file(rp).async('string'):'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  if(/\/comments"/.test(rel))return; // 틀에 이미 메모가 있으면 건드리지 않음
+  let k=1;while(rel.includes(`Id="rIdc${k}"`))k++;const rC=`rIdc${k}`,rV=`rIdv${k}`;
+  rel=rel.replace('</Relationships>',`<Relationship Id="${rC}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments${n}.xml"/><Relationship Id="${rV}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing${n}.vml"/></Relationships>`);zip.file(rp,rel);
+  const cm=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>ERP</author></authors><commentList>${list.map(o=>`<comment ref="${o.ref}" authorId="0"><text><r><rPr><sz val="9"/><color indexed="81"/><rFont val="돋움"/><family val="3"/><charset val="129"/></rPr><t xml:space="preserve">${xlEsc(o.text)}</t></r></text></comment>`).join('')}</commentList></comments>`;
+  zip.file(`xl/comments${n}.xml`,cm);
+  const shp=list.map((o,i)=>{const m=o.ref.match(/^([A-Z]+)(\d+)$/),c=xlIdx(m[1]),r=+m[2]-1;return `<v:shape id="_x0000_s${1025+n*1000+i}" type="#_x0000_t202" style="position:absolute;margin-left:80pt;margin-top:2pt;width:140pt;height:60pt;z-index:${i+1};visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto"><v:fill color2="#ffffe1"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${c+1}, 15, ${r}, 2, ${c+3}, 15, ${r+4}, 16</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${r}</x:Row><x:Column>${c}</x:Column></x:ClientData></v:shape>`}).join('');
+  zip.file(`xl/drawings/vmlDrawing${n}.vml`,`<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="${n}"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shp}</xml>`);
+  let sx=await zip.file(sheetPath).async('string');if(!/xmlns:r=/.test(sx.slice(0,2000)))sx=sx.replace(/<worksheet /,'<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+  const tag=`<legacyDrawing r:id="${rV}"/>`,mm=sx.match(/<(legacyDrawingHF|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)[\s>/]/);sx=mm?sx.slice(0,mm.index)+tag+sx.slice(mm.index):sx.replace('</worksheet>',tag+'</worksheet>');zip.file(sheetPath,sx);
+  let ct=await zip.file('[Content_Types].xml').async('string');if(!/Extension="vml"/.test(ct))ct=ct.replace('</Types>','<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/></Types>');
+  ct=ct.replace('</Types>',`<Override PartName="/xl/comments${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/></Types>`);zip.file('[Content_Types].xml',ct)}
+// 메모 목록 → {사람: {칸: 글}}, 머리 줄 메모는 hdr
+function xlMemoSplit(list,firstRow,nameAt){const people={},hdr=[];list.forEach(o=>{const m=o.ref.match(/^([A-Z]+)(\d+)$/),r=+m[2];if(r<firstRow){hdr.push(o);return}const nm=nameAt(r);if(!nm)return;(people[nm]=people[nm]||{})[m[1]]=o.text});return{people,hdr}}
 async function dgImport(f,plant){await pyZipLib();const sh=await pyRows(f),s=sh[0];if(!s)throw new Error('시트를 못 읽었습니다.');const rows=s.rows||[];
   let hr=-1,H=[];for(let i=0;i<Math.min(rows.length,10);i++){const r=(rows[i]||[]).map(v=>String(v??'').replace(/\s+/g,''));if(r.includes('성명')&&r.includes('시급')){hr=i;H=r;break}}
   if(hr<0)throw new Error('도급직 급여 파일 모양이 아닙니다. (성명·시급 칸이 있는 첫 시트)');
@@ -4188,7 +4213,9 @@ async function dgImport(f,plant){await pyZipLib();const sh=await pyRows(f),s=sh[
   const p=swPref();p.dg=p.dg||{};const P=p.dg[pl]=p.dg[pl]||{};let n=0;
   for(let i=hr+1;i<rows.length;i++){const r=rows[i]||[],nm=String(r[cN]??'').trim();if(/총|합\s*계/.test(nm))break;if(!nm||/^[\d.]+$/.test(nm))continue;const w=swNum(r[cW]);if(!w)continue;
     P[swNorm(nm)]={w,v:cV>=0?swNum(r[cV]):0,u:cU>=0?swNum(r[cU]):0,d:cD>=0?swDeptClean(r[cD]):''};n++}
-  swSavePref(p);return{n,plant:pl}}
+  let mc=0;try{const zip=await JSZip.loadAsync(await f.arrayBuffer()),{path}=await swPaths(zip),sp=path[s.name];if(sp){const r0=s.r0||0,list=await xlReadComments(zip,sp);
+    const nmAt=R=>{const v=String((rows[R-1-r0]||[])[cN]??'').trim();return v&&!/^[\d.]+$/.test(v)&&!/총|합\s*계/.test(v)?swNorm(v):''};const M=xlMemoSplit(list,hr+2+r0,nmAt);p.dgMemo=p.dgMemo||{};p.dgMemo[pl]=M;mc=list.length}}catch(e){console.warn('memo',e)}
+  swSavePref(p);return{n,plant:pl,mc}}
 async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const plant=swB.plant||swPlantNow(),R=swRes,Y=R.Y,M=R.M,last=R.last,MM=String(M).padStart(2,'0'),ym=swB.ym,mS=ym+'-01',mE=`${ym}-${String(last).padStart(2,'0')}`;
   const res=await fetch('tpl/samwoo-dogeup.xlsx?v=erp132b');if(!res.ok)throw new Error('도급직 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer()),{path}=await swPaths(zip),SN0='시온산업 - 당진2',SN=`시온산업 - 당진${plant}`;
@@ -4205,7 +4232,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
       const st=SET[nm]||{},g=gp.get(nm),kor=st.kor??g?.kor??(emp?!String(emp.visa||'').trim():false),dg=DG[nm];
       let w=dg?.w||0;if(!w){w=+st.g||g?.wage||swNum(emp?.hourly_wage)||10320;wf.push(`${e.name}(${w}원${kor?', 한국인 도급 시급 확인':''})`)}
       if(qn)warn.push(`${e.name}: 「?」 ${qn}일은 일 안 한 날로 뺌`);
-      const pd=swDeptPrev(plant,nm),ed=String(emp?.department||'').trim();if(swDeptDiff(pd,ed))dd.push(`${e.name}(지난달 청구 ${pd} / ERP ${ed})`);
+      const pd=swDeptPrev(plant,nm,true),ed=String(emp?.department||'').trim();if(swDeptDiff(pd,ed))dd.push(`${e.name}(지난달 청구 ${pd} / ERP ${ed})`);
       return{name:e.name,dept:pd||e.dept||ed,hire:e.hire||'',retire:e.retire&&e.retire<=mE?e.retire:'',w,G:Math.max(0,span-off),lv,kor,dorm:st.dorm??g?.dorm??true,
         ot:sum(1),nt:sum(4),wk:sum(2)+spo,spo,late:sum(5),knife:dg?.v||+st.aa||0,best:dg?.u||0,nofb:!!st.nofb}}).sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));
   if(ppl.length>31)throw new Error(`사람이 ${ppl.length}명이라 도급직 틀(31명)보다 많습니다.`);
@@ -4244,7 +4271,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
     let rs=0;for(let r=2;r<2+ppl.length;r++)rs+=gv(x,'AM'+r);const am=gv(x,'AM34'),h13=gv(q,'H13'),h15=gv(q,'H15'),f=n=>Math.round(n).toLocaleString('ko-KR');
     if(Math.abs(rs-am)>0.5||Math.abs(am-h13)>0.5||Math.abs(h13+Math.floor(h13*0.1)-h15)>0.5)warn.unshift(`⚠ 청구금액이 서로 다릅니다: 사람별 더한 값 ${f(rs)}원 · 아래 합계 ${f(am)}원 · 청구내역서 소계 ${f(h13)}원(합계 ${f(h15)}원). 엑셀에서 꼭 확인해 주세요.`);
     else warn.push(`청구금액 확인: 사람별 더한 값 = 아래 합계 = 청구내역서 소계 ${f(am)}원 (부가세 넣은 합계 ${f(h15)}원)`)}
-  zip.file(path[SN0],x.xml());zip.file(path['청구내역서'],q.xml());zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
+  zip.file(path[SN0],x.xml());zip.file(path['청구내역서'],q.xml());{const MM0=(p.dgMemo||{})[plant];if(MM0){const L=[...(MM0.hdr||[])];ppl.forEach((o,i)=>{const m=MM0.people[swNorm(o.name)];if(m)Object.entries(m).forEach(([c,t])=>L.push({ref:c+(2+i),text:t}))});await xlWriteComments(zip,path[SN0],L)}}zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
   let wbx=await zip.file('xl/workbook.xml').async('string');wbx=wbx.split(`name="${SN0}"`).join(`name="${SN}"`);wbx=/<calcPr\b/.test(wbx)?wbx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/,(m,a2,sl)=>`<calcPr${a2.replace(/\sfullCalcOnLoad="[^"]*"/,'')} fullCalcOnLoad="1"${sl?'/':''}>`):wbx.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');zip.file('xl/workbook.xml',wbx);
   for(const fn of Object.keys(zip.files).filter(n=>/^xl\/drawings\/drawing\d+\.xml$/.test(n))){const t=await zip.file(fn).async('string');zip.file(fn,t.replace(/(<a:t>)\d{1,2}\s*(<\/a:t>)/,`$1${M}$2`))}
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
@@ -4367,6 +4394,7 @@ async function swImportSet(f,plant){await pyZipLib();const zip=await JSZip.loadA
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),x=new PyXS(await zip.file(path[BN]).async('string')),V=ref=>swCellV(x,ref,sst),p=swPref();p.set=p.set||{};const P=p.set[plant]=p.set[plant]||{};let n=0;
   for(let r=8;r<200;r++){const a=String(V('A'+r)??'').trim();if(/합계|소계/.test(a))break;const nm=String(V('C'+r)??'').trim();if(!nm)continue;const g=+V('G'+r)||0,ae=+V('AE'+r)||0,fe=[...x.cell('AE'+r).children].find(c=>c.localName==='f')?.textContent||'';
     P[swNorm(nm)]={kor:/209\s*\/\s*12/.test(fe)||(g>0&&Math.abs(ae-g*209/12)<1),dorm:+V('AD'+r)>0||/100000/.test([...x.cell('AD'+r).children].find(c=>c.localName==='f')?.textContent||''),aa:+V('AA'+r)||0,ac:+V('AC'+r)||0,h:+V('H'+r)||0,g,dept:swDeptClean(V('B'+r))};n++}
+  try{const list=await xlReadComments(zip,path[BN]);p.setMemo=p.setMemo||{};p.setMemo[plant]=xlMemoSplit(list,8,R=>{const v=String(V('C'+R)??'').trim();return v&&!/합계|소계/.test(String(V('A'+R)??''))?swNorm(v):''})}catch(e){console.warn('memo',e)}
   swSavePref(p);return n}
 let swGenNext=null;async function swGen(ym){if(!swG)return;if(swGenBusy){swGenNext=ym||'';return}swGenBusy=true;const plant=swPlantNow();swMsg('기본 틀에 가치업 사람을 넣는 중…');
   try{swB=await swMakeBook(plant,ym||swAutoYm(plant));swB.label=`✓ 기본 틀로 만듦 · ${swIsDh(plant)?'대한전선 '+DH_TEAM[plant]:'삼우 '+plant+'공장'} ${+swB.ym.slice(5)}월 · ${swB.genPeople.length}명`;$('swNameB').textContent=swB.label;swMsg('')}catch(e){swMsg(e.message||String(e),true)}finally{swGenBusy=false}if(swpPending&&swB&&!swB.dh&&swGenNext==null){const f=swpPending;swpPending=null;swTab='pdf';setTimeout(()=>swpUpload(f),0)}if(swGenNext!=null){const n=swGenNext;swGenNext=null;return swGen(n||swB?.ym)}renderSwView()}
@@ -4565,7 +4593,7 @@ $('swView').addEventListener('click',async e=>{const go=e.target.closest('td[dat
   else if(t.id==='swX'){if(swBusy)return;swBusy=true;t.disabled=true;const old=t.textContent;t.textContent='만드는 중…';try{await swExport()}catch(err){alert('엑셀 만들기 실패: '+(err.message||err))}finally{swBusy=false;t.disabled=false;t.textContent=old}}
   else if(t.id==='swResetG'){swG=null;Object.keys(swBy).forEach(k=>{if(swBy[k]?.gen)delete swBy[k]});if(swB?.gen){swB=null;$('swNameB').textContent=SW_NAMEB0}$('swNameG').textContent='눌러서 고르거나 끌어다 놓기 (여러 개 가능)';renderSwView()}});
 $('swView').addEventListener('change',async e=>{const t=e.target;const p=swPref();
-  if(t.id==='swDgImp'&&t.files[0]){try{const r=await dgImport(t.files[0],swB?.plant||swPlantNow());swMsg(`지난달 도급직 파일에서 ${r.plant}공장 ${r.n}명의 도급 시급·나이프·우수수당을 가져왔습니다.`)}catch(err){swMsg(err.message||String(err),true)}t.value='';return}
+  if(t.id==='swDgImp'&&t.files[0]){try{const r=await dgImport(t.files[0],swB?.plant||swPlantNow());swMsg(`지난달 도급직 파일에서 ${r.plant}공장 ${r.n}명의 도급 시급·나이프·우수수당${r.mc?`, 메모 ${r.mc}개`:''}를 가져왔습니다.`)}catch(err){swMsg(err.message||String(err),true)}t.value='';return}
   if(t.dataset.sws!==undefined&&swB?.gen){p.set=p.set||{};const P=p.set[swB.plant]=p.set[swB.plant]||{},k=swNorm(t.dataset.sws),o=P[k]=P[k]||{};o[t.dataset.k]=t.type==='checkbox'?t.checked:(+t.value||0);swSavePref(p);swGen(swB.ym);return}
   if(t.id==='swImp'&&t.files[0]&&swB?.gen){try{const n=await swImportSet(t.files[0],swB.plant);swMsg(`지난달 파일에서 ${n}명 수당을 가져왔습니다.`);swGen(swB.ym)}catch(err){swMsg(err.message||String(err),true)}t.value='';return}if(t.dataset.swpair!==undefined){p.pair=p.pair||{};if(t.value)p.pair[t.dataset.swpair]=t.value;else delete p.pair[t.dataset.swpair];swSavePref(p);renderSwView();return}if(t.id==='swFromStart'){p.fromStart=t.checked;swSavePref(p);renderSwView()}else if(t.id==='swMonth'&&swB&&/^\d{4}-\d{2}$/.test(t.value)){if(swB.gen){swGen(t.value);return}swB.ym=t.value;renderSwView()}});
 // v124: 삼우 달마다 중간저장 — 세원 중간저장 표 erp_pay_months를 site='삼우1공장'/'삼우2공장'으로 같이 씀 (DB 변경 없음)
