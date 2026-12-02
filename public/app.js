@@ -4249,24 +4249,29 @@ async function dgRetireSheets(zip,{x,ppl,plant,Y,M,ym,warn,p}){
   const tg=ppl.map((o,i)=>({o,r:2+i})).filter(({o})=>o.retire&&o.hire&&dgAddM(o.hire,12)<=dgAddM(o.retire,0)&&(Date.parse(o.retire)-Date.parse(o.hire))/864e5+1>=365);if(!tg.length)return;
   const [t1,t2,t3]=await Promise.all(['samwoo-retire-sheet.xml','samwoo-retire-cover.xml','samwoo-retire-cover-drawing.xml'].map(f=>fetch('tpl/'+f+'?v=erp161').then(r=>{if(!r.ok)throw new Error('퇴직금 틀 파일을 불러오지 못했습니다.');return r.text()})));
   const gv=ref=>{const e=[...x.cell(ref).children].find(k=>k.localName==='v');return e?Math.round(+e.textContent||0):0};
-  const HI=(p.dgHist||{})[plant]||{},now=swYmd(new Date()),names=[],yy=s=>s.slice(2,4),mmdd=s=>`${s.slice(5,7)}/${s.slice(8,10)}`;
+  const HI=(p.dgHist||{})[plant]||{},now=swYmd(new Date()),names=[],RS={},yy=s=>s.slice(2,4),mmdd=s=>`${s.slice(5,7)}/${s.slice(8,10)}`;
   for(const {o,r} of tg){const nm=swNorm(o.name),emp=employees.find(z=>String(siteOf(z)).startsWith('삼우')&&swNorm(z.name)===nm),sx=new PyXS(t1);
     sx.set('B5',o.name);if(emp?.resident_no)sx.set('B6',String(emp.resident_no));if(emp?.address)sx.set('B7',String(emp.address));
     sx.set('B8',xlSerial(o.hire));sx.set('B9',xlSerial(o.hire));sx.set('B10',xlSerial(o.retire));sx.set('B12','',`${o.w}*8`);sx.set('A39',xlSerial(now));
     // 3개월 구간: 퇴사일 다음날에서 3개월 전 ~ 퇴사일
     const st=dgAddM(swYmd(new Date(Date.parse(o.retire+'T00:00:00')+864e5)),-3),segs=[];let a=st;
     while(a<=o.retire){const y=+a.slice(0,4),m=+a.slice(5,7),last=new Date(y,m,0).getDate(),me=`${a.slice(0,7)}-${String(last).padStart(2,'0')}`,b=me<o.retire?me:o.retire;segs.push({ym:a.slice(0,7),a,b,days:+b.slice(8)-+a.slice(8)+1,full:a.endsWith('-01')&&b===me,last});a=swYmd(new Date(y,m,1))}
-    const cols=segs.length===4?['C','D','F','H']:['D','F','H'].slice(3-segs.length),miss=[];
+    const cols=segs.length===4?['C','D','F','H']:['D','F','H'].slice(3-segs.length),miss=[],noR=[];
     segs.forEach((g,i)=>{const c=cols[i];if(!c)return;sx.set(c+'15',`${yy(g.a)}.${mmdd(g.a)}~${mmdd(g.b)}`);sx.set(c+'16',g.days);
       let v=null;if(g.ym===ym)v={H:gv('H'+r),J:gv('J'+r),L:gv('L'+r),N:gv('N'+r),P:gv('P'+r),Q:gv('Q'+r),R:gv('R'+r),V:gv('V'+r),W:gv('W'+r)};else v=(HI[nm]||{})[g.ym]||null;
       if(!v){miss.push(+g.ym.slice(5)+'월');return}
+      if(o.kor&&v.R==null)noR.push(+g.ym.slice(5)+'월');/* v165: v164 전에 저장된 달은 안분상여(R)가 안 들어 있음 → 알려 줌 */
       const part=i===0&&!g.full&&g.a.slice(8)!=='01'/* v163: ÷30×일수는 3개월 맨 앞 중간부터인 달만. 퇴사한 달은 그 달 급여(이미 근무일만큼) 그대로 — 김용신 11월이 또 ÷30×6 되던 것 */,wrap=e=>part?`INT((${e})/30*${g.days})`:e,terms=a2=>a2.filter(n=>n).join('+')||'0';
       const base=v.H||0,ot=terms([v.J,v.L,v.N]),etc=terms([v.Q,v.R,v.V,v.W])/* v164: 한국인 상여(R 안분상여)도 기타수당에 (사용자 12-02 「상여 해줘」) */,ded=v.P?`-${v.P}`:'';
       if(part){sx.set(c+'17','',wrap(base));sx.set(c+'18','',wrap(ot));sx.set(c+'19','',wrap(etc));if(ded)sx.set(c+'20','',wrap(ded))}
       else{sx.set(c+'17',base);sx.set(c+'18','',ot);sx.set(c+'19','',etc);if(ded)sx.set(c+'20',-v.P)}});
+    if(noR.length)warn.unshift(`⚠ ${o.name} 퇴직금: ${noR.join('·')}은 예전에 저장된 자료라 안분상여(R)가 없어 기타수당이 0입니다 — 「지난 도급직 파일 넣기」에 그 달 실제 도급직 파일을 넣고 다시 받아 주세요.`);
     if(miss.length)warn.unshift(`⚠ ${o.name} 퇴직금: ${miss.join('·')} 금액이 없어 비워 뒀습니다 — 「지난달 도급직 파일」에 그 달 도급직 파일을 넣고 다시 받으면 채워집니다.`);
-    const sn=`${o.name} 퇴직금`;await xlAddSheet(zip,sn,sx.xml(),'청구내역서');names.push(sn)}
+    const sn=`${o.name} 퇴직금`;RS[sn]=sx;names.push(sn)}
   const cx=new PyXS(t2);cx.set('H8','',names.map(n=>`'${n.replace(/'/g,"''")}'!L34`).join('+'));const d=new Date();cx.set('I13',`${d.getFullYear()} 년   ${String(d.getMonth()+1).padStart(2,'0')}월  ${String(d.getDate()).padStart(2,'0')}일`);
+  /* v165: 퇴직금·표지 시트도 값을 미리 계산해 넣음 — 수식만 있고 값이 없어 연장수당·합계·퇴직금이 빈칸으로 보였음 (사용자 12-02) */
+  {const cr=pyXlCalc({...RS,'표지 (퇴직금)':cx},[]);if(cr.err)console.warn('퇴직금 수식 계산 못 한 칸',cr.err,cr.errs)}
+  let prev='청구내역서';for(const sn of names){await xlAddSheet(zip,sn,RS[sn].xml(),prev);prev=sn}
   await xlAddSheet(zip,'표지 (퇴직금)',cx.xml(),names[names.length-1],t3.replace(/(<a:t>)\d{1,2}\s*(<\/a:t>)/,`$1${M}$2`));
   warn.push(`퇴직금 시트 만듦: ${tg.map(t=>t.o.name).join(', ')} (1년 이상 일하고 이번 달 퇴사)`)}
 /* v161: 보관된 도급직 자료(달별)를 눈에 보이게 — 최근 12달 ✓/없음, 이번 달 1년 이상 퇴사자의 퇴직금에 필요한 달 */
