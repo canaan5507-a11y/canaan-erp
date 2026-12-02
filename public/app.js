@@ -1665,6 +1665,7 @@ function sortLeaveList(list){
 }
 function setLeaveSort(k,d){leaveSort=k?{key:k,dir:d}:{key:'',dir:'asc'};writePref('erp_leave_sort',k?`${k}:${d}`:'');renderAnnualLeaveHistory()}
 function initLeaveView(){
+  $('leaveExportBtn')?.addEventListener('click',exportLeaveExcel);
   $('leaveViewToggle').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;leaveView=b.dataset.view;writePref('erp_leave_view',leaveView);renderAnnualLeaveHistory()});
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
@@ -2082,6 +2083,7 @@ function safeExcelSheetName(name){
 }
 
 async function exportExcel(){
+  if(currentTab==='연차현황')return exportLeaveExcel(); // v153: 연차현황에서는 연차 표로 내보내기
   const btn=$('exportBtn');
   const oldText=btn.textContent;
   try{
@@ -2204,6 +2206,42 @@ async function exportExcel(){
   }finally{
     btn.disabled=false;btn.textContent=oldText;
   }
+}
+// v153: 연차현황 엑셀 내보내기 (지금 보고 있는 회사·검색·정렬 그대로) - 시트1 직원별 합계, 시트2 사용 내역(연도 선택 반영)
+async function exportLeaveExcel(){
+  const btns=[$('exportBtn'),$('leaveExportBtn')].filter(Boolean);const olds=btns.map(b=>b.textContent);
+  try{
+    if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 시도해주세요.');
+    const q=($('leaveHistorySearch')?.value||'').trim().toLowerCase();
+    const year=$('leaveHistoryYear')?.value||'전체';
+    const rows=employees.filter(e=>!isTerminated(e)).filter(inCompany).filter(e=>!q||[e.name,e.department,e.phone,e.visa].some(v=>String(v||'').toLowerCase().includes(q)));
+    const list=sortLeaveList(rows.map(e=>({e,i:annualLeaveInfoForEmployee(e)})));
+    if(!list.length){alert('내보낼 직원이 없습니다.');return}
+    btns.forEach(b=>{b.disabled=true;b.textContent='엑셀 만드는 중...'});
+    const wb=new ExcelJS.Workbook();wb.creator='가나안ERP';wb.created=new Date();
+    const border={top:{style:'thin',color:{argb:'FFCBD5E1'}},bottom:{style:'thin',color:{argb:'FFCBD5E1'}},left:{style:'thin',color:{argb:'FFCBD5E1'}},right:{style:'thin',color:{argb:'FFCBD5E1'}}};
+    const sheet=(name,cols)=>{const ws=wb.addWorksheet(name);ws.views=[{state:'frozen',ySplit:1}];ws.columns=cols.map(([h,w])=>({header:h,width:w}));
+      ws.getRow(1).height=22;ws.getRow(1).eachCell(c=>{c.font={bold:true,name:'맑은 고딕'};c.alignment={vertical:'middle',horizontal:'center'};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE2E8F0'}};c.border=border});return ws};
+    const finish=ws=>{ws.eachRow((r,n)=>{if(n>1)r.eachCell({includeEmpty:true},c=>{c.border=border;c.font={name:'맑은 고딕'}})});ws.autoFilter={from:{row:1,column:1},to:{row:1,column:ws.columns.length}}};
+    const num=v=>Math.round(Number(v||0)*10)/10;
+    const ws1=sheet('연차현황',[['No.',6],['소속',11],['성명',12],['부서',16],['입사일',12],['연차기간 시작',13],['연차기간 끝',13],['기준',13],['발생',8],['이월',8],['총보유',9],['사용',8],['잔여',8]]);
+    list.forEach(({e,i},n)=>{const r=ws1.addRow([n+1,siteOf(e),e.name||'',deptLabel(e)||'',e.hire_date||'',i.periodStart||'',i.periodEnd||'',i.periodBasis==='재계약시작일'?'재계약시작일':'입사일',num(i.granted),num(i.carryover),num(i.totalAvailable),num(i.used),num(i.remaining)]);
+      if(i.remaining<0)r.getCell(13).font={name:'맑은 고딕',color:{argb:'FFB91C1C'},bold:true}});
+    finish(ws1);
+    const ws2=sheet(year==='전체'?'사용내역':`사용내역 ${year}년`,[['성명',12],['소속',11],['부서',16],['시작일',12],['종료일',12],['요일',6],['종류',10],['차감일수',9],['기간',10],['출처',13],['메모',30]]);
+    list.forEach(({e,i})=>{
+      annualLeaveUsageEvents(e.id).filter(ev=>year==='전체'||String(ev.start_date||'').slice(0,4)===year).slice().reverse().forEach(ev=>{
+        const d=parseDate(ev.start_date);const cur=i.periodStart&&ev.start_date>=i.periodStart&&ev.start_date<=i.periodEnd;
+        ws2.addRow([e.name||'',siteOf(e),deptLabel(e)||'',ev.start_date||'',ev.end_date&&ev.end_date!==ev.start_date?ev.end_date:'',(!ev.end_date||ev.end_date===ev.start_date)&&d?LEAVE_WD[d.getDay()]:'',leaveUsageKind(ev),num(Number(ev.leave_days||1)||0),cur?'현재 기간':'이전 기간',leaveUsageSource(ev),String(ev.memo||'')]);
+      })});
+    finish(ws2);
+    const buffer=await wb.xlsx.writeBuffer();
+    const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;
+    a.download=`가나안ERP_${companyLabel()}_연차현황_${localDateKey(today())}.xlsx`;
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }catch(err){alert('엑셀 내보내기 실패: '+err.message)}
+  finally{btns.forEach((b,k)=>{b.disabled=false;b.textContent=olds[k]})}
 }
 async function init(){if(!sb){$('loginError').textContent='config.js의 Supabase 설정을 확인하세요.';return}const {data:{session}}=await sb.auth.getSession();if(session)enter(session.user); sb.auth.onAuthStateChange((_e,s)=>{if(s)enter(s.user);else{show($('loginView'));show($('appView'),false)}})}
 async function enter(user){show($('loginView'),false);show($('appView'));$('userEmail').textContent='';await loadMyAccount(user);await loadAccess(user);try{await loadEmployees()}catch(e){alert('데이터를 불러오지 못했습니다: '+e.message)}await Promise.all([loadCalendarEvents(true),loadBirthdayChecks(true)]);subscribeCalendar();if(currentTab==='달력')renderCalendar();else render()}
