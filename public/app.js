@@ -4217,7 +4217,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
     if(!o.kor)x.set('Q'+r,'',full?'$AR$2':`INT($AR$2*12/365*G${r})`);
     else if(ge3){x.set('R'+r,'',full?`INT(F${r}*209/12)`:`INT(F${r}*209/365*G${r})`);if(DG_SEOL[Y]===M)x.set('S'+r,'',`INT(F${r}*209*45%)`);if(DG_CHUSEOK[Y]===M)x.set('U'+r,'',`INT(F${r}*209*35%)`)}
     if(o.knife)x.set('V'+r,o.knife);if(o.best)x.set('W'+r,o.best);
-    if(o.retire){const by=dgLeaveAccrual(o.hire,o.retire),ks=Object.keys(by).map(Number).sort();if(ks.length)x.set('X'+r,'',`F${r}*8*${ks.reduce((t,y)=>t+by[y],0)}`)/* v157: 퇴사자 연차수당 = 본인 시급×8×일수, 한국인·외국인 모두 (사용자 12-02 「외국인은 그냥 최저잖아 그니까 본인시급으로」) */}
+    if(o.retire){const by=dgLeaveAccrual(o.hire,o.retire),ks=Object.keys(by).map(Number).sort();if(ks.length)x.set('X'+r,'',ks.map(y=>y===Y?`F${r}*8*${by[y]}`:`${dgMinW(y)}*8*${by[y]}`).join('+'))/* v158: 퇴사자 연차수당 = 올해 생긴 건 본인 시급×8×일수, 지난해 생긴 건 그해 시급(최저시급)으로 따로 한 줄 — 10월 실제 파일 루슬란 =10030*8*3+10320*8*23 (사용자 12-02 「25년도 시급… 한개 해야되는거아냐」) */}
     x.set('Z'+r,'',`H${r}+J${r}+L${r}+N${r}-P${r}+Q${r}+R${r}+S${r}+T${r}+U${r}+V${r}+W${r}+X${r}+Y${r}`);
     [['AA',`INT(Z${r}*$AO$2)`],['AB',`INT(AA${r}*$AO$3)`],['AC',`INT(Z${r}*$AO$4)`],['AD',`INT(Z${r}*$AO$5)`],['AE',`INT(Z${r}*$AO$6)`],['AF',`SUM(AA${r}:AE${r})`],['AG',`INT(Z${r}*$AO$7)`],['AH',`INT(Z${r}*$AO$8)`],['AI',`SUM(AG${r}:AH${r})`],['AJ',`AF${r}+AI${r}`]].forEach(([c,fm])=>x.set(c+r,'',fm));
     if(o.dorm)x.set('AK'+r,'',full?'INT(120000)':`INT(120000*12/365*G${r})`);
@@ -4226,6 +4226,10 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
     if(!full){['G','H'].forEach(c=>red(c+r));if(!o.kor)red('Q'+r);else if(ge3)red('R'+r);if(o.dorm)red('AK'+r)}
     if(o.spo)red('N'+r);if(o.late){red('O'+r);red('P'+r)}});
   for(let r=2+ppl.length;r<=32;r++)x.hide(r);
+  {/* v158: 부서별 합계(36~39줄)는 틀에 출하·나사·도금·슬리터로 고정돼 있어, 그 밖의 부서(1공장 3.2T·트리밍, 새로 온 사람 부서 등)는 빠져서 D40 합계가 청구금액과 달랐음 → 이번 달 실제 부서로 채우고, 합계 줄은 전체 사람으로 */
+    const dc=new Map();ppl.forEach(o=>{const d=String(o.dept||'').trim()||'(부서 없음)';dc.set(d,(dc.get(d)||0)+1)});const ds=[...dc.keys()].sort((a,b)=>dc.get(b)-dc.get(a));
+    for(let k=0;k<4;k++){const r=36+k,d=ds[k];if(d){x.set('B'+r,d);x.set('C'+r,'',`COUNTIF($C$2:$C$32,"${d.replace(/"/g,'""')}")`);x.set('D'+r,'',`SUMIF($C$2:$C$32,"${d.replace(/"/g,'""')}",$AM$2:$AM$32)`)}else{x.set('B'+r,'');x.set('C'+r,'');x.set('D'+r,'')}}
+    x.set('C40','',`COUNTA($B$2:$B$32)`);x.set('D40','',`SUM($AM$2:$AM$32)`);if(ds.length>4)warn.push(`부서가 ${ds.length}개라 부서별 합계 칸(4줄)에 ${ds.slice(4).join(', ')}은(는) 못 넣었습니다. 합계 줄은 전체 사람으로 맞춰 뒀습니다.`)}
   /* v155: 입사 인원·퇴사 인원 (틀에 남아 있던 1·8 대신 이번 달 숫자) */x.set('D34',ppl.filter(o=>o.hire&&o.hire>=mS&&o.hire<=mE).length);x.set('E34',ppl.filter(o=>o.retire).length);
   if(DG_SEOL[Y]!==M&&DG_CHUSEOK[Y]!==M&&(M===7||M===8)&&ppl.some(o=>o.kor))warn.push('여름휴가 상여(한국인 시급×209×20%)는 받는 달을 몰라 비워 뒀습니다. 이번 달이면 T칸에 직접 넣어 주세요.');
   const now=new Date();q.set('I17',`${now.getFullYear()} 년   ${String(now.getMonth()+1).padStart(2,'0')}월  ${String(now.getDate()).padStart(2,'0')}일`);
