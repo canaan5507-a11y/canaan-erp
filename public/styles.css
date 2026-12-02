@@ -1982,3 +1982,47 @@ body.site-locked .iv-nav{display:none!important}
 .sw-set input[type=number]{width:96px;border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;text-align:right}.sw-set td{vertical-align:middle}.sw-imp{cursor:pointer;display:inline-block;border:1px solid #cbd5e1;border-radius:8px;padding:4px 10px;font-size:13px}
 .forms-co-tabs.dh-team{margin:4px 0 10px} /* v127 대한전선 출하반·포장반 고르기 */
 .cal-late{display:flex;gap:6px}.cal-late select{flex:1} /* v129 지각·조퇴 시간 */
+
+/* v134: 급여명세서(세원) — 명세표 시트 모양(1인 A4 가로) */
+.sl-wrap{display:flex;flex-direction:column;gap:18px;overflow-x:auto;padding:4px 0 20px}
+.slip{position:relative;width:708pt;flex:none;background:#fff;padding:0;font-family:'Malgun Gothic','맑은 고딕',sans-serif;color:#000;box-shadow:0 1px 6px rgba(15,23,42,.15)}
+.sl-t{border-collapse:collapse;table-layout:fixed;width:708pt;font-size:10pt}
+.sl-t td{padding:0 2pt;border:0;text-align:center;vertical-align:middle;overflow:hidden;white-space:nowrap}
+.sl-t .b-b{border-bottom:2px solid #000}.sl-t .b-t{border-top:2px solid #000}
+.sl-t .title{font-size:26pt;font-weight:700;border:2px solid #000;border-bottom:1px solid #000;letter-spacing:2pt}
+.sl-t .k{font-weight:700;border-left:2px solid #000;border-top:1px dotted #555;border-right:1px dotted #555;border-bottom:1px dotted #555}
+.sl-t .v{border-top:1px dotted #555;border-right:2px solid #000;border-bottom:1px dotted #555}
+.sl-t tr:nth-child(2) .k,.sl-t tr:nth-child(2) .v{border-top:2px solid #000}
+.sl-t .kb,.sl-t .vb{border-bottom:2px solid #000}
+.sl-t .ym{font-size:12pt;font-weight:700;border:2px solid #000;border-top:1px solid #000}
+.sl-t .sec{text-align:left;font-weight:700;border-top:2px solid #000;border-bottom:2px solid #000}
+.sl-t .h8{border:1px solid #000;border-top:2px solid #000}.sl-t .h8.l,.sl-t .t9.l{border-left:2px solid #000}.sl-t .h8.rr,.sl-t .t9.rr{border-right:2px solid #000}
+.sl-t .t9{border:1px solid #000;border-bottom:2px solid #000}
+.sl-t .side-l{border-left:2px solid #000}.sl-t .side-r{border-right:2px solid #000}.sl-t .side-lr{border-left:2px solid #000;border-right:0}
+.sl-t .hd2{font-weight:700;border:2px solid #000}
+.sl-t .it td{border-top:1px dotted #555;border-bottom:1px dotted #555;border-left:1px solid #000;border-right:1px solid #000}
+.sl-t .it td:first-child{border-left:2px solid #000}.sl-t .it td:nth-last-child(2){border-right:2px solid #000}.sl-t .it td.side-lr{border:0;border-left:2px solid #000}
+.sl-t .it.first td{border-top:2px solid #000}.sl-t .it.last td{border-bottom:2px solid #000}.sl-t .it td.side-lr{border-top:0;border-bottom:0}
+.sl-t .yel{background:#ff0}
+.sl-t .r,.sl-t td.r{text-align:right}
+.sl-t .thx{font-size:11pt;font-weight:700}.sl-t .dt{font-size:11pt}
+.sl-t .strip{padding:2pt 0 0;vertical-align:top}
+.sl-in{width:100%;border:0;background:transparent;font:inherit;color:inherit;text-align:inherit;padding:0;margin:0;height:100%;outline:none}
+.sl-in.r{text-align:right}.sl-in.c{text-align:center}.sl-in.ed{color:#1d4ed8;font-weight:700}.sl-in:focus{background:#e0f2fe}
+.sl-t .auto .sl-in{color:#000}
+.sl-days{border-collapse:collapse;table-layout:fixed;width:100%;font-size:6.5pt}
+.sl-days th,.sl-days td{border:1px solid #777;height:15.5pt;padding:0;text-align:center;white-space:nowrap;overflow:hidden}
+.sl-days th{background:#ccecff;font-weight:400;font-size:6.5pt}.sl-days tr.hd td{font-weight:700}
+.sl-days .sat{background:#ccffff}.sl-days .sun{background:#fcd5b4;color:#e00}.sl-days td.no{background:#f1f5f9}
+.sl-logo{position:absolute;left:403.5pt;top:486pt;width:61pt;height:60pt;object-fit:contain}
+@media print{
+  @page{size:A4 landscape;margin:13mm 15mm 0 27mm}
+  html,body.print-slip{background:#fff!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.print-slip>*:not(#appView){display:none!important}
+  body.print-slip .erp-side,body.print-slip .topbar,body.print-slip main>*:not(#payView),body.print-slip #payView>*:not(#pyBody),body.print-slip #pyBody>*:not(#pyOut),body.print-slip #pyOut>*:not(.sl-wrap){display:none!important}
+  body.print-slip .erp-shell,body.print-slip .erp-body,body.print-slip main,body.print-slip #payView,body.print-slip #pyBody,body.print-slip #pyOut{display:block!important;margin:0!important;padding:0!important;width:auto!important;max-width:none!important;min-height:0!important;background:#fff!important;box-shadow:none!important;border:0!important}
+  body.print-slip .sl-wrap{display:block;overflow:visible;padding:0;gap:0}
+  body.print-slip .slip{box-shadow:none;zoom:.95;break-after:page;page-break-after:always}
+  body.print-slip .slip:last-child{break-after:auto;page-break-after:auto}
+  body.print-slip .sl-in.ed{color:inherit;font-weight:inherit}body.print-slip .sl-in:focus{background:none}
+}

@@ -3559,6 +3559,7 @@ function renderPayView(){
     <div class="py-bar"><span>교통비 합계 <b>${T.m.toLocaleString()}원</b> · 야간교통비 합계 <b>${T.n.toLocaleString()}원</b></span><button type="button" class="primary sm" id="pyTrX">교통비 엑셀 받기</button></div>
     <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 세원 파일과 다름)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주<br><small>+ 일할</small></th><th colspan="2">도급비 칸</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB 기능수당<br><small>야간 반</small></th><th>AC 교통비<br><small>야간 반+조정잔</small></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b>${o.hwa?'<small>화성 · 교통비 없음</small>':''}</td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.chk?'pt':w.ok?'ok':w.part?'pt':''}" title="${esc(w.k)} 주${w.part?` · ${w.why}: 야간 ${w.n}일 × 20,000`:''}">${w.a.map(v=>v==='n'?'●':v==='h'||v==='l'?'–':v==='-'?'·':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주${o.wk.filter(w=>w.part).map(w=>`<small class="pt">+ 일할 ${w.n}일 (${esc(w.why)})</small>`).join('')}${o.wk.filter(w=>w.chk).map(w=>`<small class="pt">⚠ ${+w.k.slice(5,7)}/${+w.k.slice(8)} 주 유급 ${w.lv}일 — 여름휴가면 확인 (일할 시 ${(w.n*20000).toLocaleString()}원)</small>`).join('')}</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
     pyRes.tr=rows}
+  else if(pyTab==='sl')pySlipRender();
   else pyDgRender()}
 async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');const wb=new ExcelJS.Workbook(),W='일월화수목금토',ym=pyS.from.slice(0,7).replace('-','');
   if(kind==='list'){const ws=wb.addWorksheet('다른 날');ws.addRow(['날짜','이름','출근','퇴근','다른 칸','세원 잔업','세원 특근','세원 특잔','세원 심야','세원 공제','세원 교통비','기록 잔업','기록 특근','기록 특잔','기록 심야','기록 공제','기록 교통비','고른 것']);
@@ -4408,4 +4409,134 @@ async function swLoadMonth(){const ym=$('swSaved').value,site=swSite();if(!ym)re
   catch(e){swSaveMsg('불러오지 못함: '+(e.message||e),'bad')}}
 $('swSave').onclick=()=>swSaveMonth();
 $('swLoadSaved').onclick=()=>swLoadMonth();
+// v134: ⑤ 급여명세서(세원) — 「세원 N월 급여명세서」 명세표 시트 모양 그대로(1인 A4 가로 한 장, 13칸×34줄). 값은 ④ 도급비 계산과 같은 사람 줄에서 가져옴.
+// 화면에서 노란 칸을 고치면 그 달 설정(mon[ym][이름].sl)에 저장(중간저장에도 들어감). 4대보험·선지급·미사용 연차는 원래 파일처럼 손으로 넣음. 소득세는 비우면 지급합계×3.3%(10원 반올림).
+const SL_H=[11.25,16.5,16.5,16.5,17.25,14.25,14.25,16.5,17.25,14.25,17.25,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,17.25,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5];
+const slDown=v=>Math.trunc(v/10)*10; // ROUNDDOWN(x,-1)
+function pySlipRows(){const rows=pyDgRows(),hw=o=>/화성/.test(o.dept||'')?1:0;return rows.sort((a,b)=>hw(a)-hw(b)||(a.hire||'9999').localeCompare(b.hire||'9999'))}
+function pySlipCalc(o){const s=o.mm.sl||{},G=o.G,num=(k,d)=>s[k]!=null&&s[k]!==''?+s[k]:d,lab=(k,d)=>s[k]!=null&&s[k]!==''?s[k]:d;
+  const hr=(k,d)=>num('h_'+k,d),am=(k,d)=>num('a_'+k,d);
+  const P=[];const add=(k,l,h,rate)=>{const H=hr(k,h);P.push({k,l,h:H,a:am(k,rate==null?0:xr(H*G*rate))})};
+  add('base','기본급(H)',o.I,1);add('ot','연장수당(H)',o.N,1.5);add('hw','특근수당(H)',o.O,1.5);add('ho','특근연장 수당(H)',o.P,2);add('ng','심야수당(H)',o.Q,0.5);
+  P.push({k:'tr',l:'교통비',a:am('tr',o.AB+o.AC),span:1});
+  P.push({k:'ret',l:lab('l_ret','전월소급분'),h:hr('ret',o.R),a:am('ret',o.AD)});
+  const p19=o.AA?['직책수당',o.AA]:['연차수당',o.U],p20=['기타수당',o.AE];
+  P.push({k:'p19',l:lab('l_p19',p19[0]),a:am('p19',p19[1]),span:1});P.push({k:'p20',l:lab('l_p20',p20[0]),a:am('p20',p20[1]),span:1});
+  const pay=slDown(P.reduce((t,x)=>t+(+x.a||0),0));
+  const lateH=hr('late',o.M),D=[{k:'np',l:'국민연금',a:num('np',0)},{k:'hi',l:'건강보험',a:num('hi',0)},{k:'ei',l:'고용보험',a:num('ei',0)},{k:'lt',l:'장기요양',a:num('lt',0)},
+    {k:'late',l:'지각/조퇴(H)',h:lateH,a:am('late',xr(lateH*G)),late:1},{k:'adv',l:lab('l_adv','선지급'),a:num('adv',0)},{k:'oth',l:lab('l_oth',''),a:num('oth',0)},
+    {k:'cnt',l:'미사용 연차갯수',a:num('cnt',''),cnt:1},{k:'tax',l:'소득세/지방소득세',a:num('tax',xr(pay*0.033,-1)),auto:!(s.tax!=null&&s.tax!=='')}];
+  const ded=D.filter(x=>!x.cnt).reduce((t,x)=>t+(+x.a||0),0);
+  return{P,D,pay,ded,net:slDown(pay-ded),s}}
+function pySlipDays(o){const Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,cm=new Map(o.r.cells.filter(Boolean).map(c=>[c.d,c])),out=[];
+  for(let d=1;d<=31;d++){if(d>last){out.push(null);continue}const ymd=`${Y}-${String(M).padStart(2,'0')}-${String(d).padStart(2,'0')}`,w=new Date(Y,M-1,d).getDay(),k=w===6?'토':(w===0||hol.has(ymd))?'휴':'평';
+    const x={d,w,k,v:['','','','','','','']};if(ymd>=pyS.from&&ymd<=pyS.to&&!((o.hire&&ymd<o.hire)||(o.term&&ymd>o.term))){const c=cm.get(ymd),f=pyFinal(c);x.v[0]=pyDayCode(c,ymd,hol)||'';
+      if(f){x.v[1]=f.잔업||'';x.v[2]=f.특근||'';x.v[3]=f.특근잔업||'';x.v[4]=f.심야||'';x.v[5]=f.시간공제?-f.시간공제:'';if(!o.r.hwa&&(f.tr||[]).length)x.v[6]=f.tr.join('/')}}
+    out.push(x)}return out}
+const slN=(v,d=0)=>v===''||v==null?'':Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+function pySlipHtml(o,i,X){const c=pySlipCalc(o),n=esc(o.r.name),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),pd=X.payDate||'',W='일월화수목금토';
+  const inp=(k,v,cls='',num=1)=>`<input class="sl-in ${cls}" data-sln="${n}" data-k="${k}" value="${esc(v===''||v==null?'':String(v))}"${num?' inputmode="decimal"':''}>`;
+  const money=(k,v,ed)=>ed?inp(k,v===0||v===''?'':v,'r'):`<span class="r">${slN(v)}</span>`;
+  const pd2=pd?`${pd.slice(0,4)}년${pd.slice(5,7)}월${pd.slice(8,10)}일`:'';
+  const pr=(x,j)=>{const r=11+j;if(x.span)return`<td colspan="2" class="lab">${x.k==='tr'?esc(x.l):inp('l_'+x.k,x.l,'c',0)}</td><td colspan="4" class="amt">${inp('a_'+x.k,x.a?slN(x.a):'','r')}</td>`;
+    return`<td colspan="2" class="lab">${x.k==='ret'?inp('l_ret',x.l,'c',0):esc(x.l)}</td><td colspan="2" class="hr">${inp('h_'+x.k,x.h?slN(x.h,1):'','r')}</td><td colspan="2" class="amt">${inp('a_'+x.k,x.a?slN(x.a):'','r')}</td>`};
+  const dr=x=>{if(x.late)return`<td colspan="2" class="lab">${esc(x.l)}</td><td colspan="2" class="yel">${inp('h_late',x.h?slN(x.h,1):'','r')}</td><td colspan="2" class="yel">${inp('a_late',x.a?slN(x.a):'','r')}</td>`;
+    const lab=x.k==='adv'||x.k==='oth'?inp('l_'+x.k,x.l,'c',0):esc(x.l);
+    return`<td colspan="2" class="lab">${lab}</td><td colspan="4" class="amt${x.k==='adv'?' yel':''}${x.k==='tax'&&x.auto?' auto':''}">${inp(x.k,x.cnt?x.a:(x.a?slN(x.a):''),'r')}</td>`};
+  const days=pySlipDays(o),lab=['요일','날짜','출근','잔업','특근','특근잔업','야간','지각,조퇴 외','기타'];
+  const strip=`<table class="sl-days"><colgroup><col style="width:53pt">${days.map(()=>'<col>').join('')}</colgroup>${lab.map((l,ri)=>`<tr${ri<2?' class="hd"':''}><th>${l}</th>${days.map(x=>{if(!x)return'<td class="no"></td>';const cl=x.k==='토'?'sat':x.k==='휴'?'sun':'';
+      const v=ri===0?W[x.w]:ri===1?x.d:x.v[ri-2];return`<td class="${cl}">${esc(String(v??''))}</td>`}).join('')}</tr>`).join('')}</table>`;
+  const P=c.P,D=c.D;
+  return`<div class="slip" data-sli="${i}"><table class="sl-t"><colgroup>${Array.from({length:13},(_,k)=>`<col style="width:${k===9?60:54}pt">`).join('')}</colgroup>
+  <tr style="height:${SL_H[0]}pt"><td colspan="13" class="b-b"></td></tr>
+  <tr style="height:${SL_H[1]}pt"><td colspan="9" rowspan="4" class="title">급 여 지 급 명 세 서</td><td class="k">근무지</td><td colspan="3" class="v">(주)가나안산업</td></tr>
+  <tr style="height:${SL_H[2]}pt"><td class="k">부서명</td><td colspan="3" class="v">${esc(o.dept)}</td></tr>
+  <tr style="height:${SL_H[3]}pt"><td class="k">성명</td><td colspan="3" class="v">${n}</td></tr>
+  <tr style="height:${SL_H[4]}pt"><td class="k">기본시급</td><td colspan="3" class="v r">${slN(o.G)} </td></tr>
+  <tr style="height:${SL_H[5]}pt"><td colspan="9" class="ym">${Y} 년  ${M}월</td><td class="k kb">급여지급일</td><td colspan="3" class="v vb">${pd2}</td></tr>
+  <tr style="height:${SL_H[6]}pt"><td colspan="9" class="sec">1. 실 지급액</td><td colspan="4" class="b-t"></td></tr>
+  <tr style="height:${SL_H[7]}pt"><td colspan="3" class="h8 l">지급합계</td><td colspan="3" class="h8">공제합계</td><td colspan="3" class="h8 rr"><b>실 수령액</b></td><td class="side-l"></td><td colspan="2"></td><td class="side-r"></td></tr>
+  <tr style="height:${SL_H[8]}pt"><td colspan="3" class="t9 l r">${slN(c.pay)} </td><td colspan="3" class="t9 r">${slN(c.ded)} </td><td colspan="3" class="t9 rr r"><b>${slN(c.net)} </b></td><td class="side-l"></td><td colspan="2"></td><td class="side-r"></td></tr>
+  <tr style="height:${SL_H[9]}pt"><td colspan="2" class="sec">2. 지급내역</td><td colspan="7" class="sec"></td><td colspan="3" class="b-b"></td><td></td></tr>
+  <tr style="height:${SL_H[10]}pt"><td colspan="6" class="hd2">지급항목</td><td colspan="6" class="hd2">공제항목</td><td class="side-lr"></td></tr>
+  ${P.map((x,j)=>`<tr style="height:${SL_H[11+j]}pt" class="it${j===0?' first':''}${j===8?' last':''}">${pr(x,j)}${dr(D[j])}<td class="side-lr"></td></tr>`).join('')}
+  <tr style="height:${SL_H.slice(20,30).reduce((a,b)=>a+b,0)}pt"><td colspan="13" class="strip">${strip}</td></tr>
+  <tr style="height:${SL_H[30]}pt"><td colspan="4"></td><td colspan="4" class="thx">노고에 대단히 감사드립니다.</td><td colspan="5"></td></tr>
+  <tr style="height:${SL_H[31]}pt"><td colspan="4"></td><td colspan="4" class="dt">${pd?`${pd.slice(0,4)} 년  ${+pd.slice(5,7)}월  ${pd.slice(8,10)}일`:''}</td><td colspan="5"></td></tr>
+  <tr style="height:${SL_H[32]}pt"><td colspan="13"></td></tr><tr style="height:${SL_H[33]}pt"><td colspan="13"></td></tr>
+  </table><img class="sl-logo" src="erp-sign-logo.png" alt=""></div>`}
+function pySlipRender(){const rows=pySlipRows(),X=pySlipX(),M=+pyS.from.slice(5,7);
+  $('pyOut').innerHTML=`<p class="py-help">「세원 ${M}월 급여명세서」 명세표 모양 그대로, 한 사람이 A4 가로 한 장입니다. 값은 ④ 도급비에서 가져오고, <b>칸을 눌러 바로 고칠 수 있습니다</b>(고친 칸은 파란 글씨, 지우면 원래 값). 4대보험·선지급·미사용 연차는 손으로 넣고, 소득세는 비워 두면 지급합계 × 3.3%입니다.</p>
+  <div class="py-bar"><label>급여지급일 <input type="date" class="dg-in" id="slPayDate" value="${esc(X.payDate||'')}"></label><label>사람 <select id="slWho"><option value="">전체 ${rows.length}명</option>${rows.map((o,i)=>`<option value="${i}"${String(i)===pySlipWho?' selected':''}>${esc(o.r.name)}</option>`).join('')}</select></label><button type="button" class="ghost sm" id="slPrint">인쇄</button><button type="button" class="primary sm" id="slXlsx">명세서 엑셀 받기</button></div>
+  <div class="sl-wrap" id="slWrap">${rows.map((o,i)=>pySlipWho===''||String(i)===pySlipWho?pySlipHtml(o,i,X):'').join('')}</div>`;
+  document.querySelectorAll('#slWrap .sl-in').forEach(el=>{const nm=el.dataset.sln,k=el.dataset.k,o=rows.find(r=>r.r.name===nm),s=o?.mm.sl||{};if(s[k]!=null&&s[k]!=='')el.classList.add('ed')})}
+let pySlipWho='';
+function pySlipX(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};return{payDate:x.payDate||''}}
+$('payView').addEventListener('change',e=>{const t=e.target;
+  if(t.id==='slPayDate')pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{};x.payDate=t.value});
+  else if(t.id==='slWho'){pySlipWho=t.value;renderPayView()}
+  else if(t.classList.contains('sl-in'))pyDgSave((P,ym)=>{const nm=t.dataset.sln,p=P.mon[ym][nm]=P.mon[ym][nm]||{},s=p.sl=p.sl||{},k=t.dataset.k,v=t.value.trim().replace(/,/g,'');
+    if(v==='')delete s[k];else s[k]=/^l_/.test(k)?t.value.trim():(isFinite(+v)?+v:v)})});
+$('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='slPrint'){document.body.classList.add('print-slip');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('print-slip'),500)},50)}
+  else if(t.id==='slXlsx')pySlipExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
+window.addEventListener('afterprint',()=>document.body.classList.remove('print-slip'));
+// 근태 칸(원래 파일은 그림) → PNG 그림으로 그려서 엑셀에 붙임
+function pySlipStripPng(o){const days=pySlipDays(o),lab=['요일','날짜','출근','잔업','특근','특근잔업','야간','지각,조퇴 외','기타'],W='일월화수목금토',k=3,Wd=707*k,Hd=163*k,lw=53*k,cw=(Wd-lw)/31,rh=Hd/9;
+  const cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,Wd,Hd);g.textAlign='center';g.textBaseline='middle';
+  for(let r=0;r<9;r++){g.fillStyle='#ccecff';g.fillRect(0,r*rh,lw,rh);g.fillStyle='#000';g.font=`${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(lab[r],lw/2,r*rh+rh/2)
+    days.forEach((x,i)=>{const X0=lw+i*cw;if(!x){g.fillStyle='#f1f5f9';g.fillRect(X0,r*rh,cw,rh);return}if(x.k!=='평'){g.fillStyle=x.k==='토'?'#ccffff':'#fcd5b4';g.fillRect(X0,r*rh,cw,rh)}
+      const v=r===0?W[x.w]:r===1?x.d:x.v[r-2];if(v===''||v==null)return;g.fillStyle=x.k==='휴'?'#e00':'#000';g.font=`${r<2?'bold ':''}${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(String(v),X0+cw/2,r*rh+rh/2)})}
+  g.strokeStyle='#777';g.lineWidth=1;for(let r=0;r<=9;r++){g.beginPath();g.moveTo(0,r*rh);g.lineTo(Wd,r*rh);g.stroke()}g.beginPath();g.moveTo(0.5,0);g.lineTo(0.5,Hd);g.stroke();for(let i=0;i<=31;i++){const X0=lw+i*cw;g.beginPath();g.moveTo(X0,0);g.lineTo(X0,Hd);g.stroke()}
+  return cv.toDataURL('image/png')}
+async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');
+  const rows=pySlipRows().filter((o,i)=>pySlipWho===''||String(i)===pySlipWho),X=pySlipX(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),pd=X.payDate;
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('명세표',{views:[{showGridLines:false}],properties:{defaultRowHeight:16.5}});
+  ws.pageSetup={paperSize:9,orientation:'landscape',scale:95,fitToPage:false,margins:{left:2.7/2.54,right:1.5/2.54,top:1.3/2.54,bottom:0,header:0.8/2.54,footer:0.8/2.54},horizontalCentered:false,printArea:`A1:M${rows.length*34}`};
+  ws.columns=Array.from({length:13},(_,k)=>({width:k===9?9.38:8.38}));
+  let logo=null;try{const b=await (await fetch('erp-sign-logo.png')).arrayBuffer();logo=wb.addImage({buffer:b,extension:'png'})}catch(e){}
+  const F='맑은 고딕',fnt=(sz=10,b=false)=>({name:F,size:sz,bold:b}),M2='medium',T='thin',HR='hair';
+  const bd=(c,l,t,r,b)=>{const o={};if(l)o.left={style:l};if(t)o.top={style:t};if(r)o.right={style:r};if(b)o.bottom={style:b};c.border=o};
+  const mg=(a)=>ws.mergeCells(a);const MON='#,##0_);[Red](#,##0)',HRS='#,##0.0_);[Red](#,##0.0)';
+  rows.forEach((o,i)=>{const c=pySlipCalc(o),R0=i*34,r=n=>R0+n,cell=(col,n)=>ws.getCell(col+r(n)),A=(col,n)=>col+r(n);
+    SL_H.forEach((h,k)=>{ws.getRow(r(k+1)).height=h});
+    for(let n=1;n<=34;n++)for(let k=0;k<13;k++){const cc=ws.getCell(r(n),k+1);cc.font=fnt(n>=31?11:10);cc.alignment={horizontal:'center',vertical:'middle'}}
+    'ABCDEFGHIJKLM'.split('').forEach(L=>bd(cell(L,1),0,0,0,M2));
+    mg(`${A('A',2)}:${A('I',5)}`);Object.assign(cell('A',2),{value:'급 여 지 급 명 세 서',font:fnt(26,true)});
+    for(let n=2;n<=5;n++){bd(cell('A',n),M2,n===2?M2:0,0,0);bd(cell('I',n),0,n===2?M2:0,M2,n===5?T:0)}for(const L of 'BCDEFGH')bd(cell(L,2),0,M2,0,0);for(const L of 'ABCDEFGHI')bd(cell(L,5),L==='A'?M2:0,0,L==='I'?M2:0,T);
+    const kv=[['근무지','(주)가나안산업'],['부서명',o.dept],['성명',o.r.name],['기본시급',o.G]];
+    kv.forEach(([k,v],j)=>{const n=2+j;cell('J',n).value=k;cell('J',n).font=fnt(10,true);bd(cell('J',n),M2,j===0?M2:HR,HR,HR);mg(`${A('K',n)}:${A('M',n)}`);const vc=cell('K',n);vc.value=v;if(j===3){vc.numFmt='#,##0_ ';vc.alignment={horizontal:'right',vertical:'middle'}}
+      bd(vc,HR,j===0?M2:HR,0,HR);bd(cell('M',n),0,j===0?M2:HR,M2,HR)});
+    mg(`${A('A',6)}:${A('I',6)}`);Object.assign(cell('A',6),{value:`${Y} 년  ${M}월`,font:fnt(12,true)});for(const L of 'ABCDEFGHI')bd(cell(L,6),L==='A'?M2:0,T,L==='I'?M2:0,M2);
+    cell('J',6).value='급여지급일';cell('J',6).font=fnt(10,true);bd(cell('J',6),M2,HR,HR,M2);mg(`${A('K',6)}:${A('M',6)}`);if(pd){cell('K',6).value=new Date(pd+'T00:00:00Z');cell('K',6).numFmt='yyyy"년" mm"월" dd"일"'}bd(cell('K',6),HR,HR,0,M2);bd(cell('M',6),0,HR,M2,M2);
+    Object.assign(cell('A',7),{value:'1. 실 지급액',font:fnt(10,true),alignment:{horizontal:'left',vertical:'middle'}});for(const L of 'ABCDEFGHI')bd(cell(L,7),0,M2,0,M2);for(const L of 'JKLM')bd(cell(L,7),0,M2,0,0);
+    [['A','C','지급합계'],['D','F','공제합계'],['G','I','실 수령액']].forEach(([a,b,t],j)=>{mg(`${A(a,8)}:${A(b,8)}`);mg(`${A(a,9)}:${A(b,9)}`);cell(a,8).value=t;if(j===2)cell(a,8).font=fnt(10,true);
+      for(const L of 'ABCDEFGHI'.slice('ABCDEFGHI'.indexOf(a),'ABCDEFGHI'.indexOf(b)+1)){bd(cell(L,8),L===a?(j===0?M2:T):0,M2,L===b?(j===2?M2:T):0,T);bd(cell(L,9),L===a?(j===0?M2:T):0,T,L===b?(j===2?M2:T):0,M2)}});
+    bd(cell('J',8),M2);bd(cell('J',9),M2);bd(cell('M',8),0,0,M2);bd(cell('M',9),0,0,M2);
+    const rg=s=>s.replace(/([A-M])(\d+)/g,(_,L,n)=>L+r(+n));
+    const auto=k=>c.s['a_'+k]==null||c.s['a_'+k]==='';
+    cell('A',9).value={formula:rg('ROUNDDOWN(SUM(E12:F16,C17,E18,C19,C20),-1)'),result:c.pay};cell('D',9).value={formula:rg('SUM(I12:L15,K16,I17,I18:L18,I20:L20)'),result:c.ded};cell('G',9).value={formula:rg('ROUNDDOWN(SUM(A9-D9),-1)'),result:c.net};
+    ['A','D','G'].forEach(L=>{cell(L,9).numFmt=MON;cell(L,9).alignment={horizontal:'right',vertical:'middle'}});cell('G',9).font=fnt(10,true);
+    mg(`${A('A',10)}:${A('B',10)}`);Object.assign(cell('A',10),{value:'2. 지급내역',font:fnt(10,true),alignment:{horizontal:'left',vertical:'middle'}});for(const L of 'ABCDEFGHI')bd(cell(L,10),0,M2,0,M2);for(const L of 'JKL')bd(cell(L,10),0,0,0,M2);
+    mg(`${A('A',11)}:${A('F',11)}`);mg(`${A('G',11)}:${A('L',11)}`);cell('A',11).value='지급항목';cell('G',11).value='공제항목';cell('A',11).font=fnt(10,true);cell('G',11).font=fnt(10,true);
+    for(const L of 'ABCDEFGHIJKL')bd(cell(L,11),L==='A'||L==='G'?M2:0,M2,L==='F'||L==='L'?M2:0,M2);
+    const rate={base:1,ot:1.5,hw:1.5,ho:2,ng:0.5};
+    c.P.forEach((x,j)=>{const n=12+j;mg(`${A('A',n)}:${A('B',n)}`);cell('A',n).value=x.l;
+      if(x.span){mg(`${A('C',n)}:${A('F',n)}`);const v=cell('C',n);v.value=x.a?Math.round(x.a):null;v.numFmt=MON;v.alignment={horizontal:'right',vertical:'middle'}}
+      else{mg(`${A('C',n)}:${A('D',n)}`);mg(`${A('E',n)}:${A('F',n)}`);const h=cell('C',n);h.value=x.h||null;h.numFmt=HRS;h.alignment={horizontal:'right',vertical:'middle'};const a=cell('E',n);
+        a.value=rate[x.k]&&auto(x.k)?{formula:`C${r(n)}*K${r(5)}${rate[x.k]!==1?'*'+rate[x.k]:''}`,result:x.a||0}:(x.a?Math.round(x.a):null);a.numFmt=MON;a.alignment={horizontal:'right',vertical:'middle'}}});
+    c.D.forEach((x,j)=>{const n=12+j;mg(`${A('G',n)}:${A('H',n)}`);cell('G',n).value=x.l||null;
+      if(x.late){mg(`${A('I',n)}:${A('J',n)}`);mg(`${A('K',n)}:${A('L',n)}`);const h=cell('I',n),a=cell('K',n);h.value=x.h||null;h.numFmt=HRS;a.value=auto('late')?{formula:`I${r(n)}*K${r(5)}`,result:x.a||0}:(x.a||null);a.numFmt=MON;
+        [h,a,cell('J',n),cell('L',n)].forEach(z=>{z.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};z.alignment={horizontal:'right',vertical:'middle'}})}
+      else{mg(`${A('I',n)}:${A('L',n)}`);const a=cell('I',n);a.value=x.k==='tax'&&x.auto?{formula:`ROUND(A${r(9)}*0.033,-1)`,result:x.a}:(x.a===''||x.a==null||x.a===0&&!x.cnt?null:x.a);a.numFmt=x.cnt?'General':MON;a.alignment={horizontal:'right',vertical:'middle'};
+        if(x.k==='adv')for(const L of 'IJKL')cell(L,n).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}}});
+    for(let n=12;n<=20;n++)for(const L of 'ABCDEFGHIJKL'){const left=L==='A'?M2:'ACEGIK'.includes(L)?T:0,right=L==='L'?M2:'BDFHJ'.includes(L)?T:0;bd(cell(L,n),left,n===12?M2:HR,right,n===20?M2:HR)}
+    for(let n=11;n<=20;n++)bd(cell('M',n),M2);
+    for(const L of 'ABCDEFGHIJKL')if(!cell(L,21).border?.top)bd(cell(L,21),0,M2);
+    try{const img=wb.addImage({base64:pySlipStripPng(o),extension:'png'});ws.addImage(img,{tl:{col:0,row:r(21)-1+0.05},ext:{width:707*96/72,height:163*96/72}})}catch(e){}
+    mg(`${A('E',31)}:${A('H',31)}`);Object.assign(cell('E',31),{value:'노고에 대단히 감사드립니다.',font:fnt(11,true)});mg(`${A('E',32)}:${A('H',32)}`);cell('E',32).value=pd?`${pd.slice(0,4)} 년  ${+pd.slice(5,7)}월  ${pd.slice(8,10)}일`:'';
+    if(logo!=null)ws.addImage(logo,{tl:{col:7.47,row:r(30)+0.1},ext:{width:61*96/72,height:60*96/72}});
+    if(i<rows.length-1)ws.getRow(r(34)).addPageBreak()});
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  a.download=`세원 ${M}월 급여명세서(생산,식당,프레스)${rows.length===1?'_'+rows[0].r.name:''}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 })();
