@@ -2026,3 +2026,9 @@ body.site-locked .iv-nav{display:none!important}
   body.print-slip .slip:last-child{break-after:auto;page-break-after:auto}
   body.print-slip .sl-in.ed{color:inherit;font-weight:inherit}body.print-slip .sl-in:focus{background:none}
 }
+
+/* v135: 퇴직금(세원) */
+.rt-card{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin:10px 0;background:#fff}
+.rt-h{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:13px;margin-bottom:6px}.rt-h b{font-size:15px}.rt-h label{display:flex;align-items:center;gap:4px;white-space:nowrap}.rt-h .dg-in{width:110px}
+.rt-t .dg-in{width:110px}.rt-t .dg-in.need{background:#fff3b0;border-color:#e2b100}.rt-t tr.miss td{background:#fff7ed}
+.rt-res{font-size:13px;margin-top:6px}.rt-res b.ok{color:#15803d;font-size:15px}
