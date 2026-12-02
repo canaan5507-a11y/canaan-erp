@@ -3576,7 +3576,7 @@ $('pyFileG').onchange=e=>{pyLoadG(e.target.files);e.target.value=''};
 ['dragover','drop'].forEach(t=>window.addEventListener(t,e=>{if(currentTab==='급여'&&e.dataTransfer?.types?.includes('Files'))e.preventDefault()}));
 function pySetPick(key,v){const p=pyPref();p.dec=p.dec||{};if(!v||p.dec[key]===v)delete p.dec[key];else p.dec[key]=v;pySavePref(p);renderPayView()}
 $('payView').addEventListener('click',e=>{const t=e.target.closest('button,td[data-pyc]');if(!t)return;
-  if(t.dataset.pytab){pyTab=t.dataset.pytab;if(pyTab==='rt')Object.keys(pyRtCache).forEach(k=>delete pyRtCache[k]);renderPayView()}
+  if(t.dataset.pytab){pyTab=t.dataset.pytab;if(pyTab==='rt')[pyRtCache,pyRtHist].forEach(o=>Object.keys(o).forEach(k=>delete o[k]));renderPayView()}
   else if(t.dataset.pyp)pySetPick(t.dataset.pyp,t.dataset.v);
   else if(t.dataset.pyc){const[ri,ci]=t.dataset.pyc.split(':').map(Number);const x=pyRes.rows[ri].cells[ci];if(!x||!x.diff.length)return;
     const v=prompt(`${pyRes.rows[ri].name} ${x.d}\n${pyCellTip(x)}\n\n1 = 기록대로, 2 = 세원대로, 0 = 고르기 취소`,x.pick==='s'?'2':x.pick==='g'?'1':'');if(v==null)return;pySetPick(x.key,v.trim()==='1'?'g':v.trim()==='2'?'s':'')}
@@ -4052,7 +4052,7 @@ function dhTeamOf(g){const nm=swNorm(g.name),e=employees.find(x=>siteOf(x)==='�
   const d=String(g.dept||'')+' '+String(g.title||'')+' '+String(g.src||'');if(/사무|대표/.test(d))return'';return/포장|마킹/.test(d)||/포장|마킹/.test(String(e?.department||''))?'p':'c'}
 function swGOk(g,plant){if(swIsDh(plant))return dhTeamOf(g)===plant;const gp=swGPlant(g);return!(gp&&gp!==plant)}
 function swPlantNow(){return currentTab==='대한근태'?dhTeamSel:currentTab==='대한근태c'?'c':currentTab==='대한근태p'?'p':currentTab==='삼우근태2'?'2':currentTab==='삼우근태1'?'1':currentCompany==='삼우2공장'?'2':currentCompany==='삼우1공장'?'1':(swB?.plant||'1')}
-// v138: 공장은 ERP 직원 목록(삼우1·2공장)이 먼저, 없으면 가치업 시트 이름 (노영규: ERP 2공장인데 1공장에 들어간 문제)
+// v139: 공장은 ERP 직원 목록(삼우1·2공장)이 먼저, 없으면 가치업 시트 이름 (노영규: ERP 2공장인데 1공장에 들어간 문제)
 function swGPlant(g){const nm=swNorm(g.name||''),ps=nm?[...new Set(employees.filter(x=>swNorm(x.name)===nm).map(x=>(String(siteOf(x)).match(/^삼우\s*([12])\s*공장/)||[])[1]).filter(Boolean))]:[];if(ps.length===1)return ps[0];return(String(g.src||'').match(/삼우\s*([12])\s*공장/)||[])[1]||''}
 function swAutoYm(plant){const cnt=new Map();(swG?[...swG.values()]:[]).forEach(g=>{if(!swGOk(g,plant))return;g.recs.forEach((r,d)=>{const k=d.slice(0,7);cnt.set(k,(cnt.get(k)||0)+1)})});
   const n=new Date();n.setDate(1);n.setMonth(n.getMonth()-1);const prev=swYmd(n).slice(0,7);if(cnt.get(prev))return prev;return[...cnt.entries()].sort((a,b)=>b[1]-a[1])[0]?.[0]||prev}
@@ -4632,10 +4632,12 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
 function pyDgSum(){try{const tr=new Map(pyTrRows().map(o=>[o.r.name,o])),o={};pyDgRows().forEach(r=>{const t=tr.get(r.r.name)||{};
   o[r.r.name]={G:r.G,I:r.I,T:r.T,N:r.N,O:r.O,P:r.P,Q:r.Q,M:r.M,W:r.W,X:r.X,Y:r.Y,Z:r.Z,V:r.V,AA:r.AA,AB:r.AB,AC:r.AC,AD:r.AD,AE:r.AE,U:r.U,hire:r.hire,term:r.term,dept:r.dept,
     tr:{조:t.c?.조||0,정:t.c?.정||0,잔:t.c?.잔||0,night:t.amt||0}}});return o}catch(e){return null}}
-const pyRtCache={};let pyRtBusy=false;
+const pyRtCache={},pyRtHist={};let pyRtBusy=false;
 const ymAdd=(ym,k)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+k,1);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
 async function pyRtLoad(yms){const need=yms.filter(y=>!(y in pyRtCache));if(!need.length||pyRtBusy)return;pyRtBusy=true;
   try{const {data}=await sb.from('erp_pay_months').select('ym,dgsum:data->dgsum').eq('site',PY_SITE).in('ym',need);(data||[]).forEach(r=>{pyRtCache[r.ym]=r.dgsum||r.data?.dgsum||null})}catch(e){}
+  // v138: 지난 달 세원 도급비 파일 값(사용자 PC 「3. 근로자 급여」에서 읽어 SQL로 넣은 표 erp_pay_hist). 표가 없으면(SQL 설치 전) 그냥 넘어감
+  try{const {data,error}=await sb.from('erp_pay_hist').select('ym,data').eq('site',PY_SITE).in('ym',need);if(!error)(data||[]).forEach(r=>{pyRtHist[r.ym]=r.data||null})}catch(e){}
   need.forEach(y=>{if(!(y in pyRtCache))pyRtCache[y]=null});pyRtBusy=false;if(pyTab==='rt'||pyTab==='dg')renderPayView()}
 function pyRtCfg(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};return{rt:x.rt||{},add:x.rtAdd||[],pay:x.payDate||'',file:x.rtFile||{}}}
 function pyRtList(){const ym=pyS.from.slice(0,7),mE=pyYmd(new Date(+ym.slice(0,4),+ym.slice(5,7),0)),C=pyRtCfg(),rows=pyDgRows(),cur=pyDgSum()||{};
@@ -4643,7 +4645,7 @@ function pyRtList(){const ym=pyS.from.slice(0,7),mE=pyYmd(new Date(+ym.slice(0,4
   const yms=[ymAdd(ym,-2),ymAdd(ym,-1),ym];pyRtLoad(yms.slice(0,2));
   return names.map(nm=>{const o=rows.find(r=>r.r.name===nm),emp=o?.emp||pyEmp(nm),s=C.rt[nm]||{},G=o?.G||+emp?.hourly_wage||0;
     const term=s.term||o?.term||emp?.termination_date||'',base=s.base||o?.hire||emp?.hire_date||'';
-    const months=yms.map(y=>{const fs=C.file[y]?.sum?.[nm],ss=y===ym?cur[nm]:pyRtCache[y]?.[nm],src=(y===ym?ss||fs:fs||ss),m=(s.m||{})[y]||{},days=new Date(+y.slice(0,4),+y.slice(5,7),0).getDate();
+    const months=yms.map(y=>{const fs=C.file[y]?.sum?.[nm]||pyRtHist[y]?.sum?.[nm],ss=y===ym?cur[nm]:pyRtCache[y]?.[nm],src=(y===ym?ss||fs:fs||ss),m=(s.m||{})[y]||{},days=new Date(+y.slice(0,4),+y.slice(5,7),0).getDate();
       const v={T:src?.T??null,ext:src?(src.W+src.X+src.Y+src.Z):null,etc:src?(src.AA+src.AB+src.AC+src.AD+src.AE):null,ded:src?(src.V||0):null};
       ['T','ext','etc','ded'].forEach(k=>{if(m[k]!=null&&m[k]!=='')v[k]=+m[k]});
       const ok=v.T!=null,tot=ok?xr((v.T||0)+(v.ext||0)+(v.etc||0)+(v.ded||0),-1):0;
