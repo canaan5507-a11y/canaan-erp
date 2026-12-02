@@ -4296,14 +4296,15 @@ function swpCompare(R){const p=swPref(),D=(p.pdf||{})[swB.plant+'|'+swB.ym];if(!
     ppl.push({pp,t,S})});
   R.emps.filter(t=>t.e.name&&!used.has(t)).forEach(t=>ppl.push({t,noPdf:true}));rows.sort((a,b)=>a.d-b.d||a.t.e.name.localeCompare(b.t.e.name,'ko'));return{D,rows,ppl}}
 // 「삼우대로」 고른 날 → 근태표 값 (출근 줄·잔업·특근·특근잔업·야간·지각조퇴)
-function swpFixOf(o,cur){const st=swpState(o),z=h=>h>0?+h.toFixed(2):'';let c=cur;if(st==='근무')c=['주','야'].includes(cur)?cur:(o.night>0?'야':'주');else if(st==='특근')c=['주','야'].includes(cur)?'':cur;else if(st==='무급')c='무급';else if(st==='휴가')c='유급';else if(['주','야','?'].includes(cur))c='';
-  return{c,ot:z(o.ot),sp:z(Math.min(o.hol,8)),spo:z(Math.max(0,o.hol-8)),night:z(o.night),late:z(o.late+o.early)}}
+const swpSat=d=>{const ym=swB?.ym||'',dt=new Date(+ym.slice(0,4),+ym.slice(5)-1,d);return dt.getDay()===6&&!(swRes?.hol&&swRes.hol.has(`${ym}-${String(d).padStart(2,'0')}`))};
+function swpFixOf(o,cur,sat){/* v155: sat = 공휴일 아닌 토요일 → 휴일 시간 전부 특근 */const st=swpState(o),z=h=>h>0?+h.toFixed(2):'';let c=cur;if(st==='근무')c=['주','야'].includes(cur)?cur:(o.night>0?'야':'주');else if(st==='특근')c=['주','야'].includes(cur)?'':cur;else if(st==='무급')c='무급';else if(st==='휴가')c='유급';else if(['주','야','?'].includes(cur))c='';
+  return{c,ot:z(o.ot),sp:z(sat?o.hol:Math.min(o.hol,8)),spo:z(sat?0:Math.max(0,o.hol-8)),night:z(o.night),late:z(o.late+o.early)}}
 // v151: 가치업에 없어 근태표에 없는 PDF 사람(제우스 등) → 사용자가 누르면 근태표(기본 틀)에 넣고, 그 사람 날짜를 모두 「삼우대로」 고른 것으로 (자동 아님, 누른 사람만)
 async function swpAddPerson(page){const p0=swPref(),pl=swB.plant,ym=swB.ym,D=(p0.pdf||{})[pl+'|'+ym],pp=D?.people.find(x=>x.page===page);if(!pp||!pp.name)return;
   if(!swB.gen||!swG){swMsg('삼우 파일을 올려서 만든 근태표에는 사람을 더할 수 없습니다. ①칸을 비우고 기본 틀로 만들어 주세요.',true);return}
   const p=swPref();p.pdfAdd=p.pdfAdd||{};const L=p.pdfAdd[pl+'|'+ym]=p.pdfAdd[pl+'|'+ym]||[];if(!L.includes(pp.name))L.push(pp.name);swSavePref(p);
   await swGen(ym);if(!swB||swB.ym!==ym)return;swRes=swCompute();const C=swpCompare(swRes),rows=C?C.rows.filter(r=>r.pp.page===page):[];if(!rows.length){renderSwView();return}
-  const q=swPref();q.pdfFix=q.pdfFix||{};q.pdfOurs=q.pdfOurs||{};const bk=pp.badK||[];rows.forEach(x=>{const f=swpFixOf(x.o,x.U.c),T=x.t.v,d=x.d;if(bk.includes('ot'))f.ot=T[1][d]??'';if(bk.includes('hol')){f.sp=T[2][d]??'';f.spo=T[3][d]??''}if(bk.includes('night'))f.night=T[4][d]??'';if(bk.includes('late')||bk.includes('early'))f.late=T[5][d]??'';q.pdfFix[x.key]=f;delete q.pdfOurs[x.key]});
+  const q=swPref();q.pdfFix=q.pdfFix||{};q.pdfOurs=q.pdfOurs||{};const bk=pp.badK||[];rows.forEach(x=>{const f=swpFixOf(x.o,x.U.c,swpSat(x.d)),T=x.t.v,d=x.d;if(bk.includes('ot'))f.ot=T[1][d]??'';if(bk.includes('hol')){f.sp=T[2][d]??'';f.spo=T[3][d]??''}if(bk.includes('night'))f.night=T[4][d]??'';if(bk.includes('late')||bk.includes('early'))f.late=T[5][d]??'';q.pdfFix[x.key]=f;delete q.pdfOurs[x.key]});
   swSavePref(q);swMsg(`${pp.name}: 가치업 기록이 없어 근태표에 넣고 삼우 PDF대로 ${rows.length}일 채웠습니다.${bk.length?' (PDF 합계가 안 맞는 칸은 비워 둠)':''}`);renderSwView()}
 /* v154: 다른 날 목록 정렬(날짜순·이름순)·이름 거르기, 기기에 기억 */
 let swpView=(()=>{try{return JSON.parse(localStorage.getItem('erp_swpdf_view')||'{}')||{}}catch(e){return{}}})();
@@ -4340,7 +4341,7 @@ $('swView').addEventListener('change',e=>{const t=e.target;if(t.id==='swPdfIn'&&
 $('swView').addEventListener('click',e=>{const th=e.target.closest('[data-swpdfsrt]');if(th){const k=th.dataset.swpdfsrt;swpView.s=swpView.s===k?'':k;try{localStorage.setItem('erp_swpdf_view',JSON.stringify(swpView))}catch(_){}renderSwView();return}const b=e.target.closest('button');if(!b||!swB)return;if(b.dataset.swpdfadd){swpAddPerson(+b.dataset.swpdfadd);return}const p=swPref();p.pdfFix=p.pdfFix||{};p.pdfOurs=p.pdfOurs||{};
   if(b.dataset.swpdfkeep){p.pdfKeep=p.pdfKeep||{};p.pdfKeep[b.dataset.swpdfkeep]=1;swSavePref(p);renderSwView();return}if(b.id==='swPdfKeepClear'){const pre=swB.plant+'|'+swB.ym+'|';Object.keys(p.pdfKeep||{}).forEach(k=>{if(k.startsWith(pre))delete p.pdfKeep[k]});swSavePref(p);renderSwView();return}
   const C=b.dataset.swpdf!==undefined||b.id==='swPdfAll'||b.id==='swPdfClear'?swpCompare(swRes):null;if(!C)return;
-  const setFix=x=>{const f=swpFixOf(x.o,x.U.c),bk=x.pp.badK||SWP_F.filter(([k,,lb])=>(x.pp.chk||[]).some(m=>m.startsWith(lb))).map(([k])=>k),T=x.t.v,d=x.d;if(bk.includes('ot'))f.ot=T[1][d]??'';if(bk.includes('hol')){f.sp=T[2][d]??'';f.spo=T[3][d]??''}if(bk.includes('night'))f.night=T[4][d]??'';if(bk.includes('late')||bk.includes('early'))f.late=T[5][d]??'';p.pdfFix[x.key]=f;delete p.pdfOurs[x.key]};/* v150: 합계 안 맞는 칸(잘못 읽었을 수 있음)은 삼우대로 골라도 우리 값 그대로 */
+  const setFix=x=>{const f=swpFixOf(x.o,x.U.c,swpSat(x.d)),bk=x.pp.badK||SWP_F.filter(([k,,lb])=>(x.pp.chk||[]).some(m=>m.startsWith(lb))).map(([k])=>k),T=x.t.v,d=x.d;if(bk.includes('ot'))f.ot=T[1][d]??'';if(bk.includes('hol')){f.sp=T[2][d]??'';f.spo=T[3][d]??''}if(bk.includes('night'))f.night=T[4][d]??'';if(bk.includes('late')||bk.includes('early'))f.late=T[5][d]??'';p.pdfFix[x.key]=f;delete p.pdfOurs[x.key]};/* v150: 합계 안 맞는 칸(잘못 읽었을 수 있음)은 삼우대로 골라도 우리 값 그대로 */
   if(b.dataset.swpdf!==undefined){const x=C.rows.find(r=>r.key===b.dataset.swpdf);if(!x)return;if(b.dataset.v)setFix(x);else{delete p.pdfFix[x.key];p.pdfOurs[x.key]=1}}
   else if(b.id==='swPdfAll')C.rows.filter(x=>!x.pick).forEach(setFix);else C.rows.forEach(x=>{delete p.pdfFix[x.key];delete p.pdfOurs[x.key]});swSavePref(p);renderSwView()});
 async function swImportSet(f,plant){await pyZipLib();const zip=await JSZip.loadAsync(await f.arrayBuffer()),{path}=await swPaths(zip),BN='청구내역서(생산직)';if(!path[BN])throw new Error('청구내역서(생산직) 시트가 없는 파일입니다.');
@@ -4415,6 +4416,8 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
       if(false&&!o&&pp&&!keep[k]){/* v150: 사용자 결정 — 절대 자동으로 삼우대로 안 바꿈, 고른 것만 */const r=pp.rows.find(x=>x.d===d),c=String(t.v[0][d]??'');if(r&&swpState(r)==='근무'&&['주','야'].includes(c)&&r.ot<=12&&!(pp.badK?pp.badK.includes('ot'):(pp.chk||[]).some(x=>x.startsWith('연장')))){const was=+t.v[1][d]||0;if(Math.abs(was-r.ot)>0.01){set0(t,1,d,r.ot>0?r.ot:'');pdfAuto.push({t,d,from:was,to:r.ot,key:k})}}}
       if(o&&[o.ot,o.sp,o.spo,o.night,o.late].some(v=>+v>24)){/* v152: 하루 24시간 넘는 값 = 예전에 PDF를 잘못 읽은 값(노영규 11/10 3.00→38)으로 고른 것 → 버림 */delete fx[k];badFix.push(`${e.name} ${M}/${d} 연장 ${o.ot}`);continue}
       if(!o)continue;set0(t,0,d,z(o.c));set0(t,1,d,z(o.ot));set0(t,2,d,z(o.sp));set0(t,3,d,z(o.spo));set0(t,4,d,z(o.night));set0(t,5,d,z(o.late))}}const after=d=>e.retire&&ymd(d)>e.retire,before=d=>e.hire&&ymd(d)<e.hire;
+    /* v155: 삼우는 토요일(공휴일 아닌 날)은 8시간 넘어도 특근잔업으로 안 나누고 전부 특근 (사용자 12-02) — 파일 값·삼우대로 고른 값 모두 */
+    if(!swB.dh)for(let d=1;d<=last;d++){if(!t.s.cols.has(d)||wdOf(d)!==6||isHol(d))continue;const so=+t.v[3][d]||0;if(so>0){set0(t,2,d,+((+t.v[2][d]||0)+so).toFixed(2));set0(t,3,d,'')}}
     for(let d=1;d<=last;d++){if(!t.s.cols.has(d))continue;const w=wdOf(d);if(w===0||w===6||!isHol(d)||after(d)||before(d))continue;const v=String(t.v[0][d]??'');if(v===''||v==='?')set0(t,0,d,'유급')}
     // v123: 공유달력 '결근' 일정 → 출근칸 무급 (가치업 출근 기록 없는 날만)
     {const site=swB.dh?'대한전선':swB.plant?`삼우${swB.plant}공장`:'',nm=swNorm(e.name),emp=employees.find(x=>(!site||siteOf(x)===site)&&swNorm(x.name)===nm);
