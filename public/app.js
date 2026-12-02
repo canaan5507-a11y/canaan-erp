@@ -3905,6 +3905,7 @@ async function pyExportS(kind){if(kind==='final')return pyDgExcel();if(!window.E
     row.eachCell({includeEmpty:true},c=>{c.border=B;if(x.pick!=='s')c.fill=fill(x.pick==='g'?'FFFFF2CC':'FFFDE2E2')})}));
   if(!nd)ls.addRow(['','세원 파일과 가치업 기록이 모두 같습니다.']);
   ls.columns.forEach((c,k)=>c.width=k<2?10:k===4?16:k===17?16:10)}
+  wb.eachSheet(w=>{w.views=(w.views&&w.views.length?w.views:[{}]).map(v=>({...v,zoomScale:55,zoomScaleNormal:55}))});
   const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download=String(pyS.file||'').replace(/\.(xlsx?)$/i,'')?(kind==='g'?`${M}월 가치업 근무기록(맞춰봄).xlsx`:kind==='s'?String(pyS.file).replace(/\.(xlsx?)$/i,'')+'(맞춰봄).xlsx':`${M}월 급여 서로 다른 날.xlsx`):`${M}월 ${kind}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 // v113: 급여 달마다 중간저장 — 넣은 파일 내용(세원·가치업)·고른 것·사람별 설정을 그 달(세원 파일 시작 달) 이름으로 DB erp_pay_months에 저장, 나중에 불러와 이어서 하기
@@ -4265,6 +4266,9 @@ function swCompute(){if(!swB)return null;const p=swPref(),Y=+swB.ym.slice(0,4),M
   if(absent.length)warn.push(`공유달력 결근 → 무급으로 넣은 날 ${absent.length}건: ${absent.join(', ')}`);if(lateDiff.length)warn.push(`공유달력 지각·조퇴 시간으로 넣은 날 ${lateDiff.length}건: ${lateDiff.join(', ')}`);if(lateSame.length)warn.push(`공유달력 지각·조퇴가 가치업 계산과 같은 날: ${lateSame.join(', ')}`);if(lateNo.length)warn.push(`공유달력 지각·조퇴인데 시간이 없어 못 넣은 날(일정 열어 시간 고르기): ${lateNo.join(', ')}`);if(absentSkip.length)warn.push(`공유달력엔 결근인데 출근 기록이 있어 그대로 둔 날: ${absentSkip.join(', ')}`);if(calendarLoadError)warn.push('공유달력을 못 불러와 결근(무급)을 확인하지 못했습니다.');
   return{emps:emps.filter(t=>t.e.name),all:emps,absent,skipped,other,q,hol,last,warn,Y,M,diffs,halfs,noG:emps.filter(t=>t.e.name&&!t.g)}}
 // 엑셀 받기: 올린 파일에 바뀐 칸만 쓰고 수식 값 다시 계산
+// v133: 근태표 엑셀 받을 때 근태 시트는 확대/축소 배율 55%, 청구내역서 시트는 100% (사용자 요청)
+function xlZoomXml(t,z){return String(t).replace(/<sheetView\b([^>]*?)(\/?)>/g,(m,a,sl)=>{a=a.replace(/\s(zoomScale|zoomScaleNormal|zoomScalePageLayoutView|zoomScaleSheetLayoutView)="[^"]*"/g,'');return`<sheetView${a} zoomScale="${z}" zoomScaleNormal="${z}" zoomScalePageLayoutView="${z}" zoomScaleSheetLayoutView="${z}"${sl}>`})}
+async function xlZoomZip(zip){const{path}=await swPaths(zip);for(const[n,f]of Object.entries(path))if(zip.file(f))zip.file(f,xlZoomXml(await zip.file(f).async('string'),/청구/.test(n)?100:55))}
 async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=await JSZip.loadAsync(swB.buf),{path}=await swPaths(zip);
   const SD=swStyles(await zip.file('xl/styles.xml').async('string')),noFill=new Map();
   const toNoFill=s=>{if(s==null)return s;if(noFill.has(s))return noFill.get(s);const xf=SD.xfs[+s];if(!xf||(xf.getAttribute('fillId')||'0')==='0'){noFill.set(s,s);return s}const n=xf.cloneNode(true);n.setAttribute('fillId','0');const xe=SD.q('cellXfs');xe.appendChild(n);xe.setAttribute('count',xe.children.length);SD.xfs.push(n);const id=String(xe.children.length-1);noFill.set(s,id);return id};
@@ -4277,7 +4281,7 @@ async function swExport(){if(!swB||!swRes)return;await pyZipLib();const zip=awai
   let wbx=await zip.file('xl/workbook.xml').async('string');wbx=/<calcPr\b/.test(wbx)?wbx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/,(m,a,sl)=>`<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/,'')} fullCalcOnLoad="1"${sl?'/':''}>`):wbx.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');zip.file('xl/workbook.xml',wbx);
   zip.remove('xl/calcChain.xml');let ct=await zip.file('[Content_Types].xml').async('string');ct=ct.replace(/<Override [^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/,'');zip.file('[Content_Types].xml',ct);
   let rl=await zip.file('xl/_rels/workbook.xml.rels').async('string');rl=rl.replace(/<Relationship [^>]*Target="[^"]*calcChain\.xml"[^>]*\/>/,'');zip.file('xl/_rels/workbook.xml.rels',rl);
-  const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
+  await xlZoomZip(zip);const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=swB.gen?swB.file:swB.file.replace(/\.(xlsx|xlsm)$/i,'')+'_근태자동.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return cr}
 // v127: 대한전선 출하반·포장반 두 파일 한 번에 받기 — 가치업은 하나, 반마다 근태내역서(올린 파일 또는 기본 틀)
 function dhSwapTo(pl){if(swB&&swB.plant===pl)return;if(swB&&swB.plant)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl]}
