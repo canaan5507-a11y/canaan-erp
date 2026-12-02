@@ -4475,7 +4475,8 @@ $('swView').addEventListener('click',e=>{const th=e.target.closest('[data-swpdfs
 async function swImportSet(f,plant){await pyZipLib();const zip=await JSZip.loadAsync(await f.arrayBuffer()),{path}=await swPaths(zip),BN='청구내역서(생산직)';if(!path[BN])throw new Error('청구내역서(생산직) 시트가 없는 파일입니다.');
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),x=new PyXS(await zip.file(path[BN]).async('string')),V=ref=>swCellV(x,ref,sst),p=swPref();p.set=p.set||{};const P=p.set[plant]=p.set[plant]||{};let n=0;
   for(let r=8;r<200;r++){const a=String(V('A'+r)??'').trim();if(/합계|소계/.test(a))break;const nm=String(V('C'+r)??'').trim();if(!nm)continue;const g=+V('G'+r)||0,ae=+V('AE'+r)||0,fe=[...x.cell('AE'+r).children].find(c=>c.localName==='f')?.textContent||'';
-    P[swNorm(nm)]={kor:/209\s*\/\s*12/.test(fe)||(g>0&&Math.abs(ae-g*209/12)<1),dorm:+V('AD'+r)>0||/100000/.test([...x.cell('AD'+r).children].find(c=>c.localName==='f')?.textContent||''),aa:+V('AA'+r)||0,ac:+V('AC'+r)||0,h:+V('H'+r)||0,g,dept:swDeptClean(V('B'+r))};n++}
+    const dm=+V('AD'+r)>0||/100000/.test([...x.cell('AD'+r).children].find(c=>c.localName==='f')?.textContent||''),ret=String(V('F'+r)??'').trim()!=='';/* v167: 그 달 퇴사자는 기숙사비를 안 받아 AD가 비어 있음 → 기숙사 안 씀으로 읽지 않음 (제우스 10월 퇴사로 적혔다가 11월에도 일함 → 11월 기숙사비 빠졌음, 사용자 12-02) */
+    P[swNorm(nm)]={kor:/209\s*\/\s*12/.test(fe)||(g>0&&Math.abs(ae-g*209/12)<1),dorm:dm||(ret?(P[swNorm(nm)]?.dorm??true):false),aa:+V('AA'+r)||0,ac:+V('AC'+r)||0,h:+V('H'+r)||0,g,dept:swDeptClean(V('B'+r))};n++}
   try{const list=await xlReadComments(zip,path[BN]);p.setMemo=p.setMemo||{};p.setMemo[plant]=xlMemoSplit(list,8,R=>{const v=String(V('C'+R)??'').trim();return v&&!/합계|소계/.test(String(V('A'+R)??''))?swNorm(v):''})}catch(e){console.warn('memo',e)}
   swSavePref(p);return n}
 let swGenNext=null;async function swGen(ym){if(!swG)return;if(swGenBusy){swGenNext=ym||'';return}swGenBusy=true;const plant=swPlantNow();swMsg('기본 틀에 가치업 사람을 넣는 중…');
