@@ -2004,11 +2004,11 @@ body.site-locked .iv-nav{display:none!important}
 .sl-t .it td:first-child{border-left:2px solid #000}.sl-t .it td:nth-last-child(2){border-right:2px solid #000}.sl-t .it td.side-lr{border:0;border-left:2px solid #000}
 .sl-t .it.first td{border-top:2px solid #000}.sl-t .it.last td{border-bottom:2px solid #000}.sl-t .it td.side-lr{border-top:0;border-bottom:0}
 .sl-t .yel{background:#ff0}
-.sl-t .r,.sl-t td.r{text-align:right}
+.sl-t .r,.sl-t td.r{text-align:center} /* v169: 명세서 숫자 가운데 정렬(사용자 12-02) */
 .sl-t .thx{font-size:11pt;font-weight:700}.sl-t .dt{font-size:11pt}
 .sl-t .strip{padding:2pt 0 0;vertical-align:top}
 .sl-in{width:100%;border:0;background:transparent;font:inherit;color:inherit;text-align:inherit;padding:0;margin:0;height:100%;outline:none}
-.sl-in.r{text-align:right}.sl-in.c{text-align:center}.sl-in.ed{color:#1d4ed8;font-weight:700}.sl-in:focus{background:#e0f2fe}
+.sl-in.r{text-align:center}.sl-in.c{text-align:center}.sl-in.ed{color:#1d4ed8;font-weight:700}.sl-in:focus{background:#e0f2fe}
 .sl-t .auto .sl-in{color:#000}
 .sl-days{border-collapse:collapse;table-layout:fixed;width:100%;font-size:6.5pt}
 .sl-days th,.sl-days td{border:1px solid #777;height:15.5pt;padding:0;text-align:center;white-space:nowrap;overflow:hidden}

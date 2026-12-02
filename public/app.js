@@ -4822,7 +4822,7 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
   let logo=null;try{const b=await (await fetch('erp-sign-logo.png')).arrayBuffer();logo=wb.addImage({buffer:b,extension:'png'})}catch(e){}
   const F='맑은 고딕',fnt=(sz=10,b=false)=>({name:F,size:sz,bold:b}),M2='medium',T='thin',HR='hair';
   const bd=(c,l,t,r,b)=>{const o={};if(l)o.left={style:l};if(t)o.top={style:t};if(r)o.right={style:r};if(b)o.bottom={style:b};c.border=o};
-  const mg=(a)=>ws.mergeCells(a);const MON='#,##0_);[Red](#,##0)',HRS='#,##0.0_);[Red](#,##0.0)';
+  const mg=(a)=>ws.mergeCells(a);const MON='#,##0;[Red]-#,##0',HRS='#,##0.0;[Red]-#,##0.0';
   rows.forEach((o,i)=>{const c=pySlipCalc(o),R0=i*34,r=n=>R0+n,cell=(col,n)=>ws.getCell(col+r(n)),A=(col,n)=>col+r(n);
     SL_H.forEach((h,k)=>{ws.getRow(r(k+1)).height=h});
     for(let n=1;n<=34;n++)for(let k=0;k<13;k++){const cc=ws.getCell(r(n),k+1);cc.font=fnt(n>=31?11:10);cc.alignment={horizontal:'center',vertical:'middle'}}
@@ -4830,7 +4830,7 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
     mg(`${A('A',2)}:${A('I',5)}`);Object.assign(cell('A',2),{value:'급 여 지 급 명 세 서',font:fnt(26,true)});
     for(let n=2;n<=5;n++){bd(cell('A',n),M2,n===2?M2:0,0,0);bd(cell('I',n),0,n===2?M2:0,M2,n===5?T:0)}for(const L of 'BCDEFGH')bd(cell(L,2),0,M2,0,0);for(const L of 'ABCDEFGHI')bd(cell(L,5),L==='A'?M2:0,0,L==='I'?M2:0,T);
     const kv=[['근무지','(주)가나안산업'],['부서명',o.dept],['성명',o.r.name],['기본시급',o.G]];
-    kv.forEach(([k,v],j)=>{const n=2+j;cell('J',n).value=k;cell('J',n).font=fnt(10,true);bd(cell('J',n),M2,j===0?M2:HR,HR,HR);mg(`${A('K',n)}:${A('M',n)}`);const vc=cell('K',n);vc.value=v;if(j===3){vc.numFmt='#,##0_ ';vc.alignment={horizontal:'right',vertical:'middle'}}
+    kv.forEach(([k,v],j)=>{const n=2+j;cell('J',n).value=k;cell('J',n).font=fnt(10,true);bd(cell('J',n),M2,j===0?M2:HR,HR,HR);mg(`${A('K',n)}:${A('M',n)}`);const vc=cell('K',n);vc.value=v;if(j===3){vc.numFmt='#,##0';vc.alignment={horizontal:'center',vertical:'middle'}}
       bd(vc,HR,j===0?M2:HR,0,HR);bd(cell('M',n),0,j===0?M2:HR,M2,HR)});
     mg(`${A('A',6)}:${A('I',6)}`);Object.assign(cell('A',6),{value:`${Y} 년  ${M}월`,font:fnt(12,true)});for(const L of 'ABCDEFGHI')bd(cell(L,6),L==='A'?M2:0,T,L==='I'?M2:0,M2);
     cell('J',6).value='급여지급일';cell('J',6).font=fnt(10,true);bd(cell('J',6),M2,HR,HR,M2);mg(`${A('K',6)}:${A('M',6)}`);if(pd){cell('K',6).value=new Date(pd+'T00:00:00Z');cell('K',6).numFmt='yyyy"년" mm"월" dd"일"'}bd(cell('K',6),HR,HR,0,M2);bd(cell('M',6),0,HR,M2,M2);
@@ -4841,19 +4841,19 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
     const rg=s=>s.replace(/([A-M])(\d+)/g,(_,L,n)=>L+r(+n));
     const auto=k=>c.s['a_'+k]==null||c.s['a_'+k]==='';
     cell('A',9).value={formula:rg('ROUNDDOWN(SUM(E12:F16,C17,E18,C19,C20),-1)'),result:c.pay};cell('D',9).value={formula:rg('SUM(I12:L15,K16,I17,I18:L18,I20:L20)'),result:c.ded};cell('G',9).value={formula:rg('ROUNDDOWN(SUM(A9-D9),-1)'),result:c.net};
-    ['A','D','G'].forEach(L=>{cell(L,9).numFmt=MON;cell(L,9).alignment={horizontal:'right',vertical:'middle'}});cell('G',9).font=fnt(10,true);
+    ['A','D','G'].forEach(L=>{cell(L,9).numFmt=MON;cell(L,9).alignment={horizontal:'center',vertical:'middle'}});cell('G',9).font=fnt(10,true);
     mg(`${A('A',10)}:${A('B',10)}`);Object.assign(cell('A',10),{value:'2. 지급내역',font:fnt(10,true),alignment:{horizontal:'left',vertical:'middle'}});for(const L of 'ABCDEFGHI')bd(cell(L,10),0,M2,0,M2);for(const L of 'JKL')bd(cell(L,10),0,0,0,M2);
     mg(`${A('A',11)}:${A('F',11)}`);mg(`${A('G',11)}:${A('L',11)}`);cell('A',11).value='지급항목';cell('G',11).value='공제항목';cell('A',11).font=fnt(10,true);cell('G',11).font=fnt(10,true);
     for(const L of 'ABCDEFGHIJKL')bd(cell(L,11),L==='A'||L==='G'?M2:0,M2,L==='F'||L==='L'?M2:0,M2);
     const rate={base:1,ot:1.5,hw:1.5,ho:2,ng:0.5};
     c.P.forEach((x,j)=>{const n=12+j;mg(`${A('A',n)}:${A('B',n)}`);cell('A',n).value=x.l;
-      if(x.span){mg(`${A('C',n)}:${A('F',n)}`);const v=cell('C',n);v.value=x.a?Math.round(x.a):null;v.numFmt=MON;v.alignment={horizontal:'right',vertical:'middle'}}
-      else{mg(`${A('C',n)}:${A('D',n)}`);mg(`${A('E',n)}:${A('F',n)}`);const h=cell('C',n);h.value=x.h||null;h.numFmt=HRS;h.alignment={horizontal:'right',vertical:'middle'};const a=cell('E',n);
-        a.value=rate[x.k]&&auto(x.k)?{formula:`C${r(n)}*K${r(5)}${rate[x.k]!==1?'*'+rate[x.k]:''}`,result:x.a||0}:(x.a?Math.round(x.a):null);a.numFmt=MON;a.alignment={horizontal:'right',vertical:'middle'}}});
+      if(x.span){mg(`${A('C',n)}:${A('F',n)}`);const v=cell('C',n);v.value=x.a?Math.round(x.a):null;v.numFmt=MON;v.alignment={horizontal:'center',vertical:'middle'}}
+      else{mg(`${A('C',n)}:${A('D',n)}`);mg(`${A('E',n)}:${A('F',n)}`);const h=cell('C',n);h.value=x.h||null;h.numFmt=HRS;h.alignment={horizontal:'center',vertical:'middle'};const a=cell('E',n);
+        a.value=rate[x.k]&&auto(x.k)?{formula:`C${r(n)}*K${r(5)}${rate[x.k]!==1?'*'+rate[x.k]:''}`,result:x.a||0}:(x.a?Math.round(x.a):null);a.numFmt=MON;a.alignment={horizontal:'center',vertical:'middle'}}});
     c.D.forEach((x,j)=>{const n=12+j;mg(`${A('G',n)}:${A('H',n)}`);cell('G',n).value=x.l||null;
       if(x.late){mg(`${A('I',n)}:${A('J',n)}`);mg(`${A('K',n)}:${A('L',n)}`);const h=cell('I',n),a=cell('K',n);h.value=x.h||null;h.numFmt=HRS;a.value=auto('late')?{formula:`I${r(n)}*K${r(5)}`,result:x.a||0}:(x.a||null);a.numFmt=MON;
-        [h,a,cell('J',n),cell('L',n)].forEach(z=>{z.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};z.alignment={horizontal:'right',vertical:'middle'}})}
-      else{mg(`${A('I',n)}:${A('L',n)}`);const a=cell('I',n);a.value=x.k==='tax'&&x.auto?{formula:`ROUND(A${r(9)}*0.033,-1)`,result:x.a}:(x.a===''||x.a==null||x.a===0&&!x.cnt?null:x.a);a.numFmt=x.cnt?'General':MON;a.alignment={horizontal:'right',vertical:'middle'};
+        [h,a,cell('J',n),cell('L',n)].forEach(z=>{z.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};z.alignment={horizontal:'center',vertical:'middle'}})}
+      else{mg(`${A('I',n)}:${A('L',n)}`);const a=cell('I',n);a.value=x.k==='tax'&&x.auto?{formula:`ROUND(A${r(9)}*0.033,-1)`,result:x.a}:(x.a===''||x.a==null||x.a===0&&!x.cnt?null:x.a);a.numFmt=x.cnt?'General':MON;a.alignment={horizontal:'center',vertical:'middle'};
         if(x.k==='adv')for(const L of 'IJKL')cell(L,n).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}}});
     for(let n=12;n<=20;n++)for(const L of 'ABCDEFGHIJKL'){const left=L==='A'?M2:'ACEGIK'.includes(L)?T:0,right=L==='L'?M2:'BDFHJ'.includes(L)?T:0;bd(cell(L,n),left,n===12?M2:HR,right,n===20?M2:HR)}
     for(let n=11;n<=20;n++)bd(cell('M',n),M2);
