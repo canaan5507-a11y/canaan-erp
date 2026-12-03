@@ -3496,7 +3496,7 @@ function pyCalc(ymd,io,hol,pref){
   const base=new Date(ymd+'T00:00:00'),kind=pyKind(ymd,hol);
   const im=pyMin(io.i,base);let om=pyMin(io.o,base);om=Math.floor((om+10)/30)*30;
   if(om-im>20*60||om<=im){r.code='기록이상';r.none=true;return r}
-  // v175: 야간은 15시 이후 출근만(삼우 swLateEarly와 같음). 12~15시 출근은 주간 지각(8월 임동경 14:10·황천수 12:44을 야간으로 봐서 야간교통비 일할 2만이 붙었음)
+  // v175: 야간은 15시 이후 출근만(삼우 swLateEarly와 같음). 12~15시 출근은 주간 지각(8월 파일 14:10·12:44 출근을 야간으로 봐서 야간교통비 일할 2만이 붙었음)
   const night=im>=15*60;r.night=night&&kind==='평';
   if(!night){
     let st=510,late=0;if(im>st){late=Math.ceil((im-st-pyOv(st,im,750,810))/30)*30;st+=late} // v175: 지각에서 점심시간(12:30~13:30) 뺌 — 세원 파일 12:59 출근 = 지각 4, 14:10 = 5
@@ -3651,12 +3651,12 @@ function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-
   const hire=emp?.hire_date||'',term=emp?.termination_date||'',kt=new Map();r.cells.forEach(x=>{if(x)kt.set(x.d,x.pick==='g'&&!x.c.none?'':x.s.근태||'')}); // 「기록대로」 고른 날은 출근으로 봄
   let full=0,miss=0,work=0,why=[];const out=k=>(hire&&k<hire)||(term&&k>term);
   for(let d=1;d<=last;d++){const dt=new Date(y,m,d),w=dt.getDay(),k=pyYmd(dt);if(w===6)continue;full++;
-    if(w===0){let lost=false;for(let j=1;j<=6;j++){const q=new Date(y,m,d-j),qk=pyYmd(q);if(q.getDay()===6)continue;if(out(qk)){lost=true;continue}if(hol.has(qk))continue;if(/(결근|무급|무휴)/.test(kt.get(qk)||''))lost=true} // v175: 입사 전·퇴사 후 날은 공휴일이어도 주휴 없음(8월 김지성 8/18 입사: 8/17 공휴일 낀 8/23 주휴 없음, 실제 유급인정일 11)
+    if(w===0){let lost=false;for(let j=1;j<=6;j++){const q=new Date(y,m,d-j),qk=pyYmd(q);if(q.getDay()===6)continue;if(out(qk)){lost=true;continue}if(hol.has(qk))continue;if(/(결근|무급|무휴)/.test(kt.get(qk)||''))lost=true} // v175: 입사 전·퇴사 후 날은 공휴일이어도 주휴 없음(8월 파일 8/18 입사자: 8/17 공휴일 낀 8/23 주휴 없음)
       if(out(k))lost=true;if(lost){miss++;why.push(`${m+1}/${d} 주휴`)}continue}
     if(out(k)){miss++;why.push(`${m+1}/${d} ${hire&&k<hire?'입사 전':'퇴사 후'}`);continue}
     if(!hol.has(k)&&/(결근|무급|무휴)/.test(kt.get(k)||'')){miss++;why.push(`${m+1}/${d} ${(kt.get(k).match(/결근|무급|무휴/)||[''])[0]}`);continue}
     work++}
-  const rec=full-miss,half=rec*2>=full,I=half?209-8*miss:8*rec; // v175: 반 이하면 8×유급인정일(주휴·유급 포함), 딱 반이면 209−8×빠진 날 — 26년 1~8월 세원 도급비 24건 모두 이 규칙(예 8월 김지성 88, 6월 김영웅 105)
+  const rec=full-miss,half=rec*2>=full,I=half?209-8*miss:8*rec; // v175: 반 이하면 8×유급인정일(주휴·유급 포함), 딱 반이면 209−8×빠진 날 — 26년 1~8월 세원 도급비 24건 모두 이 규칙(예 88, 105)
   return{I,full,miss,work,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × 인정 '+rec+'일'}`:'만근 209'}}
 function pyPrevNx(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return+(pyRtCache[y]?.[nm]?.tr?.nx||0)}
 function pyPrevWage(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return pyRtHist[y]?.sum?.[nm]?.G||pyRtCache[y]?.[nm]?.G||null}
@@ -4310,8 +4310,11 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
       if(qn)warn.push(`${e.name}: 「?」 ${qn}일은 일 안 한 날로 뺌`);
       const pd=swDeptPrev(plant,nm,true),ed=String(emp?.department||'').trim();if(swDeptDiff(pd,ed))dd.push(`${e.name}(지난달 청구 ${pd} / ERP ${ed})`);
       return{name:e.name,dept:pd||e.dept||ed,hire:e.hire||'',retire:e.retire&&e.retire<=mE?e.retire:'',w,G:Math.max(0,span-off),lv,kor,dorm:st.dorm??g?.dorm??true,
-        ot:sum(1),nt:sum(4),wk:sum(2)+spo,spo,late:sum(5),knife:dg?.v||+st.aa||0,best:dg?.u||0,nofb:!!st.nofb}}).sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));
+        ot:sum(1),nt:sum(4),wk:sum(2)+spo,spo,late:sum(5),knife:dg?.v||+st.aa||0,best:dg?.u||0,nofb:!!st.nofb,pw:+st.pw||0,nm}}).sort((a,b)=>(a.hire||'9999').localeCompare(b.hire||'9999')||a.name.localeCompare(b.name,'ko'));
   if(ppl.length>31)throw new Error(`사람이 ${ppl.length}명이라 도급직 틀(31명)보다 많습니다.`);
+  /* v177: 한국인 지난해분 연차 시급 = 사람별 수당 「작년 시급」(직접) → 지난 도급직 파일(dgHist) 그해 마지막 달 시급 → 없으면 지금 시급(F)으로 두고 알림 */
+  const HIk=((p.dgHist||{})[plant])||{};const dgKorPrevW=(o,y,r)=>{if(y===Y-1&&o.pw)return o.pw;const h=HIk[o.nm]||{},k=Object.keys(h).filter(m=>m.startsWith(y+'-')&&h[m]?.w).sort().pop();if(k)return h[k].w;
+    warn.push(`${o.name}: ${y}년 시급을 몰라 지금 시급으로 연차수당 계산 — 「사람별 수당」 작년 시급 칸에 넣어 주세요`);return`F${r}`};
   const dot=s=>s?s.slice(0,10).replace(/-/g,'.'):'',v=n=>n?+(+n).toFixed(2):'';
   /* v154: 최종본처럼 빨간 글씨 — 근무일 적은 사람(G·H·Q·R·AK), 주말수당 추가분 있는 사람(N), 공제시간 있는 사람(O·P) (사용자 12-02) */
   const SD=swStyles(await zip.file('xl/styles.xml').async('string')),redM=new Map(),fontsE=SD.q('fonts'),xfsE=SD.q('cellXfs');
@@ -4324,7 +4327,7 @@ async function dgExcel(){if(!swB||!swRes||swB.dh)return;await pyZipLib();const p
     if(!o.kor)x.set('Q'+r,'',full?'$AR$2':`INT($AR$2*12/365*G${r})`);
     else if(ge3){x.set('R'+r,'',full?`INT(F${r}*209/12)`:`INT(F${r}*209/365*G${r})`);if(DG_SEOL[Y]===M)x.set('S'+r,'',`INT(F${r}*209*45%)`);if(DG_CHUSEOK[Y]===M)x.set('U'+r,'',`INT(F${r}*209*35%)`)}
     if(o.knife)x.set('V'+r,o.knife);if(o.best)x.set('W'+r,o.best);
-    if(o.retire){const by=dgLeaveAccrual(o.hire,o.retire),ks=Object.keys(by).map(Number).sort();if(ks.length)x.set('X'+r,'',ks.map(y=>y===Y?`F${r}*8*${by[y]}`:`${dgMinW(y)}*8*${by[y]}`).join('+'))/* v158: 퇴사자 연차수당 = 올해 생긴 건 본인 시급×8×일수, 지난해 생긴 건 그해 시급(최저시급)으로 따로 한 줄 — 10월 실제 파일 루슬란 =10030*8*3+10320*8*23 (사용자 12-02 「25년도 시급… 한개 해야되는거아냐」) */}
+    if(o.retire){const by=dgLeaveAccrual(o.hire,o.retire),ks=Object.keys(by).map(Number).sort();if(ks.length)x.set('X'+r,'',ks.map(y=>y===Y?`F${r}*8*${by[y]}`:`${o.kor?dgKorPrevW(o,y,r):dgMinW(y)}*8*${by[y]}`).join('+'))/* v177: 한국인은 지난해 생긴 연차도 그해 본인 시급(사용자 12-03, 바탕화면 파일 한국인 연차수당 본인 시급). 외국인은 그해 최저시급 그대로(7월 파일 =9860*8*2+10030*8*24) *//* v158: 퇴사자 연차수당 = 올해 생긴 건 본인 시급×8×일수, 지난해 생긴 건 그해 시급(최저시급)으로 따로 한 줄 — 10월 실제 파일 루슬란 =10030*8*3+10320*8*23 (사용자 12-02 「25년도 시급… 한개 해야되는거아냐」) */}
     x.set('Z'+r,'',`H${r}+J${r}+L${r}+N${r}-P${r}+Q${r}+R${r}+S${r}+T${r}+U${r}+V${r}+W${r}+X${r}+Y${r}`);
     [['AA',`INT(Z${r}*$AO$2)`],['AB',`INT(AA${r}*$AO$3)`],['AC',`INT(Z${r}*$AO$4)`],['AD',`INT(Z${r}*$AO$5)`],['AE',`INT(Z${r}*$AO$6)`],['AF',`SUM(AA${r}:AE${r})`],['AG',`INT(Z${r}*$AO$7)`],['AH',`INT(Z${r}*$AO$8)`],['AI',`SUM(AG${r}:AH${r})`],['AJ',`AF${r}+AI${r}`]].forEach(([c,fm])=>x.set(c+r,'',fm));
     if(o.dorm)x.set('AK'+r,'',full?'INT(120000)':`INT(120000*12/365*G${r})`);
@@ -4645,9 +4648,9 @@ let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;sh
   if(swTab==='set'&&swB.dh)swTab='grid';if(swTab==='set'&&swB.gen){const P=swB.genPeople;
     $('swOut').innerHTML=`<p class="py-help">청구내역서 수당 규칙 (5~10월 파일에서 찾음): <b>기숙사비</b> 10만÷만근시간×근무시간 (만근시간=(그 달 날수−토요일 수)×8, 예 2월 192·7월 216·보통 208), 그 달 퇴사는 없음. <b>설·추석 상여</b> 한국인·입사 3개월 이상 시급×209×45%·35% (2공장 설·추석상여 칸, 1공장 성과수당 칸). <b>만근수당</b> 한국인은 시급×209÷12 매달, 외국인은 결근·무급 없을 때 시급×8 (그 달 입사·퇴사는 없음). 나이프·우수수당·직책시급은 사람마다 정해진 금액이라 여기 적어 두면 다음 달에도 그대로 씁니다 (이 기기에 저장).</p>
      <div class="py-bar"><label class="ghost sm sw-imp">지난달 삼우 파일에서 가져오기<input type="file" id="swImp" accept=".xlsx,.xlsm" class="hidden"></label></div>
-     <div class="py-wrap"><table class="py-list sw-set"><thead><tr><th>이름</th><th>한국인<br><small>(안분상여)</small></th><th>기숙사</th><th>나이프수당</th><th>우수·성과수당</th><th>직책시급</th><th>피복비 안 뗌<br><small>(도급직, 짧게 일하기로 약속)</small></th></tr></thead><tbody>${P.map(x=>`<tr><td><b>${esc(x.name)}</b><small>${esc(x.dept)}${x.set?'':' · 처음'}</small>${swDeptDiff(x.prevDept,x.erpDept)?`<small class="sw-ddiff">ERP 부서 ${esc(x.erpDept)} · 다름</small>`:''}</td>
+     <div class="py-wrap"><table class="py-list sw-set"><thead><tr><th>이름</th><th>한국인<br><small>(안분상여)</small></th><th>기숙사</th><th>나이프수당</th><th>우수·성과수당</th><th>직책시급</th><th>피복비 안 뗌<br><small>(도급직, 짧게 일하기로 약속)</small></th><th>작년 시급<br><small>(한국인 퇴사 연차수당)</small></th></tr></thead><tbody>${P.map(x=>`<tr><td><b>${esc(x.name)}</b><small>${esc(x.dept)}${x.set?'':' · 처음'}</small>${swDeptDiff(x.prevDept,x.erpDept)?`<small class="sw-ddiff">ERP 부서 ${esc(x.erpDept)} · 다름</small>`:''}</td>
        <td><input type="checkbox" data-sws="${esc(x.name)}" data-k="kor"${x.kor?' checked':''}></td><td><input type="checkbox" data-sws="${esc(x.name)}" data-k="dorm"${x.dorm?' checked':''}></td>
-       ${['aa','ac','h'].map(k=>`<td><input type="number" step="100" min="0" data-sws="${esc(x.name)}" data-k="${k}" value="${x[k]||''}"></td>`).join('')}<td><input type="checkbox" data-sws="${esc(x.name)}" data-k="nofb"${(((swPref().set||{})[swB.plant]||{})[swNorm(x.name)]||{}).nofb?' checked':''}></td></tr>`).join('')}</tbody></table></div>`;return}
+       ${['aa','ac','h'].map(k=>`<td><input type="number" step="100" min="0" data-sws="${esc(x.name)}" data-k="${k}" value="${x[k]||''}"></td>`).join('')}<td><input type="checkbox" data-sws="${esc(x.name)}" data-k="nofb"${(((swPref().set||{})[swB.plant]||{})[swNorm(x.name)]||{}).nofb?' checked':''}></td><td>${x.kor?`<input type="number" step="1" min="0" data-sws="${esc(x.name)}" data-k="pw" value="${(((swPref().set||{})[swB.plant]||{})[swNorm(x.name)]||{}).pw||''}" placeholder="도급직 파일">`:''}</td></tr>`).join('')}</tbody></table></div>`;return}
   if(swTab==='half')swTab='grid';if(false){const FN=['','잔업','특근','특근잔업','야간'];
     $('swOut').innerHTML=R.halfs.length?`<p class="py-help">계산이 0.5시간만 나와서 매크로처럼 <b>지운</b> 칸입니다 (30분 일찍 오거나 늦게 찍은 경우가 많음). 그대로 두면 지운 채로 받고, 「0.5 넣기」를 누르면 그 칸에 0.5를 넣습니다.</p><div class="py-bar"><span>${R.halfs.length}건 · 0.5 넣기 ${R.halfs.filter(x=>x.pick==='k').length}건</span><button type="button" class="ghost sm" id="swHalfClear">모두 지우기로</button></div>
      <div class="py-wrap"><table class="py-list"><thead><tr><th>날짜</th><th>이름</th><th>가치업 출퇴근</th><th>항목</th><th>고르기</th></tr></thead><tbody>${R.halfs.map(x=>{const t=x.t,d=x.d,w=new Date(R.Y,R.M-1,d).getDay(),g=t.days[d];
