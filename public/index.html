@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp190">
+<link rel="stylesheet" href="styles.css?v=erp193">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -144,7 +144,7 @@
   </section>
   <section id="payView" class="py-view hidden"><!-- v108: 세원 급여 — 가나안 근태 파일과 가치업 출퇴근 기록 맞춰보기·교통비 확인 -->
     <div class="view-head"><div><h2>급여 맞춰보기 (세원)</h2><p>세원 「N월 가나안」 근태 파일과 가치업 근무기록을 넣으면, 출퇴근 시간으로 날마다 잔업·특근·심야·공제·교통비를 계산해서 세원 파일과 다른 날을 빨강으로 보여줍니다. 「이 달 중간저장」을 누르면 넣은 파일 내용·고른 것·사람별 설정이 그 달 이름으로 저장되어, 나중에 불러와 이어서 할 수 있습니다.</p></div></div>
-    <div class="py-save" id="pySaveBar"><b>달마다 중간저장</b><select id="pySaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="pyLoadSaved">불러오기</button><button type="button" class="primary sm" id="pySave" disabled>이 달 중간저장</button><span id="pySaveMsg"></span></div>
+    <div class="py-save" id="pySaveBar"><b>저장된 달</b><span class="mb" id="pyMonths"></span><select id="pySaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="pyLoadSaved">불러오기</button><button type="button" class="primary sm" id="pySave" disabled>이 달 중간저장</button><span id="pySaveMsg"></span></div>
     <div class="py-drops">
       <label class="ml-drop" id="pyDropS"><input type="file" id="pyFileS" accept=".xls,.xlsx" class="hidden"><b>① 세원 「N월 가나안」 파일</b><span id="pyNameS">눌러서 고르거나 끌어다 놓기 (.XLS)</span></label>
       <label class="ml-drop" id="pyDropG"><input type="file" id="pyFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록 <small class="gcu-hint">한 번 넣으면 세원·삼우·대한전선 화면이 같이 씀</small></b><span id="pyNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
@@ -154,14 +154,14 @@
       <div id="pySum" class="py-sum"></div>
       <div id="pyOpts" class="py-opts"></div>
       <div id="pyPair"></div>
-      <div class="py-tabs"><button type="button" data-pytab="grid" class="on">② 날마다 맞춰보기</button><button type="button" data-pytab="list">다른 날 목록</button><button type="button" data-pytab="tr">③ 교통비</button><button type="button" data-pytab="dg">④ 도급비</button><button type="button" data-pytab="sl">⑤ 명세서</button><button type="button" data-pytab="rt">퇴직금</button><span class="py-sx"><b>엑셀 받기</b><button type="button" class="primary sm" data-pysx="final">최종본(도급비)</button><button type="button" class="ghost sm" data-pysx="g">가치업 모양</button><button type="button" class="ghost sm" data-pysx="s">세원 모양</button><button type="button" class="ghost sm" data-pysx="cmp">비교</button></span></div>
+      <div class="py-tabs"><button type="button" data-pytab="grid" class="on">② 근태 비교</button><button type="button" data-pytab="list">다른 날 목록</button><button type="button" data-pytab="tr">③ 교통비</button><button type="button" data-pytab="dg">④ 도급비/청구내역서</button><button type="button" data-pytab="sl">⑤ 명세서</button><button type="button" data-pytab="rt">퇴직금</button><span class="py-sx"><b>엑셀 받기</b><button type="button" class="primary sm" data-pysx="final">최종본(도급비)</button><button type="button" class="ghost sm" data-pysx="g">가치업 모양</button><button type="button" class="ghost sm" data-pysx="s">세원 모양</button><button type="button" class="ghost sm" data-pysx="cmp">비교</button></span></div>
       <div id="pyOut"></div>
     </div>
   </section>
   <section id="swView" class="py-view hidden"><!-- v115: 삼우 1·2공장 근태표 자동작성 (사용자 매크로 규칙) — 가치업 출퇴근 → 근태표·근태표1~3 -->
     <div class="view-head"><div><h2 id="swTitle">삼우 근태표 만들기</h2><p id="swDesc">가치업 근무기록만 넣으면 삼우 기본 틀(근태표·청구내역서)에 그 공장 사람을 넣어 그 달 파일을 만들고, 매크로 규칙대로 근태표의 출근·잔업·특근·특근잔업·야간·지각조퇴를 채우고 공휴일 유급·주휴·빠진 날 「?」까지 넣은 엑셀을 같은 모양으로 돌려줍니다. 파일은 이 화면에서만 쓰고 저장하지 않습니다.</p></div></div>
     <div id="dhTeamBar" class="forms-co-tabs dh-team hidden"><button type="button" data-dht="c">출하반</button><button type="button" data-dht="p">포장반</button></div>
-    <div class="py-save" id="swSaveBar"><b>달마다 중간저장</b><select id="swSaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="swLoadSaved">불러오기</button><button type="button" class="primary sm" id="swSave" disabled>이 달 중간저장</button><span id="swSaveMsg"></span></div>
+    <div class="py-save" id="swSaveBar"><b>저장된 달</b><span class="mb" id="swMonths"></span><select id="swSaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="swLoadSaved">불러오기</button><button type="button" class="primary sm" id="swSave" disabled>이 달 중간저장</button><span id="swSaveMsg"></span></div>
     <div class="py-drops">
       <label class="ml-drop" id="swDropB"><input type="file" id="swFileB" accept=".xlsx,.xlsm,.pdf,application/pdf" class="hidden"><b>① 이달의 삼우 근태파일 PDF</b><span id="swNameB">삼우에서 받은 스캔 PDF를 넣으세요 (엑셀 근태표도 됨)</span></label>
       <label class="ml-drop" id="swDropG"><input type="file" id="swFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록 <small class="gcu-hint">한 번 넣으면 세원·삼우·대한전선 화면이 같이 씀</small></b><span id="swNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
@@ -690,6 +690,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp190"></script>
+<script src="app.js?v=erp193"></script>
 
 </body></html>
