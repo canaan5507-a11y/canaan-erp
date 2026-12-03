@@ -2275,6 +2275,7 @@ async function renderAccountsView(){
     return `<tr><td><b>${esc(a.name)}</b>${a.me?' <small>(나)</small>':''}</td><td><span class="b ${a.role==='관리자'?'bl':'gy'}">${roleLabel(a.role,a.name)}</span></td><td>${esc(a.site?a.site+'만':'전체')}</td><td>${st}</td><td>${esc(fmtDT(a.last_login_at))}</td>
     <td><div class="acc-actions"><button type="button" class="ghost" data-acc-pin="${esc(a.id)}">비밀번호 초기화</button><button type="button" class="ghost" data-acc-site="${esc(a.id)}">회사</button><button type="button" class="ghost" data-acc-role="${esc(a.id)}">권한</button>${a.me?'':`<button type="button" class="${a.active?'danger-outline':'success'}" data-acc-active="${esc(a.id)}">${a.active?'사용 중지':'다시 사용'}</button>`}</div></td></tr>`}).join('')||'<tr><td colspan="5">계정이 없습니다.</td></tr>';
   renderPhotoMove();
+  bkRender(); // v184 매일 백업
 }
 $('accountForm').onsubmit=async e=>{e.preventDefault();const pin=$('accPin').value;if(!/^\d{4}$/.test(pin))return accountMsg('비밀번호는 숫자 4자리입니다.',true);
   try{const a=await api('/api/accounts',{name:$('accName').value,pin,role:$('accRole').value,site:$('accSite').value||null});accountMsg(`'${a.name}' 계정을 만들었습니다. 이름과 숫자 4자리를 본인에게 알려주세요.`);e.target.reset();renderAccountsView()}catch(err){accountMsg(err.message,true)}};
@@ -5395,4 +5396,55 @@ function swaList(){return gbData(swGbCo(),swB.ym).adv.map(x=>({...x,k:swNorm(x.n
 function swdShares(){return gbShares(swGbCo(),swB.ym)}
 function swaSum(k){return swaList().reduce((t,x)=>t+(x.k===k?(+x.a||0):0),0)}
 function swsAdvCell(c){const d=c.D.find(x=>x.k==='adv');return d.a?slN(d.a)+(d.auto?' <span class="sws-ph0">상여</span>':''):''}
+/* v184: 매일 11시 백업 (계정 관리 화면). DB가 pg_cron으로 매일 02:00 UTC(한국 11시)에 erp_backup 스키마로 백업.
+   새 줄 추가·바뀐 줄 덮어쓰기·지워진 줄은 '지워짐' 표시만. 엑셀은 백업본에서 만듦(가불·기숙사 공제는 읽기 쉬운 시트로 따로).
+   PC 자동 백업: 설치 파일(.bat)이 윈도우 예약 작업(매일 11:10)을 만들어 바탕화면 「3. 근로자 급여\ERP백업」에 엑셀을 덮어씀 */
+const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계약',sewon_calendar_events:'공유달력',sewon_birthday_checks:'생일 체크',erp_pay_months:'급여 저장(가불·기숙사 원본)',erp_pay_hist:'지난 급여파일 값',erp_departments:'부서',erp_uniform_items:'피복 품목',erp_uniform_sizes:'피복 사이즈',erp_interview_db:'면접DB',erp_signatures:'서명',erp_doc_folders:'서류양식 폴더',erp_doc_forms:'서류양식',erp_accounts:'계정',erp_user_access:'계정 회사',파일목록:'사진·서류 파일목록'};
+const BK_ADV=[['ym','공제월'],['co','업체'],['nm','성명'],['d','지급일'],['a','가불금'],['bank','은행'],['acct','계좌번호'],['acm','계좌 메모'],['ded','구분'],['m','비고']];
+const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['who','사는 사람']];
+let bkStat=null,bkErr='',bkBusy=false;
+const bkT=s=>s?fmtDT(s):'',bkF=s=>{if(!s)return'';const d=new Date(s);return ymdLocal(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const bkName=t=>BK_NAMES[t]||t;
+async function bkLoad(){try{bkStat=await api('/api/backup/status',{});bkErr=''}catch(e){bkStat=null;bkErr=e.message||String(e)}}
+function bkNext(){const n=new Date(),k=new Date(n.getTime()+9*3600e3);let t=Date.UTC(k.getUTCFullYear(),k.getUTCMonth(),k.getUTCDate(),2);if(t<=n.getTime())t+=864e5;return new Date(t)}
+async function bkRender(){const box=$('bkBox');if(!box)return;if(myAccount?.role!=='관리자'){show(box,false);return}show(box,true);
+  if(!bkStat&&!bkErr)await bkLoad();const el=$('bkInfo');
+  if(bkErr){el.innerHTML=`<p class="bk-bad">${esc(bkErr)}</p>`;return}
+  const runs=bkStat.runs||[],last=runs[0],tb=bkStat.tables||[],alive=tb.reduce((s,x)=>s+(+x.alive||0),0),gone=tb.reduce((s,x)=>s+(+x.deleted||0),0);
+  const cronOk=bkStat.cron&&bkStat.cron.active!==false;
+  el.innerHTML=`<div class="bk-sum"><span><b>마지막 백업</b> ${last?esc(bkT(last.finished_at||last.started_at))+' · '+esc(last.by_who||''):'아직 없음'}</span><span><b>다음 자동 백업</b> ${cronOk?esc(bkT(bkNext().toISOString())):'<em class="bk-bad">꺼져 있음</em>'}</span><span><b>백업된 것</b> 표 ${tb.length}개 · ${alive.toLocaleString()}줄${gone?` · 지워짐 표시 ${gone.toLocaleString()}줄`:''}</span></div>
+  ${runs.length?`<table class="bk-runs"><thead><tr><th>백업 시각</th><th>누가</th><th>새로</th><th>바뀜</th><th>지워짐</th></tr></thead><tbody>${runs.slice(0,7).map(r=>`<tr><td>${esc(bkT(r.finished_at||r.started_at))}${r.finished_at?'':' <em class="bk-bad">미완료</em>'}</td><td>${esc(r.by_who||'')}</td><td>${r.added??''}</td><td>${r.changed??''}</td><td>${r.deleted??''}</td></tr>`).join('')}</tbody></table>`:''}`}
+async function bkRunNow(){if(bkBusy)return;bkBusy=true;const b=$('bkNow'),o=b.textContent;b.disabled=true;b.textContent='백업 중…';
+  try{const r=await api('/api/backup/run',{});await bkLoad();bkRender();alert(`백업했습니다. 새로 ${r['추가']}줄 · 바뀜 ${r['바뀜']}줄 · 지워짐 ${r['지워짐']}줄`)}catch(e){alert('백업 실패: '+e.message)}finally{bkBusy=false;b.disabled=false;b.textContent=o}}
+/* 백업 줄 → 가불·기숙사 공제 읽기 쉬운 줄 */
+function bkGbRows(payRows){const adv=[],room=[];(payRows||[]).forEach(r=>{const d=r.data||{},site=String(d.site||'');if(!site.startsWith('공제·'))return;const co=site.slice(3),ym=d.ym||'',st=r.deleted_at?'지워짐 '+bkT(r.deleted_at):'',dd=d.data||{};
+  (dd.adv||[]).forEach(x=>adv.push({...x,ym,co,ded:x.ded?'공제':'',_st:st}));
+  (dd.rooms||[]).forEach(x=>room.push({...x,ym,co,who:(x.m||[]).map(p=>p.nm).filter(Boolean).join(', '),_st:st}))});
+  const so=(a,b)=>String(b.ym).localeCompare(String(a.ym))||String(a.co).localeCompare(String(b.co));return{adv:adv.sort(so),room:room.sort(so)}}
+const bkCell=v=>v==null?'':typeof v==='object'?(s=>s.length>32000?s.slice(0,32000)+'…(잘림)':s)(JSON.stringify(v)):typeof v==='string'&&v.length>32000?v.slice(0,32000)+'…(잘림)':v;
+async function bkFetchAll(onStep){const st=await api('/api/backup/status',{});const out=[];for(const t of st.tables||[]){onStep&&onStep(t.tbl);out.push({tbl:t.tbl,rows:await api('/api/backup/rows',{tbl:t.tbl})})}return{st,tabs:out}}
+async function bkExcel(){const b=$('bkXlsx'),o=b.textContent;b.disabled=true;
+  try{if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 해주세요.');
+    const {st,tabs}=await bkFetchAll(t=>b.textContent=`받는 중… ${bkName(t)}`);if(!tabs.length)throw new Error('백업본이 비어 있습니다. 「지금 백업하기」를 먼저 눌러 주세요.');
+    b.textContent='엑셀 만드는 중…';const wb=new ExcelJS.Workbook();wb.creator='가나안ERP';const used=new Set();
+    const nm=n=>{let s=safeExcelSheetName(n).slice(0,28),k=s,i=2;while(used.has(k))k=s+'_'+i++;used.add(k);return k};
+    const sheet=(name,head,rows)=>{const ws=wb.addWorksheet(nm(name),{views:[{state:'frozen',ySplit:1}]});ws.addRow(head);ws.getRow(1).font={bold:true};rows.forEach(r=>ws.addRow(r));head.forEach((h,i)=>{ws.getColumn(i+1).width=Math.min(40,Math.max(8,String(h).length*2+2))});return ws};
+    const last=(st.runs||[])[0];
+    sheet('요약',['표','이름','있는 줄','지워짐 표시','마지막 바뀜'],(st.tables||[]).map(t=>[t.tbl,bkName(t.tbl),+t.alive||0,+t.deleted||0,bkF(t.last_changed)])).addRow(['마지막 백업',last?bkF(last.finished_at||last.started_at):'']);
+    const pay=tabs.find(t=>t.tbl==='erp_pay_months'),g=bkGbRows(pay&&pay.rows);
+    sheet('가불',[...BK_ADV.map(c=>c[1]),'백업 상태'],g.adv.map(x=>[...BK_ADV.map(([k])=>k==='a'?(+x[k]||x[k]||''):bkCell(x[k])),x._st]));
+    sheet('기숙사 공제',[...BK_ROOM.map(c=>c[1]),'백업 상태'],g.room.map(x=>[...BK_ROOM.map(([k])=>bkCell(x[k])),x._st]));
+    tabs.forEach(({tbl,rows})=>{const cols=[];const seen=new Set();rows.forEach(r=>Object.keys(r.data||{}).forEach(k=>{if(!seen.has(k)){seen.add(k);cols.push(k)}}));
+      sheet(bkName(tbl),['백업 상태','처음 백업','마지막 바뀜',...cols],rows.map(r=>[r.deleted_at?'지워짐 '+bkF(r.deleted_at):'',bkF(r.first_at),bkF(r.changed_at),...cols.map(k=>bkCell((r.data||{})[k]))]))});
+    const buf=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const a=document.createElement('a');a.href=url;a.download=`가나안ERP_백업_${ymdLocal(new Date())}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
+  catch(e){alert('백업 엑셀 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
+async function bkPcFile(){const b=$('bkPc'),o=b.textContent;b.disabled=true;b.textContent='만드는 중…';
+  try{const {token}=await api('/api/backup/pc-token',{});const r=await fetch('erp-backup-pc.txt',{cache:'no-store'});if(!r.ok)throw new Error('설치 파일 틀을 못 불러왔습니다 ('+r.status+')');
+    const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
+    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names);
+    const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n매일 11시 10분에 바탕화면 「3. 근로자 급여\\ERP백업」 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
+  catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
+if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc').onclick=bkPcFile}
 })();
