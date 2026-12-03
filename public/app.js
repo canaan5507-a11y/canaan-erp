@@ -3614,11 +3614,23 @@ function renderPayView(){
   else if(pyTab==='rt')pyRtRender();
   else pyDgRender()}
 async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');const wb=new ExcelJS.Workbook(),W='일월화수목금토',ym=pyS.from.slice(0,7).replace('-','');
-  if(kind==='list'){const ws=wb.addWorksheet('다른 날');ws.addRow(['날짜','이름','출근','퇴근','다른 칸','세원 잔업','세원 특근','세원 특잔','세원 심야','세원 공제','세원 교통비','기록 잔업','기록 특근','기록 특잔','기록 심야','기록 공제','기록 교통비','고른 것']);
-    pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;const t=d=>d?d.toTimeString().slice(0,5):'';ws.addRow([`${x.d}(${W[new Date(x.d+'T00:00:00').getDay()]})`,r.name,t(x.io?.i),t(x.io?.o),x.diff.join(','),...PY_F.map(f=>x.s[f]||0),x.st.join('/'),...PY_F.map(f=>x.c[f]||0),x.c.none?x.c.code:x.c.tr.join('/'),x.pick==='g'?'기록대로':x.pick==='s'?'세원대로':''])}))
-    ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=11)}
+  if(kind==='list'){/* v198: 「목록 엑셀 받기」 = 비교 엑셀. 줄마다 세원 기록·가치업 기록·서로 다른 점·고른 것을 글로 (사용자 12-03) */
+    const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}}),thin={style:'thin',color:{argb:'FF999999'}},B={top:thin,left:thin,bottom:thin,right:thin},t=d=>d?d.toTimeString().slice(0,5):'',trS=a=>(a||[]).join('/');
+    const ws=wb.addWorksheet('다른 날 비교',{views:[{state:'frozen',ySplit:2}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+    ws.addRow([`${pyS.from} ~ ${pyS.to} 세원 파일과 가치업 기록이 다른 날 · 노란 줄 = 가치업 기록대로 고름, 흰 줄 = 세원대로 고름, 분홍 줄 = 아직 안 고름(세원 값 씀)`]).font={italic:true,color:{argb:'FF64748B'}};
+    const hr=ws.addRow(['날짜','이름','가치업 출퇴근','세원 기록','가치업 기록 (출퇴근으로 계산)','서로 다른 점','고른 것']);hr.font={bold:true};hr.eachCell(c=>{c.fill=fill('FFD9E1F2');c.border=B;c.alignment={vertical:'middle',horizontal:'center'}});
+    let n=0;pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;n++;const S=x.s,C=x.c,w=new Date(x.d+'T00:00:00').getDay();
+      const sv=[...PY_F.filter(f=>S[f]).map(f=>`${f} ${S[f]}`),x.st.length?'교통비 '+trS(x.st):'',S.근태?'근태 '+S.근태:''].filter(Boolean).join(', ')||'없음';
+      const cv=C.none?`${C.code}`:([...PY_F.filter(f=>C[f]).map(f=>`${f} ${C[f]}`),C.tr.length?'교통비 '+trS(C.tr):''].filter(Boolean).join(', ')||'없음');
+      const df=x.diff.map(f=>f==='교통비'?`교통비: 세원 ${trS(x.st)||'없음'} / 가치업 ${trS(C.tr)||'없음'}`:f==='기록'?`세원에만 있음 (가치업 ${C.code||'기록 없음'})`:`${f}: 세원 ${S[f]||0} / 가치업 ${C[f]||0}`).join('\n');
+      const pk=x.pick==='g'?'가치업 기록대로':x.pick==='s'?'세원대로':'안 고름 (세원 값 씀)';
+      const row=ws.addRow([`${+x.d.slice(5,7)}/${+x.d.slice(8)}(${W[w]})`,r.name,x.io?.i||x.io?.o?`${t(x.io?.i)||'-'} ~ ${t(x.io?.o)||'-'}`:'기록 없음',sv,cv,df,pk]);
+      row.eachCell({includeEmpty:true},(c,k)=>{c.border=B;c.alignment={vertical:'middle',wrapText:true,horizontal:k<=3||k===7?'center':'left'};if(x.pick!=='s')c.fill=fill(x.pick==='g'?'FFFFF2CC':'FFFDE2E2')});
+      row.getCell(6).font={color:{argb:'FFC00000'}};row.getCell(7).font={bold:true}}));
+    if(!n)ws.addRow(['','세원 파일과 가치업 기록이 모두 같습니다.']);
+    [11,10,15,30,30,34,18].forEach((v,k)=>ws.getColumn(k+1).width=v)}
   else{renderPayView();const ws=wb.addWorksheet('교통비');ws.addRow(['이름','조기','정시','잔업','조·정·잔 금액','야간 만근 주','AB 교통비(야간 반)','AC 교통비(야간 반+조정잔)','일할한 주']);(pyRes.tr||[]).forEach(o=>ws.addRow([o.r.name,o.c.조,o.c.정,o.c.잔,o.money,o.nw,o.ab,o.ac,[...o.wk.filter(w=>w.part).map(w=>`${w.k} 주 ${w.why} 야간 ${w.n}일`),...o.wk.filter(w=>w.chk).map(w=>`${w.k} 주 유급 ${w.lv}일 확인`)].join(', ')]));ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=13)}
-  const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'가치업 맞춰보기':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'다른 날 비교':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 async function pyLoadS(f){if(!f)return;pyMsg('세원 파일을 읽는 중…');try{pyS=pyParseS(await pyRows(f));pyS.file=f.name;$('pyNameS').textContent=`✓ ${f.name} · ${pyS.ppl.length}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
 async function pyLoadG(files,shared){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');try{if(!shared)gcuAdd(files,'세원','py');const all=files;files=await gcuPick(files,'py');if(!files.length)throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})에 세원 사람이 없습니다. 삼우·대한전선 화면에 들어가면 그 파일을 자동으로 씁니다.`);const m=pyG||new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');pyG=m;$('pyNameG').textContent=shared?gcuLabel(files,m.size):`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`+gcuOther(all,files);pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
 $('pyFileS').onchange=e=>{pyLoadS(e.target.files[0]);e.target.value=''};
