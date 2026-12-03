@@ -3373,7 +3373,7 @@ function mlSecHtml(c,si){const s=c.sec,ok=c.ok,multi=mlCalc.length>1;let n=0;
 <div class="ml-table-wrap"><table class="ml-table"><thead><tr><th>넣기</th><th>NO</th><th>성명</th><th>부서</th><th>입사 / 퇴사</th><th>다닌 평일</th><th>최대</th><th>식수</th></tr></thead><tbody>${c.ppl.map(x=>{const term=x.e.termination_date&&x.e.termination_date<=s.end;return `<tr class="${x.on?'':'off'}"><td><input type="checkbox" data-mlid="${esc(x.e.id)}"${x.on?' checked':''}></td><td>${x.on?++n:''}</td><td><b>${esc(x.e.name)}</b></td><td>${esc(x.dept)}</td><td>${esc(x.e.hire_date)}${term?` / <span class="ml-out">${esc(x.e.termination_date)} 퇴사</span>`:''}</td><td>${x.wd}일</td><td>${x.cap}</td><td class="ml-n">${x.on?x.meals:'-'}</td></tr>`}).join('')||'<tr><td colspan="8" class="ml-none">이 기간에 다닌 직원이 없습니다</td></tr>'}</tbody></table></div></div>`}
 function renderMealView(){
   if(currentTab!=='식비')return;showErpView('mealView');show($('addBtn'),false);
-  const p=mlPref(),sites=['대한전선'],sel=$('mlSite')/* v179: 식비 상세는 대한전선만 */;const cur=sel.value||p.site||'대한전선';
+  const p=mlPref(),sites=['대한전선'],sel=$('mlSite')/* v180: 식비 상세는 대한전선만 */;const cur=sel.value||p.site||'대한전선';
   sel.innerHTML=sites.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');sel.value=sites.includes(cur)?cur:(sites.includes('대한전선')?'대한전선':sites[0]||'');
   if(!$('mlPriceOut').value)$('mlPriceOut').value=p.priceOut||8000;
   show($('mlBody'),!!mlData);if(!mlData)return;
