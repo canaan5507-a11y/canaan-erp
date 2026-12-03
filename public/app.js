@@ -3600,7 +3600,8 @@ function renderPayView(){
       return`<tr class="${x.pick?'done':''}"><td>${+x.d.slice(5,7)}/${+x.d.slice(8)}(${W[w]})</td><td><b>${esc(r.name)}</b></td><td>${x.io?.i?x.io.i.toTimeString().slice(0,5):'-'} ~ ${x.io?.o?x.io.o.toTimeString().slice(0,5):'-'}</td><td>${esc(sv)}</td><td class="${C.none?'':'ng'}">${esc(cv)}<small>${esc(x.diff.filter(f=>f!=='기록').join('·'))} 다름</small></td>
       <td class="py-pick"><button type="button" class="${x.pick==='g'?'on':''}" data-pyp="${esc(x.key)}" data-v="g"${C.none?' disabled':''}>기록대로</button><button type="button" class="${x.pick==='s'?'on':''}" data-pyp="${esc(x.key)}" data-v="s">세원대로</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="ml-msg">세원 파일과 가치업 기록이 모두 같습니다. 👍</div>'}
   else if(pyTab==='tr'){
-    const rows=pyTrRows();
+    /* v196: 이름순(세원 파일 순서) 말고 입사일순, 화성은 뒤 — 최종본 도급비와 같은 순서 (사용자 12-03) */
+    const hd=o=>pyEmp(o.r.name)?.hire_date||'9999',rows=pyTrRows().sort((a,b)=>(+a.hwa)-(+b.hwa)||hd(a).localeCompare(hd(b)));
     /* v195: 빨강은 아직 안 고른 교통비 차이가 있을 때만. 다 골랐으면 초록(세원 원래 숫자는 작게), 세원 파일 합계칸이 날짜 칸과 다르면 주황 글자만 */
     const op=(o,k)=>o.r.cells.filter(x=>x&&!x.pick&&x.diff.includes('교통비')&&x.c.tr.includes(k)!==x.st.includes(k)).length;
     const cell=(k,o)=>{const a=o.c[k],b=o.sd[k],s=o.sf[k],n=o.hwa?0:op(o,k),sm=!o.hwa&&s!==b&&o.r.sum.조출!=null;return`<td class="${n?'ng':!o.hwa&&a!==b?'pk':''}"${n?` title="안 고른 날 ${n}일"`:''}>${a}${a!==b?`<small>세원 ${b}</small>`:''}${sm?`<small class="tr-sm">세원 합계칸 ${s}</small>`:''}</td>`};
@@ -3842,6 +3843,8 @@ async function pyDgExcel(){await pyZipLib();
   const WS={},open=async n=>WS[n]||(WS[n]=new PyXS(await zip.file(path[n]).async('string'))),save=()=>{};
   // v114: 서식 바꾸기 — 빨간 글씨는 검정(원본 서식이 빨강이라 헷갈림, 사용자 12-01), 「다른 날 목록」에 뜬 날은 노란 바탕
   const SD=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml'),SN=SD.documentElement.namespaceURI,sq=(p,t)=>p.getElementsByTagNameNS(SN,t)[0];
+  /* v196: 조건부 서식 글씨 크기 빼기 (209시간 아닌 사람 I칸이 11pt로 커지던 것, 사용자 12-03). 색은 그대로 */
+  {const dx=sq(SD,'dxfs');if(dx)[...dx.getElementsByTagNameNS(SN,'sz')].forEach(e=>e.parentNode.removeChild(e))}
   const fontsE=sq(SD,'fonts'),fillsE=sq(SD,'fills'),xfsE=sq(SD,'cellXfs'),fontL=()=>[...fontsE.children],xfL=()=>[...xfsE.children];
   const isRed=fi=>{const c=fontL()[fi]?.getElementsByTagNameNS(SN,'color')[0];return!!c&&(/^FF(FF0000|C00000)$/i.test(c.getAttribute('rgb')||'')||c.getAttribute('indexed')==='10')};
   const addX=(s,ch)=>{const x=xfL()[+s||0].cloneNode(true);ch(x);xfsE.appendChild(x);xfsE.setAttribute('count',xfsE.children.length);return String(xfsE.children.length-1)};
@@ -3909,7 +3912,7 @@ async function pyDgExcel(){await pyZipLib();
   // 수식 값 미리 계산 → 다시 계산 안 하는 보기에서도 합계가 보이게
   for(const n of Object.keys(path))await open(n);
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err);
-  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));
+  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],/^근태표/.test(n)?xlZoomXml(x.xml(),55):x.xml())); // v196: 근태표는 늘 55%
   zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD));
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${Y}년 ${MM}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
