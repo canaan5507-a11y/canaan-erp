@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp188">
+<link rel="stylesheet" href="styles.css?v=erp190">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -147,7 +147,7 @@
     <div class="py-save" id="pySaveBar"><b>달마다 중간저장</b><select id="pySaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="pyLoadSaved">불러오기</button><button type="button" class="primary sm" id="pySave" disabled>이 달 중간저장</button><span id="pySaveMsg"></span></div>
     <div class="py-drops">
       <label class="ml-drop" id="pyDropS"><input type="file" id="pyFileS" accept=".xls,.xlsx" class="hidden"><b>① 세원 「N월 가나안」 파일</b><span id="pyNameS">눌러서 고르거나 끌어다 놓기 (.XLS)</span></label>
-      <label class="ml-drop" id="pyDropG"><input type="file" id="pyFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="pyNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
+      <label class="ml-drop" id="pyDropG"><input type="file" id="pyFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록 <small class="gcu-hint">한 번 넣으면 세원·삼우·대한전선 화면이 같이 씀</small></b><span id="pyNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
     </div>
     <div id="pyMsg" class="ml-msg hidden"></div>
     <div id="pyBody" class="hidden">
@@ -164,7 +164,7 @@
     <div class="py-save" id="swSaveBar"><b>달마다 중간저장</b><select id="swSaved"><option value="">저장한 달 고르기</option></select><button type="button" class="ghost sm" id="swLoadSaved">불러오기</button><button type="button" class="primary sm" id="swSave" disabled>이 달 중간저장</button><span id="swSaveMsg"></span></div>
     <div class="py-drops">
       <label class="ml-drop" id="swDropB"><input type="file" id="swFileB" accept=".xlsx,.xlsm,.pdf,application/pdf" class="hidden"><b>① 이달의 삼우 근태파일 PDF</b><span id="swNameB">삼우에서 받은 스캔 PDF를 넣으세요 (엑셀 근태표도 됨)</span></label>
-      <label class="ml-drop" id="swDropG"><input type="file" id="swFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="swNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
+      <label class="ml-drop" id="swDropG"><input type="file" id="swFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록 <small class="gcu-hint">한 번 넣으면 세원·삼우·대한전선 화면이 같이 씀</small></b><span id="swNameG">눌러서 고르거나 끌어다 놓기 (여러 개 가능)</span></label>
     </div>
     <div id="swMsg" class="ml-msg hidden"></div>
     <div id="swBody" class="hidden">
@@ -690,6 +690,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp188"></script>
+<script src="app.js?v=erp190"></script>
 
 </body></html>
