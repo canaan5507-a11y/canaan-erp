@@ -2145,3 +2145,12 @@ body.site-locked .iv-nav{display:none!important}
 .gb-pick{display:inline-flex;gap:6px;align-items:center}.gb-pick select{font:inherit;font-size:12.5px;border:1px dashed #93c5fd;border-radius:8px;color:#1d4ed8;background:#fff;padding:3px 6px;max-width:260px}#gbAddR{border-style:solid;background:#eff6ff}
 /* v188: ERP 기숙사 주소와 방이 다르면 표시 */
 .swd-chip.addr{background:#ffedd5;color:#9a3412;box-shadow:inset 0 0 0 1px #fb923c}.gb-addr-w{color:#c2410c}
+/* v189: 저장된 달 버튼, 도급비/청구내역서 */
+#pySaved,#swSaved,#pyLoadSaved,#swLoadSaved{display:none!important}
+.mb{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;margin:0 8px}
+.mb-y{border:0;background:transparent;cursor:pointer;color:#475569;padding:2px 4px;font:inherit}.mb-yl{margin:0 2px}
+.mb-m{padding:4px 9px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;color:#94a3b8;font:inherit;font-size:12.5px}
+.mb-m.s{background:#dbeafe;border-color:#93c5fd;color:#1e3a8a;font-weight:600;cursor:pointer}.mb-m.on{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
+.mb-info{color:#64748b;margin-left:6px}
+.bl-t th{white-space:pre-line;font-size:11.5px;min-width:38px}.bl-t th.bl-h,.bl-t td.bl-hc{background:#e0f2fe}.bl-h{color:#0369a1}
+.bl-t tr.bl-sum td{font-weight:700;background:#f8fafc}

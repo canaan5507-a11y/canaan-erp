@@ -4000,7 +4000,7 @@ function pySaveUi(){const sel=$('pySaved');if(!sel)return;if(pySaved===null){pyL
   sel.innerHTML=`<option value="">${pySaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+pySaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(f(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
   if(cur&&pySaved.some(x=>x.ym===cur))sel.value=cur;
   $('pySave').disabled=!pyS||!!pySavedErr;$('pySave').textContent=ym?`${+ym.slice(5)}월 중간저장`:'이 달 중간저장';$('pyLoadSaved').disabled=!pySaved.length;
-  if(pySavedErr)pySaveMsg(pySavedErr,'bad')}
+  mbRender('py',pySaved,ym);if(pySavedErr)pySaveMsg(pySavedErr,'bad')}
 function pyPrefOf(ym,from){const p=pyPref(),dec={};Object.entries(p.dec||{}).forEach(([k,v])=>{if(k.startsWith(from+'|'))dec[k]=v});
   return{dec,pair:p.pair||{},hol:p.hol||null,jung:p.jung||'',per:p.per||{},mon:(p.mon||{})[ym]||{}}}
 function pyNoAccount(g){if(!g?.raw)return; // 가치업 원본 줄에서 계좌 칸 비우기
@@ -4013,8 +4013,8 @@ async function pySaveMonth(auto){if(!pyS)return;const ym=pyYm(),key=PY_SITE+'|'+
   try{const {error}=await sb.from('erp_pay_months').upsert({site:PY_SITE,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
     AUTO.own.add(key);AUTO.sig[key]=sig;pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){pySaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('pySave').disabled=false}}
-async function pyLoadMonth(){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
-  if(pyS&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
+async function pyLoadMonth(skip){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
+  if(pyS&&!skip&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   pySaveMsg('불러오는 중…');
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',PY_SITE).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
     const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;AUTO.own.add(PY_SITE+'|'+ym);
@@ -4633,7 +4633,7 @@ let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;sh
     (Object.keys(p.pair||{}).some(k=>k.startsWith(swB.plant+'|'))?`<p class="py-help">이름 짝: ${Object.entries(p.pair).filter(([k,v])=>k.startsWith(swB.plant+'|')&&swG?.has(v)).map(([k,v])=>`${esc(k.split('|')[2])} ← ${esc(swG.get(v).name)}`).join(', ')||'-'} <button type="button" class="ghost sm" id="swPairReset">짝 풀기</button></p>`:'');
   if(!swG){$('swOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 근태표를 채웁니다.</div>';return}
   const open=R.diffs.filter(x=>!x.pick).length;
-  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button>${swB.gen&&!swB.dh?`<button type="button" data-swtab="set" class="${swTab==='set'?'on':''}">사람별 수당</button>`:''}${R.diffs.length||swTab==='list'?`<button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">파일과 다른 날 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button>`:''}<button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">${swB.dh?'기록 없는 날':'「?」 빠진 날'} <b class="${R.q.filter(x=>!x.pick).length?'ng':'ok'}">${swB.dh?R.q.filter(x=>!x.pick).length+'/'+R.q.length:R.q.length}</b></button>${swB.dh?'':(()=>{const C=swpCompare(R),o=C?C.rows.filter(x=>!x.pick).length:0;return`<button type="button" data-swtab="pdf" class="${swTab==='pdf'?'on':''}">삼우 PDF 비교${C?` <b class="${o?'ng':'ok'}">${o}/${C.rows.length}</b>`:''}</button>`})()}${swB.dh?'':[['slip','공제·명세서']].map(([t,l])=>`<button type="button" data-swtab="${t}" class="${swTab===t?'on':''}">${l}</button>`).join('')}`;
+  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button>${swB.gen&&!swB.dh?`<button type="button" data-swtab="set" class="${swTab==='set'?'on':''}">사람별 수당</button>`:''}${R.diffs.length||swTab==='list'?`<button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">파일과 다른 날 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button>`:''}<button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">${swB.dh?'기록 없는 날':'「?」 빠진 날'} <b class="${R.q.filter(x=>!x.pick).length?'ng':'ok'}">${swB.dh?R.q.filter(x=>!x.pick).length+'/'+R.q.length:R.q.length}</b></button>${swB.dh?'':(()=>{const C=swpCompare(R),o=C?C.rows.filter(x=>!x.pick).length:0;return`<button type="button" data-swtab="pdf" class="${swTab==='pdf'?'on':''}">삼우 PDF 비교${C?` <b class="${o?'ng':'ok'}">${o}/${C.rows.length}</b>`:''}</button>`})()}${swB.dh?'':[['slip','공제·명세서'],['bill','도급비/청구내역서']].map(([t,l])=>`<button type="button" data-swtab="${t}" class="${swTab===t?'on':''}">${l}</button>`).join('')}`;
   const io=x=>x?`${x.rec.i.toTimeString().slice(0,5)}~${x.rec.o.toTimeString().slice(0,5)}`:'',lab=L=>`${esc(L.a)}${L.n.length?' '+L.n.join(' '):''}`||'(빈칸)';
   if(swTab==='set'&&swB.dh)swTab='grid';if(swTab==='set'&&swB.gen){const P=swB.genPeople;
     $('swOut').innerHTML=`<p class="py-help">청구내역서 수당 규칙 (5~10월 파일에서 찾음): <b>기숙사비</b> 10만÷만근시간×근무시간 (만근시간=(그 달 날수−토요일 수)×8, 예 2월 192·7월 216·보통 208), 그 달 퇴사는 없음. <b>설·추석 상여</b> 한국인·입사 3개월 이상 시급×209×45%·35% (2공장 설·추석상여 칸, 1공장 성과수당 칸). <b>만근수당</b> 한국인은 시급×209÷12 매달, 외국인은 결근·무급 없을 때 시급×8 (그 달 입사·퇴사는 없음). 나이프·우수수당·직책시급은 사람마다 정해진 금액이라 여기 적어 두면 다음 달에도 그대로 씁니다 (이 기기에 저장).</p>
@@ -4710,7 +4710,7 @@ function swSaveUi(){const sel=$('swSaved');if(!sel)return;if(swSaved===null||swS
   sel.innerHTML=`<option value="">${swSaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+swSaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(swTime(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
   if(cur&&swSaved.some(x=>x.ym===cur))sel.value=cur;
   $('swSave').disabled=!swB||!swG||!!swSavedErr||swGenBusy;$('swSave').textContent=ym?`${+ym.slice(5)}월 중간저장`:'이 달 중간저장';$('swLoadSaved').disabled=!swSaved.length;
-  if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
+  mbRender('sw',swSaved,ym);if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
 function swPrefOf(P,ym){const p=swPref(),pick=(o,pre)=>{const r={};Object.entries(o||{}).forEach(([k,v])=>{if(k.startsWith(pre))r[k]=v});return r};
   return{dec:pick(p.dec,`${P}|${ym}|`),pair:pick(p.pair,`${P}|`),set:(p.set||{})[P]||{},hol:(p.hol||{})[`${P}|${ym}`]||null,fromStart:p.fromStart,pdf:(p.pdf||{})[`${P}|${ym}`]||null,pdfFix:pick(p.pdfFix,`${P}|${ym}|`),pdfOurs:pick(p.pdfOurs,`${P}|${ym}|`),pdfKeep:pick(p.pdfKeep,`${P}|${ym}|`),pdfPair:(p.pdfPair||{})[P]||{},dg:(p.dg||{})[P]||null,dgMemo:(p.dgMemo||{})[P]||null,setMemo:(p.setMemo||{})[P]||null,dgHist:(p.dgHist||{})[P]||null,dgYm:(p.dgYm||{})[P]||null,slip:(p.slip||{})[`${P}|${ym}`]||null,slipLab:(p.slipLab||{})[P]||null}} // v160: 지난달 도급직 파일에서 가져온 시급·부서·메모, 지난달 청구서 메모도 중간저장에 넣어 다른 컴퓨터·다음에도 씀
 async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`,key=site+'|'+ym,sig=swSig();
@@ -4721,8 +4721,8 @@ async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlant
   try{const {error}=await sb.from('erp_pay_months').upsert({site,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
     AUTO.own.add(key);AUTO.sig[key]=sig;swSaved=null;await swListSaved();$('swSaved').value=ym;swSaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){swSaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('swSave').disabled=false}}
-async function swLoadMonth(){const ym=$('swSaved').value,site=swSite();if(!ym)return swSaveMsg('불러올 달을 고르세요','bad');
-  if(swB&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
+async function swLoadMonth(skip){const ym=$('swSaved').value,site=swSite();if(!ym)return swSaveMsg('불러올 달을 고르세요','bad');
+  if(swB&&!skip&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   swSaveMsg('불러오는 중…');
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',site).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
     const D=data.data||{},P=D.plant||swPlantNow(),q=D.pref||{},p=swPref();
@@ -5048,8 +5048,9 @@ function swsCalc(o,H){const s=swsGet()[o.k]||{},MM=swB.ym.slice(5),num=v=>v===''
   const tax=taxAuto?(ins?0:Math.round(pay*0.033/10)*10):num(s.tax);D.push({k:'tax',l:'소득세/지방소득세',a:tax,auto:taxAuto&&!ins,miss:taxAuto&&ins});
   const ded=pre+tax;return{P,ex,D,pay,ded,net:slDown(pay-ded),s,ins,bon,n,sh,advE}}
 function swsTab(){const out=$('swOut'),k=swsCalcKey();
-  if(swsCache.k!==k||(!swsCache.R&&!swsCache.err)){out.innerHTML='<p class="py-help">청구내역서 금액을 계산하는 중…</p>';if(!swsCache.busy){swsCache.busy=true;setTimeout(async()=>{let R=null,err='';try{if(!swRes)swRes=swCompute();const{WS,sst}=await swCalcWS();R=swsReadRows(WS,sst)}catch(e){err=e.message||String(e)}swsCache={k,R,err,busy:false};if(swsIsTab(swTab)&&isSwTab())swsTab()},20)}return}
+  if(swsCache.k!==k||(!swsCache.R&&!swsCache.err)){out.innerHTML='<p class="py-help">청구내역서 금액을 계산하는 중…</p>';if(!swsCache.busy){swsCache.busy=true;setTimeout(async()=>{let R=null,err='';try{if(!swRes)swRes=swCompute();const{WS,sst}=await swCalcWS();R=swsReadRows(WS,sst);R._ws={WS,sst}}catch(e){err=e.message||String(e)}swsCache={k,R,err,busy:false};if(swsIsTab(swTab)&&isSwTab())swsTab()},20)}return}
   if(swsCache.err){out.innerHTML=`<p class="py-help bad">명세서를 계산하지 못했습니다: ${esc(swsCache.err)}</p>`;return}
+  if(swTab==='bill'){out.innerHTML=swBillHtml(swsCache.R);return}
   {const co=swGbCo(),ym=swB.ym;if(!gbReady(co,ym)){out.innerHTML='<p class="py-help">가불·기숙사 공제를 불러오는 중…</p>';gbLoad(co,ym).then(()=>{if(swTab==='slip'&&isSwTab()&&swB&&swB.ym===ym)swsTab()});return}}
   out.innerHTML=swsHtml(swsCache.R)}
 const swsF=v=>v===''||v==null?'':slN(v);
@@ -5397,11 +5398,39 @@ $('gbView').addEventListener('click',e=>{const t=e.target.closest('button');if(!
   if(t.classList.contains('swd-x')){gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(r)r.m=r.m.filter(x=>x.nm!==t.dataset.p)});renderGbView();return}
   if(t.classList.contains('swd-del')){gbSave(co,ym,d=>{d.rooms=d.rooms.filter(x=>!(x.id===t.dataset.r&&!x.m.length))});renderGbView();return}});
 /* ---------- 삼우 명세서가 쓰는 값 (예전 v172 함수 이름 그대로) ---------- */
-function swsIsTab(t){return t==='slip'}
+function swsIsTab(t){return t==='slip'||t==='bill'}
 const swGbCo=()=>`삼우${swB.plant}공장`;
 function swdRooms(){/* v182: 당진 한 표에서 이 공장 사람만 (사람별 칸에 넣은 이름도) */return[{m:[...gbShares(swGbCo(),swB.ym).values()].map(o=>({k:swNorm(o.nm),nm:o.nm,d:o.d||''}))}]}
 function swaList(){return gbData(swGbCo(),swB.ym).adv.map(x=>({...x,k:swNorm(x.nm)}))}
 function swdShares(){return gbShares(swGbCo(),swB.ym)}
 function swaSum(k){return swaList().reduce((t,x)=>t+(x.k===k?(+x.a||0):0),0)}
 function swsAdvCell(c){const d=c.D.find(x=>x.k==='adv');return d.a?slN(d.a)+(d.auto?' <span class="sws-ph0">상여</span>':''):''}
+/* v189: 급여 화면 위 「저장된 달」 버튼 (사용자 12-03 "명세서 달별로 저장되게, 언제든 몇 월 누르면 볼 수 있게, 청구내역서도"). 저장은 원래 자동 저장(v113 세원·v124 삼우) 그대로,
+   달 버튼을 누르면 그 달 저장본을 불러와 명세서를 바로 엶. 지금 화면이 저장된 상태면 묻지 않음 */
+const MB={py:{y:0},sw:{y:0}};
+function mbRender(kind,saved,cur){const box=$(kind==='py'?'pyMonths':'swMonths');if(!box)return;const L=saved||[],has=new Set(L.map(x=>x.ym)),T=today().getFullYear();
+  const ys=[...new Set(L.map(x=>+x.ym.slice(0,4)))];if(!MB[kind].y)MB[kind].y=cur?+cur.slice(0,4):(ys.length?Math.max(...ys):T);const Y=MB[kind].y;
+  const info=L.find(x=>x.ym===cur);
+  box.innerHTML=`<button type="button" class="mb-y" data-mbk="${kind}" data-mby="-1" title="이전 해">◀</button><b class="mb-yl">${Y}년</b><button type="button" class="mb-y" data-mbk="${kind}" data-mby="1" title="다음 해">▶</button>`
+    +Array.from({length:12},(_,i)=>{const ym=`${Y}-${String(i+1).padStart(2,'0')}`,s=has.has(ym),on=ym===cur;return`<button type="button" class="mb-m${s?' s':''}${on?' on':''}" data-mbk="${kind}" data-ym="${ym}"${s||on?'':' disabled title="저장본 없음"'}>${i+1}월</button>`}).join('')
+    +(info?`<small class="mb-info">${+cur.slice(5)}월 · ${esc(swTime(info.saved_at))}${info.saved_by?' '+esc(info.saved_by):''} 저장</small>`:'')}
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-mbk]');if(!b)return;const kind=b.dataset.mbk;
+  if(b.dataset.mby){MB[kind].y+=+b.dataset.mby;if(kind==='py')pySaveUi();else swSaveUi();return}
+  const ym=b.dataset.ym;if(!ym)return;
+  if(kind==='py'){if(pyS&&pyYm()===ym){pyTab='sl';renderPayView();return}
+    const sel=$('pySaved');sel.value=ym;const cur=pyS?PY_SITE+'|'+pyYm():'',clean=!pyS||AUTO.sig[cur]===pySig();await pyLoadMonth(clean);if(pyS&&pyYm()===ym){pyTab='sl';renderPayView()}return}
+  if(swB&&swB.ym===ym){if(!swB.dh)swTab='slip';renderSwView();return}
+  const sel=$('swSaved');sel.value=ym;const cur=swB?swSite()+'|'+swB.ym:'',clean=!swB||!swG||AUTO.sig[cur]===swSig();await swLoadMonth(clean);if(swB&&swB.ym===ym&&!swB.dh){swTab='slip';renderSwView()}});
+/* v189: 삼우 「도급비/청구내역서」 탭 — 그 달 엑셀의 청구내역서(생산직) 시트를 화면에 그대로. 시간 칸(근무일수·근무시간: 평일·연장·휴일·심야 등)은 파랑 */
+const xlColL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+function swBillHtml(R){const W=R&&R._ws;if(!W)return'<p class="py-help">청구내역서를 아직 못 만들었습니다.</p>';const {WS,sst}=W,sn=Object.keys(WS).find(n=>/^청구내역.*생산직/.test(n));if(!sn)return'<p class="py-help bad">청구내역서(생산직) 시트를 못 찾았습니다.</p>';
+  const x=WS[sn],V=(c,r)=>{try{return swCellV(x,c+r,sst)}catch(e){return null}},txt=v=>v==null?'':String(v).replace(/\s+/g,' ').trim();
+  const cols=[];for(let i=1;i<=60;i++){const c=xlColL(i),h=txt(V(c,7));if(h&&!/^#/.test(h))cols.push({c,h,i})}
+  const hi=c=>{const i=cols.find(o=>o.c===c)?.i||0;return i>=9&&i<=19};/* I~S = 근무일수·근무시간 */
+  const fmt=(v,c)=>{if(v==null||v==='')return'';if(typeof v==='number'||/^-?[\d,.]+$/.test(String(v))){const n=typeof v==='number'?v:+String(v).replace(/,/g,'');if(!isFinite(n))return esc(String(v));if(!n)return'';return hi(c)?String(Math.round(n*100)/100):slN(Math.round(n))}return esc(txt(v))};
+  const rows=[];let blank=0;for(let r=8;r<=200&&blank<15;r++){const vals=cols.map(o=>V(o.c,r)),any=vals.some((v,j)=>cols[j].i>=3&&v!=null&&String(v).trim()!==''&&+v!==0);if(!any){blank++;continue}blank=0;const nm=txt(V('C',r)),sum=!nm||/계/.test(nm)||!+V('G',r);rows.push({r,vals,sum})}
+  const M=+swB.ym.slice(5);
+  return`<div class="sws-card"><div class="sws-h"><b>${M}월 도급비/청구내역서</b> <span>그 달 엑셀 「${esc(sn)}」 시트 그대로입니다. <b class="bl-h">파란 칸</b> = 근무일수·근무시간(연장·휴일·심야 등 시간), 나머지는 금액. 엑셀로 받으려면 위 「근태표 엑셀 받기」.</span></div>
+    <div class="sws-scroll"><table class="sws-ded bl-t"><thead><tr>${cols.map(o=>`<th class="${hi(o.c)?'bl-h':''}">${esc(o.h)}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(o=>`<tr${o.sum?' class="bl-sum"':''}>${o.vals.map((v,j)=>{const c=cols[j].c,isT=cols[j].i<=6;return`<td class="${isT?'l':'r'}${hi(c)?' bl-hc':''}">${isT?esc(txt(v instanceof Date?v.toISOString().slice(0,10):v)):fmt(v,c)}</td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`}
 })();
