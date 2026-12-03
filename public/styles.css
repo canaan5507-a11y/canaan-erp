@@ -2013,7 +2013,7 @@ body.site-locked .iv-nav{display:none!important}
 .sl-days{border-collapse:collapse;table-layout:fixed;width:100%;font-size:6.5pt}
 .sl-days th,.sl-days td{border:1px solid #777;height:15.5pt;padding:0;text-align:center;white-space:nowrap;overflow:hidden}
 .sl-days th{background:#ccecff;font-weight:400;font-size:6.5pt}.sl-days tr.hd td{font-weight:700}
-.sl-days .sat{background:#ccffff}.sl-days .sun{background:#fcd5b4;color:#e00}.sl-days td.no{background:#f1f5f9}
+.sl-days .sat{background:#d9e1f2}.sl-days .sun{background:#fcd5b4;color:#e00}.sl-days td.no{background:#f1f5f9}
 .sl-logo{position:absolute;left:403.5pt;top:486pt;width:61pt;height:60pt;object-fit:contain}
 @media print{
   @page{size:A4 landscape;margin:13mm 15mm 0 27mm}
@@ -2087,7 +2087,7 @@ body.site-locked .iv-nav{display:none!important}
 .sws-days col.lb{width:70px}
 .sws-days th,.sws-days td{border:1px solid #777;height:18px;padding:0;text-align:center;white-space:nowrap;overflow:hidden}
 .sws-days th{background:#fff;font-weight:400}.sws-days tr.hd th{background:#ccecff}.sws-days tr.hd td{font-weight:700}
-.sws-days td.sat{background:#dce6f1}.sws-days td.sun{background:#fce4d6}.sws-days tr.hd td.sun,.sws-days tr:nth-child(3) td.sun{color:#e00}
+.sws-days td.sat{background:#d9e1f2}.sws-days td.sun{background:#fce4d6}.sws-days tr.hd td.sun,.sws-days tr:nth-child(3) td.sun{color:#e00}
 .sws-days td.no{background:#f1f5f9}
 /* v172: 삼우 기숙사(방별)·가불 탭 */
 .sws-ph0{color:#94a3b8;font-size:11px}
