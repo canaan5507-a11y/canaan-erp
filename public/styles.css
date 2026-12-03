@@ -2123,3 +2123,16 @@ body.site-locked .iv-nav{display:none!important}
 .gb-co{padding:5px 14px;border-radius:16px;border:1px solid #cbd5e1;background:#fff;font:inherit;cursor:pointer}.gb-co.on{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
 .gb-bar input[type=month]{font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px}
 #gbMsg.bad{color:#b91c1c}
+/* v182: 가불대장처럼 입력·엑셀, 기숙사 당진 한 표 */
+.gb-sp{flex:1}
+.gb-t th{background:#b7dee8;white-space:nowrap}
+.gb-t td input{width:100%;min-width:60px;box-sizing:border-box;font:inherit;border:1px solid transparent;background:transparent;padding:2px 4px;border-radius:4px}
+.gb-t td input:hover,.gb-t td input:focus{border-color:#cbd5e1;background:#fff}
+.gb-t td input,.gb-t td select{text-align:left}.gb-t td input.r,#gbNa{text-align:right}.gb-t td.red input{color:#dc2626}
+.gb-t tr.gb-new td{background:#fffbea}.gb-t tr.gb-new td input,.gb-t tr.gb-new td select{border-color:#cbd5e1;background:#fff;font:inherit;padding:3px 5px;border-radius:6px}
+.gb-t tr.gb-new td.auto,.gb-t tr.gb-new td.auto input{background:#dcfce7}
+.gb-t tr.miss td{background:#fee2e2}
+.gb-ded{min-width:44px;height:22px;border:1px dashed #cbd5e1;background:#fff;border-radius:4px;cursor:pointer;font:inherit;font-size:12px}.gb-ded.on{background:#ffff00;border:1px solid #e5e500;font-weight:600}
+.swd-t td.ho input{min-width:80px;text-align:left;font-weight:600}
+.gb-mco{font:inherit;font-size:11px;border:0;border-radius:6px;background:rgba(255,255,255,.75);padding:0 2px;margin-left:3px}.gb-mco.bad{background:#fee2e2;color:#b91c1c}
+.gb-pp.rm::placeholder{color:#94a3b8}td.diff{background:#fef3c7!important}
