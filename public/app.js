@@ -3856,7 +3856,8 @@ async function pyDgExcel(){await pyZipLib();
   // v114: 서식 바꾸기 — 빨간 글씨는 검정(원본 서식이 빨강이라 헷갈림, 사용자 12-01), 「다른 날 목록」에 뜬 날은 노란 바탕
   const SD=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml'),SN=SD.documentElement.namespaceURI,sq=(p,t)=>p.getElementsByTagNameNS(SN,t)[0];
   /* v196: 조건부 서식 글씨 크기 빼기 (209시간 아닌 사람 I칸이 11pt로 커지던 것, 사용자 12-03). 색은 그대로 */
-  {const dx=sq(SD,'dxfs');if(dx)[...dx.getElementsByTagNameNS(SN,'sz')].forEach(e=>e.parentNode.removeChild(e))}
+  /* v199: 크기뿐 아니라 글꼴(돋움)도 빼서 칸 원래 글꼴(굴림체 8) 그대로, 빨강만 (v196 뒤 40.0이 작아 보인 것, 사용자 12-03) */
+  {const dx=sq(SD,'dxfs');if(dx)['sz','name','charset','family','scheme'].forEach(t=>[...dx.getElementsByTagNameNS(SN,t)].forEach(e=>{if(e.parentNode.localName==='font')e.parentNode.removeChild(e)}))}
   const fontsE=sq(SD,'fonts'),fillsE=sq(SD,'fills'),xfsE=sq(SD,'cellXfs'),fontL=()=>[...fontsE.children],xfL=()=>[...xfsE.children];
   const isRed=fi=>{const c=fontL()[fi]?.getElementsByTagNameNS(SN,'color')[0];return!!c&&(/^FF(FF0000|C00000)$/i.test(c.getAttribute('rgb')||'')||c.getAttribute('indexed')==='10')};
   const addX=(s,ch)=>{const x=xfL()[+s||0].cloneNode(true);ch(x);xfsE.appendChild(x);xfsE.setAttribute('count',xfsE.children.length);return String(xfsE.children.length-1)};
@@ -3909,6 +3910,8 @@ async function pyDgExcel(){await pyZipLib();
   for(let k=0;k<6;k++){const R=75+k,x=ret[k];['B','C','D','E','F','G','AW'].forEach(c=>q.clear(c+R));q.set('A'+R,k+1);if(!x)continue;const e=pyEmp(x.name||'');
     q.set('B'+R,e?.department||'');q.set('C'+R,x.name||'');q.set('D'+R,e?.gender||'');q.set('E'+R,yy(e?.hire_date));q.set('F'+R,yy(e?.termination_date));q.set('G'+R,+e?.hourly_wage||'');q.set('AW'+R,+x.amt||0);retT+=+x.amt||0}
   blackRows(q,8,81,xlIdx('AW'));
+  /* v199: 결근·무휴(J)·지각·조퇴(M)도 0보다 크면 빨강 — 209시간 아닌 I칸과 같은 조건부 서식 (사용자 12-03 「지각도 빨간표시」) */
+  {const cf=q.d.getElementsByTagNameNS(q.ns,'conditionalFormatting')[0];if(cf)['J','M'].forEach((c,k)=>{const n=cf.cloneNode(true),rl=n.getElementsByTagNameNS(q.ns,'cfRule')[0],fm=n.getElementsByTagNameNS(q.ns,'formula')[0];n.setAttribute('sqref',`${c}8:${c}67`);rl.setAttribute('priority',String(3+k));fm.textContent=`AND($C8<>"",ISNUMBER(${c}8),${c}8>0)`;cf.parentNode.insertBefore(n,cf.nextSibling)})}
   q.val('AW81',retT);const tot=sum('AW')+retT;q.val('AW83',tot);q.val('AW84',tot*0.1);q.val('AW85',tot*1.1);
   save('청구내역서(생산직)',q);
   const dl=await open('일용직근태현황');for(let r=4;r<=13;r++)['A','B','C','D'].forEach(c=>dl.clear(c+r));
