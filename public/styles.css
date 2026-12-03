@@ -2160,3 +2160,5 @@ body.site-locked .iv-nav{display:none!important}
 /* v194: 대한전선은 가치업 칸 하나만 */.py-drops.one{grid-template-columns:1fr}
 /* v195: 교통비 횟수 칸 골랐음=초록, 세원 합계칸 차이=주황 글자 */
 .py-tr td.pk{background:#dcfce7;color:#166534}.py-list td small.tr-sm{color:#c2410c}
+/* v196: 교통비 표는 안쪽 스크롤 없이 다 보이게 (맨 아래 사람이 안 보인다고 생각되던 것) */
+.py-wrap:has(>.py-tr){max-height:none}
