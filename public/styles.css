@@ -2118,3 +2118,8 @@ body.site-locked .iv-nav{display:none!important}
 .nt-paper .ntp-body{font-size:11.5pt;padding:2mm 4mm}
 .nt-paper .ntp-hr2{margin:0 0 9mm}
 @media print{body.print-nt .nt-paper{padding:20mm 14mm 16mm!important}}
+/* v181: 급여 가불·기숙사 공제 탭 */
+.gb-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.gb-cos{display:flex;gap:6px;flex-wrap:wrap}
+.gb-co{padding:5px 14px;border-radius:16px;border:1px solid #cbd5e1;background:#fff;font:inherit;cursor:pointer}.gb-co.on{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
+.gb-bar input[type=month]{font:inherit;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px}
+#gbMsg.bad{color:#b91c1c}

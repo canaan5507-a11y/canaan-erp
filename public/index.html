@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp079">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp180">
+<link rel="stylesheet" href="styles.css?v=erp181">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -39,7 +39,7 @@
     <div class="nav-grp">노무</div>
     <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button><button data-site="식비">식비 상세</button>
     <div class="nav-grp">급여</div>
-    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button><button data-site="대한근태" class="hidden">대한전선</button>
+    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button><button data-site="대한근태" class="hidden">대한전선</button><button data-site="가불">가불</button><button data-site="기숙사비">기숙사 공제</button>
     <div class="nav-grp">도구</div>
     <button data-site="서명">서명 만들기</button>
     <div class="nav-grp">바로가기</div>
@@ -137,6 +137,10 @@
       <div class="ml-depts"><span>부서</span><div id="mlDepts"></div></div>
       <div id="mlRows"></div>
     </div>
+  </section>
+  <section id="gbView" class="py-view hidden"><!-- v181: 급여 가불·기숙사 공제 (모든 회사) -->
+    <div class="view-head"><div><h2 id="gbTitle">가불</h2><p id="gbDesc"></p></div></div>
+    <div class="py-bar gb-bar" id="gbBar"></div><p id="gbMsg" class="py-help hidden"></p><div id="gbOut"></div>
   </section>
   <section id="payView" class="py-view hidden"><!-- v108: 세원 급여 — 가나안 근태 파일과 가치업 출퇴근 기록 맞춰보기·교통비 확인 -->
     <div class="view-head"><div><h2>급여 맞춰보기 (세원)</h2><p>세원 「N월 가나안」 근태 파일과 가치업 근무기록을 넣으면, 출퇴근 시간으로 날마다 잔업·특근·심야·공제·교통비를 계산해서 세원 파일과 다른 날을 빨강으로 보여줍니다. 「이 달 중간저장」을 누르면 넣은 파일 내용·고른 것·사람별 설정이 그 달 이름으로 저장되어, 나중에 불러와 이어서 할 수 있습니다.</p></div></div>
@@ -686,6 +690,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp180"></script>
+<script src="app.js?v=erp181"></script>
 
 </body></html>
