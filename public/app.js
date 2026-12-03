@@ -5295,7 +5295,7 @@ function gbFields(st){return GB_F[st]||[['rent','월세'],['elec','전기세'],[
 const gbBlank=()=>({rent:'',self:false,elec:'',gas:'',water:'',stay:'',mg:''});
 function gbRoomVal(r,f){return f==='rent'&&r.self?0:r[f]}
 /* ERP 직원 기숙사 주소 → 방 */
-function gbErpRooms(st,ym){const by=new Map(),no=[];gbStCos(st).forEach(co=>gbPeople(co,ym).forEach(p=>{if(!isDorm(p.e))return;const a=dormAddressOf(p.e),q=parseDormAddress(a);if(!a||q.dorm==='주소 미입력'){no.push(p.nm);return}
+function gbErpRooms(st,ym){const by=new Map(),no=[];gbStCos(st).forEach(co=>gbPeople(co,ym).forEach(p=>{if(!p.e.uses_dorm)return;const a=dormAddressOf(p.e),q=parseDormAddress(a);if(!a||q.dorm==='주소 미입력'){no.push(p.nm);return}
   const key=q.dorm+'\u0001'+(q.room==='호실 미입력'?'':q.room),ed=String(p.e.dormitory_entry_date||''),d=ed.slice(0,7)===ym&&+ed.slice(8,10)>1?`${+ed.slice(5,7)}/${+ed.slice(8,10)}`:'';
   if(!by.has(key))by.set(key,[]);by.get(key).push({nm:p.nm,co,...(d?{d}:{})})}));
   return{rooms:new Map([...by].sort((a,b)=>a[0].localeCompare(b[0],'ko',{numeric:true}))),no}}
@@ -5313,7 +5313,7 @@ function gbSyncErp(st,ym){const {rooms,no}=gbErpRooms(st,ym);let mv=0,nw=0;
     m.forEach(x=>{const k=swNorm(x.nm);if(r.m.some(y=>swNorm(y.nm)===k))return;d.rooms.forEach(o=>{o.m=o.m.filter(y=>swNorm(y.nm)!==k)});r.m.push(x);mv++})})});
   gbMsg(`ERP 기숙사 주소와 맞췄습니다: 새 방 ${nw}개, 옮기거나 넣은 사람 ${mv}명.${no.length?` 주소가 없는 기숙사 사람 ${no.length}명(${no.join(', ')})은 손으로 방에 넣어 주세요.`:''}`)}
 function gbDormHtml(){const st=gbCo,ym=gbYm,dj=st===GB_DJK,cos=gbStCos(st),D=gbData(st,ym),rooms=D.rooms,F=gbFields(st),PR=gbData(st,gbPrevYm(ym)),dh=st==='대한전선';
-  const P=cos.flatMap(co=>gbPeople(co,ym).map(p=>({...p,co}))),inP=new Set(P.map(x=>swNorm(x.nm))),used=new Set(rooms.flatMap(r=>r.m.map(x=>swNorm(x.nm)))),free=P.filter(x=>!used.has(swNorm(x.nm)));
+  const P=cos.flatMap(co=>gbPeople(co,ym).map(p=>({...p,co}))),inP=new Set(P.map(x=>swNorm(x.nm))),used=new Set(rooms.flatMap(r=>r.m.map(x=>swNorm(x.nm)))),free=P.filter(x=>x.e.uses_dorm&&!used.has(swNorm(x.nm)));/* v187: 「+ 사람」은 직원 정보 「기숙사 사용」 체크한 사람만 */
   const sh=c=>GB_SHORT[c]||c,fv=(r,k)=>k==='dorm'||k==='ho'?(r[k]??''):k==='rent'&&r.self?'개인납부':r[k]==null||r[k]===''?'':slN(r[k]);
   const inp=(r,k)=>{const pv=k==='rent'?(PR.rooms.find(x=>gbRN(x)===gbRN(r))?.rent??(D.rr||{})[gbRN(r)]):k==='stay'?PR.rooms.find(x=>gbRN(x)===gbRN(r))?.stay:null;
     return`<input class="swd-in" data-r="${r.id}" data-k="${k}" value="${esc(fv(r,k))}"${k==='dorm'?' placeholder="기숙사명"':k==='ho'?' placeholder="호실"':k==='n'?` inputmode="decimal" placeholder="${r.m.length}" title="비워 두면 사는 사람 수"`:` inputmode="decimal"${pv!=null&&pv!==''?` placeholder="${slN(pv)}"`:''}${k==='rent'?' title="본인이 직접 내면 「개인납부」라고 쓰기"':''}`}>`};
