@@ -2156,3 +2156,4 @@ body.site-locked .iv-nav{display:none!important}
 .bl-t tr.bl-sum td{font-weight:700;background:#f8fafc}
 /* v192: 급여 탭 글자 한 줄로 (세원·삼우 공통) */
 .py-tabs{flex-wrap:wrap;align-items:center}.py-tabs>button{white-space:nowrap;flex:0 0 auto}.py-tabs .py-sx button{white-space:nowrap}
+.gcu-hint{display:block;font-weight:400;font-size:12px;color:#2563eb;margin-top:2px}
