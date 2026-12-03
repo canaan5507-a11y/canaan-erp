@@ -4818,7 +4818,7 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('print-s
 function pySlipStripPng(o){const days=pySlipDays(o),lab=['요일','날짜','출근','잔업','특근','특근잔업','야간','지각,조퇴 외','기타'],W='일월화수목금토',k=3,Wd=707*k,Hd=163*k,lw=53*k,cw=(Wd-lw)/31,rh=Hd/9;
   const cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,Wd,Hd);g.textAlign='center';g.textBaseline='middle';
   for(let r=0;r<9;r++){g.fillStyle='#ccecff';g.fillRect(0,r*rh,lw,rh);g.fillStyle='#000';g.font=`${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(lab[r],lw/2,r*rh+rh/2)
-    days.forEach((x,i)=>{const X0=lw+i*cw;if(!x){g.fillStyle='#f1f5f9';g.fillRect(X0,r*rh,cw,rh);return}if(x.k!=='평'){g.fillStyle=x.k==='토'?'#ccffff':'#fcd5b4';g.fillRect(X0,r*rh,cw,rh)}
+    days.forEach((x,i)=>{const X0=lw+i*cw;if(!x){g.fillStyle='#f1f5f9';g.fillRect(X0,r*rh,cw,rh);return}if(x.k!=='평'){g.fillStyle=x.k==='토'?'#d9e1f2':'#fcd5b4';g.fillRect(X0,r*rh,cw,rh)}
       const v=r===0?W[x.w]:r===1?x.d:x.v[r-2];if(v===''||v==null)return;g.fillStyle=x.k==='휴'?'#e00':'#000';g.font=`${r<2?'bold ':''}${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(String(v),X0+cw/2,r*rh+rh/2)})}
   g.strokeStyle='#777';g.lineWidth=1;for(let r=0;r<=9;r++){g.beginPath();g.moveTo(0,r*rh);g.lineTo(Wd,r*rh);g.stroke()}g.beginPath();g.moveTo(0.5,0);g.lineTo(0.5,Hd);g.stroke();for(let i=0;i<=31;i++){const X0=lw+i*cw;g.beginPath();g.moveTo(X0,0);g.lineTo(X0,Hd);g.stroke()}
   return cv.toDataURL('image/png')}
