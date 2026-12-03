@@ -2082,3 +2082,14 @@ body.site-locked .iv-nav{display:none!important}
   body.print-sws .sws-slip{box-shadow:none;width:auto;break-after:page;page-break-after:always;padding:0}
   body.print-sws .sws-slip:last-child{break-after:auto;page-break-after:auto}
 }
+/* v178: 공문 PDF가 두 장(가로)으로 나오던 것 고침. 뒤에 생긴 급여명세서 가로 @page가 덮어써서 → 공문은 이름 붙인 세로 A4 페이지 사용 */
+@page ntA4{size:A4 portrait;margin:0}
+@media print{
+  body.print-nt #ntPreview,body.print-nt .nt-paper{page:ntA4}
+  body.print-nt .nt-paper{height:296mm!important;break-inside:avoid;page-break-inside:avoid}
+}
+/* v178: 원본 공문처럼 옆 여백 좁게(약 14mm), 감사 문장이 한 줄에 들어가게 */
+.nt-paper{padding:20mm 14mm 16mm!important}
+.nt-paper .ntp-body{font-size:11.5pt;padding:2mm 4mm}
+.nt-paper .ntp-hr2{margin:0 0 9mm}
+@media print{body.print-nt .nt-paper{padding:20mm 14mm 16mm!important}}
