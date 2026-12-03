@@ -3583,7 +3583,7 @@ function renderPayView(){
   $('pyPair').innerHTML=pyG&&(noG.length||R.extraG.length)?`<div class="py-pair"><b>이름이 안 맞는 사람</b> ${noG.map(r=>`<label>${esc(r.name)} → <select data-pypair="${esc(r.name)}"><option value="">(가치업에 없음)</option>${R.extraG.concat(pyG.get(p.pair?.[r.name])?[]:[]).map(g=>`<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('')}</select></label>`).join('')}${R.extraG.length?`<span class="py-extra">가치업에만: ${R.extraG.map(g=>esc(g.name)).join(', ')}</span>`:''}${p.pair&&Object.keys(p.pair).length?' <button type="button" class="ghost sm" id="pyPairReset">짝 풀기</button>':''}</div>`:'';
   document.querySelectorAll('.py-tabs [data-pytab]').forEach(b=>b.classList.toggle('on',b.dataset.pytab===pyTab));
   const W='일월화수목금토';
-  if(!pyG){$('pyOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 날마다 맞춰봅니다.</div>';return}
+  if(!pyG){$('pyOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 날짜별로 근태를 비교합니다.</div>';return}
   if(pyTab==='grid'){
     const head=pyS.days.map(d=>{const w=new Date(d+'T00:00:00').getDay(),h=R.hol.has(d);return`<th class="${w===0||h?'sun':w===6?'sat':''}">${+d.slice(8)}<small>${W[w]}</small></th>`}).join('');
     $('pyOut').innerHTML=`<p class="py-help">칸 = 가치업 출퇴근으로 계산한 코드 (주1 = 주간 잔업 1, 야1 = 야간 잔업 1, 특7 = 토 특근 7, 휴8 = 일·공휴일 특근 8, 조·정·잔 = 교통비). <span class="py-k ng">빨강</span> 세원 파일과 다름 · <span class="py-k pk">초록</span> 골랐음 · 칸을 누르면 고를 수 있습니다.</p>

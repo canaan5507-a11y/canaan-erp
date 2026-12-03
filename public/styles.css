@@ -2154,3 +2154,5 @@ body.site-locked .iv-nav{display:none!important}
 .mb-info{color:#64748b;margin-left:6px}
 .bl-t th{white-space:pre-line;font-size:11.5px;min-width:38px}.bl-t th.bl-h,.bl-t td.bl-hc{background:#e0f2fe}.bl-h{color:#0369a1}
 .bl-t tr.bl-sum td{font-weight:700;background:#f8fafc}
+/* v192: 급여 탭 글자 한 줄로 (세원·삼우 공통) */
+.py-tabs{flex-wrap:wrap;align-items:center}.py-tabs>button{white-space:nowrap;flex:0 0 auto}.py-tabs .py-sx button{white-space:nowrap}
