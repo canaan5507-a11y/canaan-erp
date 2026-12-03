@@ -1,0 +1,290 @@
+@echo off
+chcp 65001 >nul
+set "ERPBK_FILE=%~f0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=[IO.File]::ReadAllText($env:ERPBK_FILE,[Text.Encoding]::UTF8); $i=$s.IndexOf('#'+'PS-START'); Invoke-Expression $s.Substring($i)"
+echo.
+pause
+exit /b
+#PS-START
+# ── 가나안ERP 매일 백업: PC 설치 (v184) ──
+# 이 파일을 두 번 누르면: 윈도우 예약 작업 「CanaanERP 매일 백업」(매일 11:10, 놓치면 PC 켤 때)을 만들고, 바로 한 번 백업합니다.
+# 백업 위치: 바탕화면\3. 근로자 급여\ERP백업 (폴더가 없으면 바탕화면\ERP백업)
+# 지우기: 작업 스케줄러에서 「CanaanERP 매일 백업」 삭제
+$ErrorActionPreference = 'Stop'
+try {
+  $all = [IO.File]::ReadAllText($env:ERPBK_FILE, [Text.Encoding]::UTF8)
+  $run = $all.Substring($all.IndexOf('#' + 'RUN-START'))
+  $appDir = Join-Path $env:LOCALAPPDATA 'CanaanERP'
+  New-Item -ItemType Directory -Force -Path $appDir | Out-Null
+  $ps1 = Join-Path $appDir 'erp-backup.ps1'
+  [IO.File]::WriteAllText($ps1, $run, (New-Object Text.UTF8Encoding($true)))
+  $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps1 + '"')
+  $trg = New-ScheduledTaskTrigger -Daily -At '11:10'
+  $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+  Register-ScheduledTask -TaskName 'CanaanERP 매일 백업' -Action $act -Trigger $trg -Settings $set -Description '가나안ERP 백업본을 바탕화면 3. 근로자 급여\ERP백업 에 엑셀로 덮어씀' -Force | Out-Null
+  Write-Host ''
+  Write-Host '설치 완료: 매일 11시 10분에 자동으로 백업합니다. (PC가 꺼져 있었으면 켤 때)'
+  Write-Host '지금 한 번 백업해 볼게요...'
+  Write-Host ''
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ps1
+} catch {
+  Write-Host ('설치 실패: ' + $_.Exception.Message)
+}
+return
+#RUN-START
+# ── 가나안ERP 매일 백업: PC에서 받기 (v184) ──
+# ERP 서버의 백업본(매일 11시)을 받아서 바탕화면\3. 근로자 급여\ERP백업 에 덮어씁니다.
+#   ERP백업_최신.xlsx : 사람이 보는 엑셀 (요약·가불·기숙사 공제·표마다 한 시트)
+#   ERP백업_최신.json : 원본 그대로 (되살릴 때 씀)
+#   백업기록.txt      : 언제 받았는지
+# 이 파일에는 백업 열쇠가 들어 있습니다. 다른 사람에게 보내지 마세요.
+$ErrorActionPreference = 'Stop'
+$Api = '__URL__'
+$Token = '__TOKEN__'
+$Names = @{
+__NAMES__
+}
+$desk = [Environment]::GetFolderPath('Desktop')
+$base = Join-Path $desk '3. 근로자 급여'
+if (-not (Test-Path -LiteralPath $base)) { $base = $desk }
+$dir = Join-Path $base 'ERP백업'
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$log = Join-Path $dir '백업기록.txt'
+function Write-Log([string]$m) {
+  $line = (Get-Date -Format 'yyyy-MM-dd HH:mm') + '  ' + $m
+  Add-Content -LiteralPath $log -Value $line -Encoding UTF8
+  Write-Host $line
+}
+
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  Add-Type -AssemblyName System.Web.Extensions
+  Add-Type -AssemblyName System.IO.Compression
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+  $js.MaxJsonLength = [int]::MaxValue
+  $js.RecursionLimit = 1000
+  $bad = New-Object Text.RegularExpressions.Regex('[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]')
+
+  function Get-Text([string]$q) {
+    $wc = New-Object Net.WebClient
+    $wc.Encoding = [Text.Encoding]::UTF8
+    $wc.Headers.Add('Cache-Control', 'no-cache')
+    return $wc.DownloadString($Api + '?token=' + $Token + $q)
+  }
+  function To-List($v) {
+    $l = New-Object System.Collections.ArrayList
+    if ($null -ne $v) { foreach ($x in $v) { [void]$l.Add($x) } }
+    return ,$l
+  }
+  function Get-Val($d, [string]$k) {
+    if ($d -is [System.Collections.IDictionary] -and $d.ContainsKey($k)) { return $d[$k] }
+    return $null
+  }
+  function Fmt-Time($s) {
+    if ($null -eq $s -or [string]$s -eq '') { return '' }
+    try { return ([DateTimeOffset]::Parse([string]$s)).ToLocalTime().ToString('yyyy-MM-dd HH:mm') } catch { return [string]$s }
+  }
+  function Cell($v) {
+    if ($null -eq $v) { return '' }
+    if ($v -is [string]) { return $v }
+    if ($v -is [bool]) { if ($v) { return 'TRUE' } else { return 'FALSE' } }
+    if ($v -is [int] -or $v -is [long] -or $v -is [decimal] -or $v -is [double]) { return $v }
+    return $js.Serialize($v)
+  }
+  function Col-Name([int]$n) {
+    $s = ''; $n = $n + 1
+    while ($n -gt 0) { $m = ($n - 1) % 26; $s = [string][char](65 + $m) + $s; $n = [int][math]::Floor(($n - 1) / 26) }
+    return $s
+  }
+  function Esc-Xml([string]$s) {
+    $s = $bad.Replace($s, '')
+    if ($s.Length -gt 32000) { $s = $s.Substring(0, 32000) + '…(잘림)' }
+    return [Security.SecurityElement]::Escape($s)
+  }
+  function Sheet-Xml($rowList) {
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.Append('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData>')
+    for ($i = 0; $i -lt $rowList.Count; $i++) {
+      $cells = $rowList[$i]
+      [void]$sb.Append('<row r="' + ($i + 1) + '">')
+      for ($j = 0; $j -lt $cells.Count; $j++) {
+        $v = $cells[$j]
+        if ($null -eq $v) { continue }
+        if ($v -is [string] -and $v.Length -eq 0) { continue }
+        $ref = (Col-Name $j) + ($i + 1)
+        $st = ''; if ($i -eq 0) { $st = ' s="1"' }
+        if ($v -is [int] -or $v -is [long] -or $v -is [decimal] -or $v -is [double]) {
+          [void]$sb.Append('<c r="' + $ref + '"' + $st + '><v>' + [string]$v + '</v></c>')
+        } else {
+          [void]$sb.Append('<c r="' + $ref + '" t="inlineStr"' + $st + '><is><t xml:space="preserve">' + (Esc-Xml ([string]$v)) + '</t></is></c>')
+        }
+      }
+      [void]$sb.Append('</row>')
+    }
+    [void]$sb.Append('</sheetData></worksheet>')
+    return $sb.ToString()
+  }
+  function Write-Xlsx([string]$path, $sheets) {
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $fs = [IO.File]::Open($path, [IO.FileMode]::CreateNew)
+    $zip = New-Object IO.Compression.ZipArchive($fs, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+      $parts = @{}
+      $ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      $wbx = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+      $rel = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      for ($k = 0; $k -lt $sheets.Count; $k++) {
+        $n = $k + 1
+        $ct += '<Override PartName="/xl/worksheets/sheet' + $n + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        $wbx += '<sheet name="' + [Security.SecurityElement]::Escape($sheets[$k].Name) + '" sheetId="' + $n + '" r:id="rId' + $n + '"/>'
+        $rel += '<Relationship Id="rId' + $n + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + $n + '.xml"/>'
+        $parts['xl/worksheets/sheet' + $n + '.xml'] = (Sheet-Xml $sheets[$k].Rows)
+      }
+      $ct += '</Types>'
+      $wbx += '</sheets></workbook>'
+      $rel += '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'
+      $parts['[Content_Types].xml'] = $ct
+      $parts['_rels/.rels'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'
+      $parts['xl/workbook.xml'] = $wbx
+      $parts['xl/_rels/workbook.xml.rels'] = $rel
+      $parts['xl/styles.xml'] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+      foreach ($name in $parts.Keys) {
+        $e = $zip.CreateEntry($name)
+        $w = New-Object IO.StreamWriter($e.Open(), $utf8)
+        $w.Write([string]$parts[$name])
+        $w.Close()
+      }
+    } finally { $zip.Dispose(); $fs.Dispose() }
+  }
+  function Save-Over([string]$tmp, [string]$want, [string]$ext) {
+    $dest = Join-Path $dir ($want + $ext)
+    try {
+      if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+      Move-Item -LiteralPath $tmp -Destination $dest
+    } catch {
+      $dest = Join-Path $dir ($want + '_' + (Get-Date -Format 'yyyyMMdd_HHmm') + $ext)
+      Move-Item -LiteralPath $tmp -Destination $dest
+      Write-Log ('최신 파일이 열려 있어서 다른 이름으로 저장: ' + (Split-Path $dest -Leaf))
+    }
+    return $dest
+  }
+
+  # 1) 백업본 받기
+  $status = $js.DeserializeObject((Get-Text ''))
+  $tables = To-List (Get-Val $status 'tables')
+  if ($tables.Count -eq 0) { throw 'ERP 백업본이 비어 있습니다. (ERP 백업 SQL 설치·첫 백업 확인)' }
+  $runs = To-List (Get-Val $status 'runs')
+  $lastRun = ''
+  if ($runs.Count -gt 0) { $lastRun = Fmt-Time (Get-Val $runs[0] 'finished_at') }
+
+  $jsonParts = New-Object System.Collections.ArrayList
+  $data = @{}
+  foreach ($t in $tables) {
+    $tbl = [string](Get-Val $t 'tbl')
+    $raw = Get-Text ('&tbl=' + [Uri]::EscapeDataString($tbl))
+    [void]$jsonParts.Add($js.Serialize($tbl) + ':' + $raw)
+    $data[$tbl] = To-List ($js.DeserializeObject($raw))
+  }
+
+  # 2) 원본 JSON
+  $tmpJ = Join-Path $dir ('~작업중_' + [guid]::NewGuid().ToString('N') + '.json')
+  $head = '{"backup_at":' + $js.Serialize($lastRun) + ',"saved_at":' + $js.Serialize((Get-Date).ToString('yyyy-MM-dd HH:mm')) + ',"tables":{'
+  [IO.File]::WriteAllText($tmpJ, $head + ($jsonParts -join ',') + '}}', (New-Object Text.UTF8Encoding($false)))
+  [void](Save-Over $tmpJ 'ERP백업_최신' '.json')
+
+  # 3) 엑셀
+  $sheets = New-Object System.Collections.ArrayList
+  $used = New-Object 'System.Collections.Generic.HashSet[string]'
+  function Add-Sheet([string]$name, $rowList) {
+    $s = ($name -replace '[\\/?*\[\]:]', '_')
+    if ($s.Length -gt 28) { $s = $s.Substring(0, 28) }
+    if ($s -eq '') { $s = '표' }
+    $k = $s; $i = 2
+    while (-not $used.Add($k.ToLower())) { $k = $s + '_' + $i; $i++ }
+    [void]$sheets.Add(@{ Name = $k; Rows = $rowList })
+  }
+  function Nice([string]$tbl) { if ($Names.ContainsKey($tbl)) { return [string]$Names[$tbl] } return $tbl }
+
+  $sum = New-Object System.Collections.ArrayList
+  [void]$sum.Add(@('표', '이름', '있는 줄', '지워짐 표시', '마지막 바뀜'))
+  $total = 0
+  foreach ($t in $tables) {
+    $tbl = [string](Get-Val $t 'tbl')
+    $alive = [int](Get-Val $t 'alive'); $total += $alive
+    [void]$sum.Add(@($tbl, (Nice $tbl), $alive, [int](Get-Val $t 'deleted'), (Fmt-Time (Get-Val $t 'last_changed'))))
+  }
+  [void]$sum.Add(@('ERP 백업 시각', $lastRun))
+  [void]$sum.Add(@('PC로 받은 시각', (Get-Date -Format 'yyyy-MM-dd HH:mm')))
+  Add-Sheet '요약' $sum
+
+  # 가불·기숙사 공제: 급여 저장 표(erp_pay_months)의 '공제·회사' 줄을 읽기 쉽게
+  $advCols = @(@('ym','공제월'), @('co','업체'), @('nm','성명'), @('d','지급일'), @('a','가불금'), @('bank','은행'), @('acct','계좌번호'), @('acm','계좌 메모'), @('ded','구분'), @('m','비고'))
+  $roomCols = @(@('ym','공제월'), @('co','업체'), @('nm','방'), @('n','인실'), @('rent','월세'), @('gas','가스'), @('elec','전기'), @('water','수도'), @('mg','관리비'), @('stay','숙소이용료'), @('who','사는 사람'))
+  $adv = New-Object System.Collections.ArrayList
+  $room = New-Object System.Collections.ArrayList
+  $h = New-Object System.Collections.ArrayList; foreach ($c in $advCols) { [void]$h.Add($c[1]) }; [void]$h.Add('백업 상태'); [void]$adv.Add($h.ToArray())
+  $h = New-Object System.Collections.ArrayList; foreach ($c in $roomCols) { [void]$h.Add($c[1]) }; [void]$h.Add('백업 상태'); [void]$room.Add($h.ToArray())
+  if ($data.ContainsKey('erp_pay_months')) {
+    foreach ($r in $data['erp_pay_months']) {
+      $d = Get-Val $r 'data'
+      $site = [string](Get-Val $d 'site')
+      if (-not $site.StartsWith('공제·')) { continue }
+      $co = $site.Substring(3); $ym = [string](Get-Val $d 'ym')
+      $stt = ''; if ($null -ne (Get-Val $r 'deleted_at')) { $stt = '지워짐 ' + (Fmt-Time (Get-Val $r 'deleted_at')) }
+      $dd = Get-Val $d 'data'
+      foreach ($x in (To-List (Get-Val $dd 'adv'))) {
+        $line = New-Object System.Collections.ArrayList
+        foreach ($c in $advCols) {
+          $k = $c[0]
+          if ($k -eq 'ym') { [void]$line.Add($ym) } elseif ($k -eq 'co') { [void]$line.Add($co) }
+          elseif ($k -eq 'ded') { if (Get-Val $x 'ded') { [void]$line.Add('공제') } else { [void]$line.Add('') } }
+          else { [void]$line.Add((Cell (Get-Val $x $k))) }
+        }
+        [void]$line.Add($stt); [void]$adv.Add($line.ToArray())
+      }
+      foreach ($x in (To-List (Get-Val $dd 'rooms'))) {
+        $line = New-Object System.Collections.ArrayList
+        foreach ($c in $roomCols) {
+          $k = $c[0]
+          if ($k -eq 'ym') { [void]$line.Add($ym) } elseif ($k -eq 'co') { [void]$line.Add($co) }
+          elseif ($k -eq 'who') { $ns = @(); foreach ($p in (To-List (Get-Val $x 'm'))) { $pn = [string](Get-Val $p 'nm'); if ($pn) { $ns += $pn } }; [void]$line.Add(($ns -join ', ')) }
+          else { [void]$line.Add((Cell (Get-Val $x $k))) }
+        }
+        [void]$line.Add($stt); [void]$room.Add($line.ToArray())
+      }
+    }
+  }
+  Add-Sheet '가불' $adv
+  Add-Sheet '기숙사 공제' $room
+
+  # 표마다 한 시트
+  foreach ($t in $tables) {
+    $tbl = [string](Get-Val $t 'tbl')
+    $rows = $data[$tbl]
+    $cols = New-Object System.Collections.ArrayList
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($r in $rows) { $d = Get-Val $r 'data'; if ($d -is [System.Collections.IDictionary]) { foreach ($k in $d.Keys) { if ($seen.Add([string]$k)) { [void]$cols.Add([string]$k) } } } }
+    $out = New-Object System.Collections.ArrayList
+    $h = New-Object System.Collections.ArrayList; [void]$h.Add('백업 상태'); [void]$h.Add('처음 백업'); [void]$h.Add('마지막 바뀜'); foreach ($k in $cols) { [void]$h.Add($k) }
+    [void]$out.Add($h.ToArray())
+    foreach ($r in $rows) {
+      $d = Get-Val $r 'data'
+      $line = New-Object System.Collections.ArrayList
+      $stt = ''; if ($null -ne (Get-Val $r 'deleted_at')) { $stt = '지워짐 ' + (Fmt-Time (Get-Val $r 'deleted_at')) }
+      [void]$line.Add($stt); [void]$line.Add((Fmt-Time (Get-Val $r 'first_at'))); [void]$line.Add((Fmt-Time (Get-Val $r 'changed_at')))
+      foreach ($k in $cols) { [void]$line.Add((Cell (Get-Val $d $k))) }
+      [void]$out.Add($line.ToArray())
+    }
+    Add-Sheet (Nice $tbl) $out
+  }
+
+  $tmpX = Join-Path $dir ('~작업중_' + [guid]::NewGuid().ToString('N') + '.xlsx')
+  Write-Xlsx $tmpX $sheets
+  $dest = Save-Over $tmpX 'ERP백업_최신' '.xlsx'
+  Write-Log ('완료: 표 ' + $tables.Count + '개, ' + $total + '줄 (ERP 백업 ' + $lastRun + ') → ' + (Split-Path $dest -Leaf))
+} catch {
+  Write-Log ('실패: ' + $_.Exception.Message)
+  Get-ChildItem -LiteralPath $dir -Filter '~작업중_*' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+  exit 1
+}

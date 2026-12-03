@@ -52,7 +52,7 @@
 <div class="erp-body">
 <header class="topbar">
   <div><h1 id="pageTitle">대시보드</h1><p id="subtitle">전체 회사</p></div>
-  <div class="top-actions"><span id="userEmail"></span><button id="installBtn" class="ghost hidden">앱 설치</button><button id="exportBtn" class="ghost">엑셀 내보내기</button><button id="addBtn" class="primary">+ 직원 등록</button><button id="logoutBtn" class="ghost">로그아웃</button></div>
+  <div class="top-actions"><span id="userEmail"></span><button id="installBtn" class="ghost hidden">앱 설치</button><button id="addBtn" class="primary">+ 직원 등록</button><button id="logoutBtn" class="ghost">로그아웃</button></div>
 </header>
 <main>
   <div id="companyChips" class="company-chips"><button data-company="전체" class="active">전체 회사</button><button data-company="세원">세원</button><button data-company="대한전선">대한전선</button><button data-company="삼우1공장">삼우1공장</button><button data-company="삼우2공장">삼우2공장</button><button data-company="충주">충주</button><button data-company="석문">석문</button><button data-company="__multi" class="chip-multi" title="켜면 회사를 여러 개 눌러 같이 볼 수 있어요">같이 보기</button></div>
@@ -68,7 +68,7 @@
     <div class="stat exit-warning"><strong id="countExitScheduled">0</strong><span>퇴사 예정</span></div>
   </section>
   <section id="toolbarSection" class="toolbar">
-    <div id="searchRow" class="search-row"><input id="searchInput" placeholder="이름 · 전화번호 · 부서 검색"></div>
+    <div id="searchRow" class="search-row"><input id="searchInput" placeholder="이름 · 전화번호 · 부서 검색"><button id="exportBtn" type="button" class="ghost" title="지금 보고 있는 목록(회사·검색 그대로)을 엑셀로">엑셀 내보내기</button></div>
   </section>
 
   <section id="dashboardView" class="dashboard-view hidden">
@@ -111,6 +111,8 @@
     </form>
     <div id="accountMsg" class="form-info hidden"></div>
     <div class="table-wrap"><table class="erp-table"><thead><tr><th>이름</th><th>권한</th><th>회사</th><th>상태</th><th>마지막 로그인</th><th></th></tr></thead><tbody id="accountsTable"></tbody></table></div>
+    <div id="bkBox" class="view-head bk-box"><div class="bk-main"><h2>매일 백업 <small>한국시간 11시</small></h2><p>ERP의 모든 표(직원·계약·달력·가불·기숙사 공제·급여 저장·피복·면접DB·계정 등)와 사진·서류 파일 목록을 매일 11시에 백업합니다. 새로 생기거나 바뀐 것은 최신으로 덮어쓰고, ERP에서 지워진 것은 백업에 <b>지워짐</b>으로 남깁니다.</p><div id="bkInfo" class="bk-info">불러오는 중…</div></div>
+      <div class="bk-btns"><button type="button" id="bkXlsx" class="primary">백업 엑셀 받기</button><button type="button" id="bkNow" class="ghost">지금 백업하기</button><button type="button" id="bkPc" class="ghost">PC 자동 백업 설치 파일</button></div></div>
     <div id="photoMoveBox" class="view-head photo-move hidden"><div><h2>기존 DB·삼우 DB 사진 옮기기</h2><p id="photoMoveInfo"></p><div id="photoMoveLog" class="photo-move-log"></div></div><button type="button" id="photoMoveBtn" class="primary">사진 옮기기</button></div>
   </section>
 
