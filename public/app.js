@@ -4184,9 +4184,15 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
     for(let i=0;i<cap;i++){const pp=ppl[i],r=8+i;if(!pp)break;if(pp.dept)bx.set('B'+r,pp.dept);bx.set('C'+r,pp.name);if(pp.gender)bx.set('D'+r,pp.gender);if(pp.hire)bx.set('E'+r,swYYMMDD(pp.hire));if(pp.end)bx.set('F'+r,swYYMMDD(pp.end));if(pp.wage)bx.set('G'+r,+pp.wage);
       const sn=`'${names[Math.floor(i/10)]}'`,pr=7+(i%10)*8,a=`${sn}!AN${pr+2}+${sn}!AN${pr+3}`,newM=pp.hire&&pp.hire>=mS,ret=pp.end&&pp.end<=mE;
       // 근태표 합계 칸을 그 사람 자리에서 바로 가져옴 (틀 수식은 시트마다 찾는 범위가 달라 근태표3 사람이 0이 되던 것)
-      const ap=k=>`IF(${sn}!AP${pr+k}=0,"",${sn}!AP${pr+k})`;bx.set('I'+r,'',`(${sn}!AN${pr}+${sn}!AN${pr+1}+${sn}!AN${pr+4})*8`);bx.set('M'+r,'',ap(6));bx.set('N'+r,'',ap(2));bx.set('O'+r,'',ap(3));bx.set('P'+r,'',ap(4));bx.set('Q'+r,'',ap(5));
+      const ap=k=>`IF(${sn}!AP${pr+k}=0,"",${sn}!AP${pr+k})`;
+      /* v200: I·M~Q는 실제 파일(틀) 수식 그대로 둠 (사용자 12-04 「왜 니맘대로 바꿔」). 틀 수식이 그 사람 근태표 시트를 안 찾는 칸(2공장 근태표2·3 사람, 손으로 친 =24*8 줄)만
+         8행 파일 수식을 그 줄로 옮기거나, 그래도 못 찾으면 그 사람 근태표 칸을 바로 가리킴 */
+      const shN=names[Math.floor(i/10)],shRe=new RegExp(`(^|[^가-힣\\w'])('${shN.replace(/[()]/g,'\\$&')}'|${shN.replace(/[()]/g,'\\$&')})!`),fOf=ref=>{const c=bx.cell(ref);return[...c.children].find(k=>k.localName==='f')?.textContent||''};
+      const keepF=(col,direct)=>{const t=fOf(col+r);if(t&&shRe.test(t))return;if(!/근태표/.test(t)){const t8=fOf(col+'8');if(t8&&shRe.test(t8)){bx.set(col+r,'',t8.replace(/(?<![A-Z$])C8(?!\d)/g,'C'+r));return}}bx.set(col+r,'',direct)};
+      keepF('I',`(${sn}!AN${pr}+${sn}!AN${pr+1}+${sn}!AN${pr+4})*8`);keepF('M',ap(6));keepF('N',ap(2));keepF('O',ap(3));keepF('P',ap(4));keepF('Q',ap(5));
       const q=`COUNTIF(${sn}!H${pr}:AL${pr},"~?")`;bx.set('J'+r,'',`IF(${a}+${q}=0,"",${a}+${q})`); // 「?」(빠진 날)도 결근·무급으로 셈 — 엑셀에서 고치면 다시 계산됨
-      if(pp.dorm&&!ret)bx.set('AD'+r,'',`INT(100000/${MHr}*I${r})`);
+      /* v200: 기숙사비 = 실제 파일대로 (26년 10월 1공장 파일: 결근 없으면 숫자 100000, 결근 있으면 =INT(100000/208*I)). 208 자리는 그 달 만근시간 숫자. 엑셀 받을 때 swBillToFile이 파일처럼 숫자/수식으로 바꿈 */
+      if(pp.dorm&&!ret)bx.set('AD'+r,'',newM?`INT(100000/${MH}*I${r})`:`IF(J${r}="",100000,INT(100000/${MH}*I${r}))`);
       const bon=bonus&&pp.kor&&pp.hire&&dgAddM(pp.hire,3)<=mE?`INT(G${r}*209*${bonus*100}%)`:'';
       if(pp.kor){/* v156: 한국인 상여는 입사 3개월 지난 달부터 (바탕화면 파일: 25-11-03 입사 → 26년 2월부터, 사용자 12-02) */if(!ret&&(!pp.hire||dgAddM(pp.hire,3)<=mE))bx.set('AE'+r,'',`G${r}*209/12`)}else if(!newM&&!ret)bx.set('AE'+r,'',`IF(J${r}="",G${r}*8,"")`);
       if(pp.aa)bx.set('AA'+r,pp.aa);if(pp.ac)bx.set('AC'+r,pp.ac);if(pp.h)bx.set('H'+r,pp.h);
@@ -4611,7 +4617,18 @@ async function xlZoomZip(zip){const{path}=await swPaths(zip);for(const[n,f]of Ob
     if(val===''||val==null)x.clear(ref);else x.set(ref,val);if(i===0&&val==='?'){const c=x.cell(ref);c.setAttribute('s',toNoFill(c.getAttribute('s')))}})});
   {const Y=+swB.ym.slice(0,4),M=+swB.ym.slice(5),last=new Date(Y,M,0).getDate();swB.sheets.forEach(sh=>{const x=WS[sh.name],c1=sh.cols.get(1);if(x&&c1!=null&&last<31)x.hideCols(c1+1+last,c1+31)})} // v127: 30일·31일 없는 달은 빈 날짜 열 숨김
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err,cr.errs);return{zip,path,WS,SD,sst,cr}}
-async function swExport(){if(!swB||!swRes)return;const{zip,path,WS,SD,cr}=await swCalcWS();
+/* v200: 받는 엑셀 청구내역서를 실제 파일처럼 — 파일은 J 결근무휴·AE 외국인 만근수당을 손으로 친 숫자, AD 기숙사비는 결근 없으면 숫자 100000·있으면 =INT(100000/208*I)
+   (26년 10월 1공장 파일 13행 미카일2·21행 박알레라). ERP가 계산한 값을 숫자로 넣음. 한국인 만근수당 =G*209/12는 파일도 수식이라 그대로 */
+function swBillToFile(WS,path){if(!swB||swB.dh)return;const x=WS['청구내역서(생산직)'];if(!x)return;
+  const fOf=ref=>{const c=x.cell(ref);return[...c.children].find(k=>k.localName==='f')?.textContent||''},vOf=ref=>{const c=x.cell(ref),v=[...c.children].find(k=>k.localName==='v');if(!v)return'';const t=c.getAttribute('t');if(t==='str'||t==='e')return v.textContent;return v.textContent===''?'':+v.textContent};
+  const mh=swNum(vOf(swB.plant==='2'?'Y2':'AE2'))||208,ym=swB.ym,yymm=ym?ym.slice(2,4)+'.'+ym.slice(5,7):'';
+  for(let r=8;r<=200;r++){const nm=String(vOf('C'+r)||x.cell('C'+r).textContent||'').trim();if(/^합\s*계|^계$/.test(nm))break;if(!nm)continue;
+    const jf=fOf('J'+r);if(/COUNTIF/.test(jf)){const v=vOf('J'+r);if(v===''||v===0)x.clear('J'+r);else x.set('J'+r,+v)}
+    const j=vOf('J'+r),noAbs=j===''||j===0;
+    const ae=fOf('AE'+r);if(/^IF\(J\d+="",G\d+\*8,""\)$/.test(ae)){const v=vOf('AE'+r);if(v===''||v==null)x.clear('AE'+r);else x.set('AE'+r,+v)}
+    const ad=fOf('AD'+r);if(/^(IF\(J\d+="",100000,)?INT\(100000\//.test(ad)){const hire=String(vOf('E'+r)||x.cell('E'+r).textContent||'').trim(),newM=!!yymm&&hire.startsWith(yymm);
+      if(noAbs&&!newM)x.set('AD'+r,100000);else{const I=swNum(vOf('I'+r));x.set('AD'+r,Math.floor(100000/mh*I),`INT(100000/${mh}*I${r})`)}}}}
+async function swExport(){if(!swB||!swRes)return;const{zip,path,WS,SD,cr}=await swCalcWS();swBillToFile(WS,path);
   Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
   let wbx=await zip.file('xl/workbook.xml').async('string');wbx=/<calcPr\b/.test(wbx)?wbx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/,(m,a,sl)=>`<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/,'')} fullCalcOnLoad="1"${sl?'/':''}>`):wbx.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');zip.file('xl/workbook.xml',wbx);
   zip.remove('xl/calcChain.xml');let ct=await zip.file('[Content_Types].xml').async('string');ct=ct.replace(/<Override [^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/,'');zip.file('[Content_Types].xml',ct);
