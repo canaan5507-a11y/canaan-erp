@@ -1,4 +1,4 @@
-// 가나안ERP v076 · 이름 + 숫자 4자리 로그인 서버 + 가나안요청 연동 (Cloudflare Worker)
+// 가나안ERP v201 · 이름 + 숫자 4자리 로그인 서버 + 가나안요청 연동 (Cloudflare Worker)
 // 웹 파일(public/)은 그대로 보여주고, /api/* 만 여기서 처리합니다.
 //
 // Cloudflare 대시보드 > canaan-erp > Settings > Variables and Secrets 에 넣을 Secret 3개:
@@ -260,7 +260,7 @@ const cKeyOf = (e, d, t = '연차') => e + '|' + t + '|' + d;
 const hhmm = t => t ? String(t).slice(0, 5) : '';
 
 // 작업 묶음: 피복 칸 저장, 달력 새로 만들기, 연동 기록 저장
-function newPlan(uni, cal) { return { uni, cal, uniPut: new Map(), calAdd: [], recs: [] }; }
+function newPlan(uni, cal) { return { uni, cal, uniPut: new Map(), calAdd: [], recs: [], calDel: [] }; }
 
 // 피복: 더 최근 지급 기록이 이미 있으면 그대로 둠
 function decideUniform(plan, rec, emp) {
@@ -276,7 +276,7 @@ function decideUniform(plan, rec, emp) {
 function decideLeave(plan, rec, emp) {
   const k = cKeyOf(emp.id, rec.start_date), ex = plan.cal.get(k);
   if (ex) return { result: '이미있음', reason: ex.id ? 'ERP 달력에 같은 날 연차가 이미 있음' : '같은 날 다른 가나안요청 연차와 겹침', erp_event_id: ex.id || null };
-  const row = { site: emp.site || '세원', event_type: '연차', title: `${emp.name} ${rec.leave_type}`, start_date: rec.start_date, end_date: rec.end_date && rec.end_date !== rec.start_date ? rec.end_date : null, employee_id: emp.id, leave_days: rec.leave_days, memo: `${LINK_SOURCE} 승인 #${rec.source_id}` };
+  const row = { site: emp.site || '세원', event_type: '연차', title: `${emp.name} ${rec.leave_type}`, start_date: rec.start_date, end_date: rec.end_date && rec.end_date !== rec.start_date ? rec.end_date : null, employee_id: emp.id, leave_days: rec.leave_days, memo: linkMemo(rec.source_id) };
   plan.cal.set(k, { id: null }); plan.calAdd.push({ row, rec });
   return { result: '반영', reason: '', erp_event_id: null };
 }
@@ -285,7 +285,7 @@ function decideWork(plan, rec, emp) {
   const t = rec.leave_type, k = cKeyOf(emp.id, rec.start_date, t), ex = plan.cal.get(k);
   if (ex) return { result: '이미있음', reason: ex.id ? `ERP 달력에 같은 날 ${t}이 이미 있음` : `같은 날 다른 가나안요청 ${t}과 겹침`, erp_event_id: ex.id || null };
   const time = rec.start_time || rec.end_time ? ` ${hhmm(rec.start_time)}~${hhmm(rec.end_time)}` : '';
-  const row = { site: emp.site || '세원', event_type: t, title: `${emp.name} ${t}${time}`, start_date: rec.start_date, end_date: rec.end_date && rec.end_date !== rec.start_date ? rec.end_date : null, employee_id: emp.id, leave_days: null, memo: `${LINK_SOURCE} 승인 #${rec.source_id}` };
+  const row = { site: emp.site || '세원', event_type: t, title: `${emp.name} ${t}${time}`, start_date: rec.start_date, end_date: rec.end_date && rec.end_date !== rec.start_date ? rec.end_date : null, employee_id: emp.id, leave_days: null, memo: linkMemo(rec.source_id) };
   plan.cal.set(k, { id: null }); plan.calAdd.push({ row, rec });
   return { result: '반영', reason: '', erp_event_id: null };
 }
@@ -299,7 +299,26 @@ async function loadPlan(env, empId) {
   ]);
   return newPlan(new Map(u.map(r => [uKeyOf(r.employee_id, r.item), r])), new Map(c.map(r => [cKeyOf(r.employee_id, r.start_date, r.event_type), r])));
 }
+// v201: 가나안요청에서 지워지거나 반려된 신청 → 가나안요청이 만든 ERP 달력 일정이면 같이 지움.
+// ERP에서 직접 넣은 일정(메모가 다름)이나 날짜를 고친 일정은 지우지 않고 '취소됨' 알림만 남김.
+export const linkMemo = id => `${LINK_SOURCE} 승인 #${id}`;
+async function deleteLinkedEvents(env, plan) {
+  if (!plan.calDel.length) return;
+  const ids = [...new Set(plan.calDel.map(x => x.rec.erp_event_id))];
+  const evs = await must(sb(env, '/rest/v1/sewon_calendar_events?select=id,memo,start_date,employee_id&id=in.(' + ids.map(q).join(',') + ')'), '달력 조회 실패');
+  const byId = new Map(evs.map(e => [String(e.id), e]));
+  const del = new Set();
+  for (const x of plan.calDel) {
+    const ev = byId.get(String(x.rec.erp_event_id));
+    if (!ev) { x.rec.result = '취소확인'; x.rec.reason = x.why + ' · ERP 달력에는 이미 없음'; continue; }
+    if (ev.memo === linkMemo(x.rec.source_id) && ev.start_date === x.rec.start_date && (!x.rec.employee_id || ev.employee_id === x.rec.employee_id)) {
+      del.add(String(ev.id)); x.rec.result = '취소확인'; x.rec.reason = x.why + ' · ERP 달력에서도 지움';
+    } else { x.rec.result = '취소됨'; x.rec.reason = x.why + ' · ERP에서 직접 넣었거나 고친 일정이라 그대로 두었으니 직접 확인해주세요'; }
+  }
+  if (del.size) await must(sb(env, '/rest/v1/sewon_calendar_events?id=in.(' + [...del].map(q).join(',') + ')', { method: 'DELETE' }), '달력 지우기 실패');
+}
 async function commitPlan(env, plan) {
+  if (plan.calDel?.length) await deleteLinkedEvents(env, plan);
   if (plan.uniPut.size) await must(sb(env, '/rest/v1/erp_uniform_items?on_conflict=employee_id,item', { method: 'POST', body: [...plan.uniPut.values()], headers: { prefer: 'resolution=merge-duplicates,return=minimal' } }), '피복 저장 실패');
   if (plan.calAdd.length) {
     const made = await must(sb(env, '/rest/v1/sewon_calendar_events', { method: 'POST', body: plan.calAdd.map(x => x.row), headers: { prefer: 'return=representation' } }), '달력 저장 실패');
@@ -338,6 +357,9 @@ export async function runLink(env, who = '자동') {
       const old = have.get(rec.kind + ':' + rec.source_id);
       if (old) {
         if (cancelled) {
+          // v201: 연차·근무는 가나안요청이 만든 달력 일정이면 지움 (예전에 '취소됨'으로 남은 것도 한 번 정리)
+          const again = old.result === '취소됨' && !/직접 넣었거나 고친/.test(old.reason || '');
+          if (old.kind !== '피복' && old.erp_event_id && (['반영', '이미있음'].includes(old.result) || again)) { const r = { ...old }; plan.recs.push(r); plan.calDel.push({ rec: r, why: cancelWhy }); if (!again) sum.취소됨++; return; }
           if (['반영', '이미있음'].includes(old.result)) { plan.recs.push({ ...old, result: '취소됨', reason: cancelWhy + ' · ERP 기록은 그대로 두었으니 직접 확인해주세요' }); sum.취소됨++; }
           else if (old.result === '확인필요') { plan.recs.push({ ...old, result: '넘김', reason: cancelWhy }); sum.넘김++; }
           return;
