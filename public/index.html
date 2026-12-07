@@ -217,7 +217,7 @@
     <div id="dormGroups" class="dormitory-groups"></div>
   </section>
   <section id="uniformView" class="uniform-view hidden">
-    <div class="view-head"><div><h2>피복 관리</h2><p>칸을 누르면 사이즈·지급 상태를 바꿉니다. 이름이나 상의·하의·신발 사이즈를 누르면 기본 사이즈를 바꿉니다.</p></div>
+    <div class="view-head"><div><h2>피복 관리</h2><p>칸을 누르면 사이즈·지급 상태를 바꿉니다. 이름이나 상의·하의·안전화 사이즈를 누르면 기본 사이즈를 바꿉니다.</p></div>
       <div class="uni-tools"><label class="inline-check"><input type="checkbox" id="uniOnlyMissing"> 미지급·교체 있는 사람만</label><button type="button" class="ghost" id="uniExport">엑셀로 받기</button></div></div>
     <div id="uniNotice" class="calendar-setup-notice hidden"></div>
     <div id="uniGroups" class="uni-chips"></div>
@@ -400,6 +400,14 @@
       <label>주민번호<input id="residentNo"></label>
       <label>면접경로<input id="interviewRoute"></label>
       <label>락커룸<input id="lockerRoom"></label>
+      <div class="wide doc-choice emp-size-box hidden" id="empSizeBox">
+        <span class="tax-choice-title">옷 사이즈</span>
+        <label>상의 <input id="empSizeTop" placeholder="예: 105" autocomplete="off"></label>
+        <label>하의 <input id="empSizeBottom" placeholder="예: 34" autocomplete="off"></label>
+        <label>안전화 <input id="empSizeShoe" placeholder="예: 260" inputmode="numeric" autocomplete="off"></label>
+        <span class="doc-choice-note">대한전선 직원만 나옵니다. 피복 관리의 기본 사이즈와 같은 칸이라, 여기서 적으면 피복 지급할 때 이 사이즈가 먼저 채워집니다.</span>
+        <span class="doc-choice-note hidden" id="empSizeNote">피복 관리(v008) SQL을 먼저 실행해야 저장됩니다.</span>
+      </div>
       <div class="wide tax-choice">
         <span class="tax-choice-title">공제 구분</span>
         <label><input type="radio" name="taxType" value="4대보험"> 4대보험</label>

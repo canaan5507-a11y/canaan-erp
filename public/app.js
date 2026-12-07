@@ -1916,8 +1916,8 @@ async function saveViewedImage(){
   }
 }
 
-function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
-async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();empSizeLoad(null);$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); empSizeLoad(currentEmployee.id); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
 function closeModal(){resetEmployeeModalScroll();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';show($('modal'),false);currentEmployee=null;contractHistory=[]}
 function photoPathFromUrl(url){if(!url)return null;try{const u=new URL(url);const marker=`/storage/v1/object/public/${PHOTO_BUCKET}/`;const i=u.pathname.indexOf(marker);return i>=0?decodeURIComponent(u.pathname.slice(i+marker.length)):null}catch{return null}}
 async function removeStoredPhoto(url){const path=photoPathFromUrl(url);if(!path)return;const {error}=await sb.storage.from(PHOTO_BUCKET).remove([path]);if(error)throw error}
@@ -2037,6 +2037,7 @@ async function saveEmployee(ev){
     if(newPhoto&&oldPhoto&&oldPhoto!==newPhoto){try{await removeStoredPhoto(oldPhoto)}catch(e){console.warn('기존 사진 삭제 실패',e)}}
     if(newIdDoc&&oldIdDoc&&oldIdDoc!==newIdDoc){try{await removeStoredPhoto(oldIdDoc)}catch(e){console.warn('기존 신분증/여권 삭제 실패',e)}}
 
+    await empSizeSave(id,obj.site); // v202: 대한전선 옷 사이즈
     contractHistory=historyRows;
     await saveContractHistory(id);
     closeModal();
@@ -2397,7 +2398,7 @@ async function renderUniformView(){
   renderPants2(inGroup);
   const oi=UNI_ITEMS.filter(i=>order[i]);
   $('uniOrder').innerHTML=`<h3>주문할 것 (미지급 + 교체)</h3>`+(oi.length?oi.map(i=>`<div><b>${esc(i)}</b> · ${Object.entries(order[i]).sort().map(([s,ns])=>`<span class="uni-ord">${esc(s)} ${ns.length}개 <small>(${ns.map(esc).join(', ')})</small></span>`).join(' ')}</div>`).join(''):'<div class="muted">주문할 것이 없습니다.</div>');
-  $('uniHead').innerHTML='<tr><th>이름</th><th>부서</th><th>상의</th><th>하의</th><th>신발</th>'+UNI_ITEMS.map(i=>`<th>${esc(i)}</th>`).join('')+'</tr>';
+  $('uniHead').innerHTML='<tr><th>이름</th><th>부서</th><th>상의</th><th>하의</th><th>안전화</th>'+UNI_ITEMS.map(i=>`<th>${esc(i)}</th>`).join('')+'</tr>';
   const sz=(e,k)=>esc(uniSizes.get(e.id)?.[k]||'-');
   const gh=(e,i)=>{const g=groupOf(e);if(i&&groupOf(list[i-1])===g)return '';const n=list.filter(x=>groupOf(x)===g).length;return {g:g.replace(/^대한전선 /,''),n}};
   $('uniBody').innerHTML=list.length?list.map((e,ix)=>{const h=gh(e,ix);return (h?`<tr class="uni-grp"><td colspan="${5+UNI_ITEMS.length}">${esc(h.g)} <span>${h.n}명</span></td></tr>`:'')+`<tr><td class="uni-name"><button type="button" class="link-btn" data-uni-size="${esc(e.id)}">${esc(e.name)}</button></td><td class="uni-dept">${esc(e.department||'-')}</td><td class="uni-sz" data-uni-size="${esc(e.id)}">${sz(e,'top_size')}</td><td class="uni-sz" data-uni-size="${esc(e.id)}">${sz(e,'bottom_size')}</td><td class="uni-sz" data-uni-size="${esc(e.id)}">${sz(e,'shoe_size')}</td>`+UNI_ITEMS.map(i=>{const c=uniCell(e.id,i);return `<td><button type="button" class="uc ${c.cls}" title="${esc(i+' · '+c.title)}" data-uni-emp="${esc(e.id)}" data-uni-item="${esc(i)}">${esc(c.label)}${c.sub?`<i class="u2${c.sub==='2'?' d':''}">${c.sub}/2</i>`:''}</button></td>`}).join('')+'</tr>'}).join(''):`<tr><td colspan="${5+UNI_ITEMS.length}" class="dash-empty">${$('uniOnlyMissing').checked?'미지급·교체가 없습니다.':currentCompany==='세원'?'피복 관리는 대한전선만 씁니다.':'표시할 직원이 없습니다.'}</td></tr>`;
@@ -2414,7 +2415,7 @@ function openUniItem(id,item){if(!uniReady)return alert('먼저 v008 SQL을 설�
   show($('uniModal'),true)}
 function openUniSizes(id){if(!uniReady)return alert('먼저 v008 SQL을 설치하세요.');const e=employees.find(x=>x.id===id);if(!e)return;const s=uniSizes.get(id)||{};uniEditing={kind:'size',id};
   $('uniModalTitle').textContent=`${e.name} · 기본 사이즈`;
-  $('uniModalBody').innerHTML=`<div class="form-grid uni-form"><label>상의<input id="uniTop" value="${esc(s.top_size||'')}" placeholder="예: 105"></label><label>하의<input id="uniBottom" value="${esc(s.bottom_size||'')}" placeholder="예: 34"></label><label>신발<input id="uniShoe" value="${esc(s.shoe_size||'')}" placeholder="예: 260"></label><label class="wide">메모<input id="uniSizeNote" value="${esc(s.note||'')}"></label></div><p class="muted">새 품목을 지급할 때 이 사이즈가 먼저 채워집니다.</p>`;
+  $('uniModalBody').innerHTML=`<div class="form-grid uni-form"><label>상의<input id="uniTop" value="${esc(s.top_size||'')}" placeholder="예: 105"></label><label>하의<input id="uniBottom" value="${esc(s.bottom_size||'')}" placeholder="예: 34"></label><label>안전화<input id="uniShoe" value="${esc(s.shoe_size||'')}" placeholder="예: 260"></label><label class="wide">메모<input id="uniSizeNote" value="${esc(s.note||'')}"></label></div><p class="muted">새 품목을 지급할 때 이 사이즈가 먼저 채워집니다.</p>`;
   show($('uniModal'),true)}
 function closeUni(){show($('uniModal'),false);uniEditing=null}
 async function saveUni(){const ed=uniEditing;if(!ed)return;const btn=$('uniModalSave');btn.disabled=true;
@@ -2430,7 +2431,7 @@ async function saveUni(){const ed=uniEditing;if(!ed)return;const btn=$('uniModal
 async function exportUniform(){
   if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');
   const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet('피복 현황');
-  ws.columns=[{header:'이름',width:10},{header:'회사·묶음',width:14},{header:'부서',width:14},{header:'상의',width:7},{header:'하의',width:7},{header:'신발',width:7},...UNI_ITEMS.map(i=>({header:i,width:10}))];
+  ws.columns=[{header:'이름',width:10},{header:'회사·묶음',width:14},{header:'부서',width:14},{header:'상의',width:7},{header:'하의',width:7},{header:'안전화',width:7},...UNI_ITEMS.map(i=>({header:i,width:10}))];
   const fill={ok:'FFDCFCE7',no:'FFFEE2E2',wt:'FFFEF3C7',hd:'FFE5E7EB'};
   uniPeople().forEach(e=>{const s=uniSizes.get(e.id)||{};const row=ws.addRow([e.name,groupOf(e),e.department||'',s.top_size||'',s.bottom_size||'',s.shoe_size||'',...UNI_ITEMS.map(i=>{const r=uniItems.get(uKey(e.id,i));return r?`${r.size?r.size+' ':''}${r.status}`:''})]);
     UNI_ITEMS.forEach((i,k)=>{const r=uniItems.get(uKey(e.id,i));const c=r?(r.status==='지급'?'ok':r.status==='미지급'?'no':r.status==='보류'?'hd':'wt'):null;if(c)row.getCell(7+k).fill={type:'pattern',pattern:'solid',fgColor:{argb:fill[c]}}})});
@@ -5496,4 +5497,19 @@ function gcuAuto(who){if(GCU.busy)return false;if(!GCU.loaded){gcuLoad().then(()
   if(who==='sw'&&(swBusy||swGenBusy))return false;
   GCU.done[who]=GCU.ver;GCU.busy=true;const fs=GCU.files.slice();
   gcuPick(fs,who).then(mine=>{if(!mine.length){GCU.busy=false;(who==='py'?renderPayView:renderSwView)();return}return who==='py'?pyLoadG(mine,true):swLoadGUi(mine,true)}).catch(e=>console.warn(e)).finally(()=>{GCU.busy=false});return true}
+// ===== v202: 직원 상세에 옷 사이즈(상의·하의·안전화) — 피복 관리 기본 사이즈(erp_uniform_sizes)와 같은 칸 =====
+let empSizeOrig=null;
+function empSizeShow(){show($('empSizeBox'),$('site').value==='대한전선')}
+async function empSizeLoad(id){empSizeOrig=null;['empSizeTop','empSizeBottom','empSizeShoe'].forEach(k=>$(k).value='');show($('empSizeNote'),false);empSizeShow();if(!id)return;
+  let s=uniSizes.get(id);
+  if(!s){const {data,error}=await sb.from('erp_uniform_sizes').select('employee_id,top_size,bottom_size,shoe_size,note').eq('employee_id',id).maybeSingle();if(error){show($('empSizeNote'),true);return}s=data||null;if(s)uniSizes.set(id,s)}
+  if($('empId').value!==id)return;empSizeOrig=s||{};$('empSizeTop').value=s?.top_size||'';$('empSizeBottom').value=s?.bottom_size||'';$('empSizeShoe').value=s?.shoe_size||''}
+async function empSizeSave(id,site){if(site!=='대한전선')return;
+  const v={top_size:$('empSizeTop').value.trim()||null,bottom_size:$('empSizeBottom').value.trim()||null,shoe_size:$('empSizeShoe').value.trim()||null};
+  const o=empSizeOrig||{};if((o.top_size||null)===v.top_size&&(o.bottom_size||null)===v.bottom_size&&(o.shoe_size||null)===v.shoe_size)return;
+  const row={employee_id:id,...v,note:o.note??null}; // 메모는 피복 관리에서 적은 그대로 둠
+  const {data,error}=await sb.from('erp_uniform_sizes').upsert(row,{onConflict:'employee_id'}).select().single();
+  if(error){alert('직원 정보는 저장됐지만 옷 사이즈 저장 실패: '+error.message);return}
+  uniSizes.set(id,data||row)}
+$('site').addEventListener('change',empSizeShow);
 })();
