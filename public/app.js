@@ -1916,8 +1916,8 @@ async function saveViewedImage(){
   }
 }
 
-function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();empSizeLoad(null);$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
-async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); empSizeLoad(currentEmployee.id); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();empSizeLoad(null);$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);show($('apfOneBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); empSizeLoad(currentEmployee.id); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('apfOneBtn'),true);show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
 function closeModal(){resetEmployeeModalScroll();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';show($('modal'),false);currentEmployee=null;contractHistory=[]}
 function photoPathFromUrl(url){if(!url)return null;try{const u=new URL(url);const marker=`/storage/v1/object/public/${PHOTO_BUCKET}/`;const i=u.pathname.indexOf(marker);return i>=0?decodeURIComponent(u.pathname.slice(i+marker.length)):null}catch{return null}}
 async function removeStoredPhoto(url){const path=photoPathFromUrl(url);if(!path)return;const {error}=await sb.storage.from(PHOTO_BUCKET).remove([path]);if(error)throw error}
@@ -5512,4 +5512,76 @@ async function empSizeSave(id,site){if(site!=='대한전선')return;
   if(error){alert('직원 정보는 저장됐지만 옷 사이즈 저장 실패: '+error.message);return}
   uniSizes.set(id,data||row)}
 $('site').addEventListener('change',empSizeShow);
+
+// ===== v203: 입사지원서 내려받기 — 사용자가 준 「가나안산업 입사지원서.xls」의 「가나안」 시트, 「시온산업 입사지원서.xls」의 「시온 이력서」 시트를
+// 칸·모양·로고 그대로 틀(public/tpl/apply-canaan.xlsx, apply-zion.xlsx)로 두고 빈칸에 ERP 정보만 채움. 한 사람 = 시트 한 장.
+// 사용자 결정(12-15): 삼우1·2공장·석문 = 시온, 세원·대한전선·충주 = 가나안 / 주민번호 전체 / 만 나이 / 맨 아래 날짜 = 내려받는 날 / 근무이력은 줄마다 경력 칸 한 줄(최대 5줄)
+const APF_ZION_SITES=['삼우1공장','삼우2공장','석문'];
+function apfCoOf(e){return APF_ZION_SITES.includes(siteOf(e))?'시온':'가나안'}
+function apfXml(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')}
+function apfSetCell(xml,ref,val){ // 틀의 칸 모양(s) 그대로 두고 글자만 넣음
+  const re=new RegExp(`<c r="${ref}"([^>]*?)(/>|>[\\s\\S]*?</c>)`);const m=xml.match(re);if(!m)return xml;
+  const st=(m[1].match(/\ss="\d+"/)||[''])[0];
+  return xml.replace(re,`<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${apfXml(val)}</t></is></c>`)}
+function apfAge(rrn,now){const d=String(rrn||'').replace(/\D/g,'');if(d.length<7)return '';const g=+d[6];const cen=[1,2,5,6].includes(g)?1900:[3,4,7,8].includes(g)?2000:[9,0].includes(g)?1800:0;if(!cen)return '';
+  const y=cen+ +d.slice(0,2),mo=+d.slice(2,4),dd=+d.slice(4,6);if(!mo||mo>12||!dd)return '';let a=now.getFullYear()-y;if(now.getMonth()+1<mo||(now.getMonth()+1===mo&&now.getDate()<dd))a--;return a>=0&&a<120?a+'세':''}
+function apfDot(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}.${m[2]}.${m[3]}`:String(d||'')}
+async function apfPhoto(url){ // 사진 칸(A6:D12) 비율로 가운데 잘라 JPEG
+  if(!url)return null;try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);const bmp=await createImageBitmap(await r.blob());
+    const W=408,H=525,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+    const k=Math.max(W/bmp.width,H/bmp.height),sw=W/k,sh=H/k;g.drawImage(bmp,(bmp.width-sw)/2,(bmp.height-sh)/2,sw,sh,0,0,W,H);if(bmp.close)bmp.close();
+    const b=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.9));return b?new Uint8Array(await b.arrayBuffer()):null}catch(err){console.warn('입사지원서 사진 실패',url,err);return null}}
+function apfValues(e,sz,now){const v={F3:apfDot(e.hire_date),F4:e.department||'',I6:e.name||'',Q6:e.phone||'',G9:e.resident_no||'',Q9:apfAge(e.resident_no,now),I11:e.address||'',
+    B31:sz?.top_size||'',D31:sz?.bottom_size||'',E33:sz?.shoe_size||'',O33:e.account_no||'',
+    A37:`${now.getFullYear()} 년      ${String(now.getMonth()+1).padStart(2,'0')}      월      ${String(now.getDate()).padStart(2,'0')}      일`};
+  const bk=[e.bank,e.account_holder].map(x=>String(x||'').trim());if(bk[0]||bk[1])v.O32=`${bk[0]} / ${bk[1]}`;
+  const lines=String(e.work_history||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(lines.length>5)lines.splice(4,lines.length-4,lines.slice(4).join(', '));
+  lines.forEach((x,i)=>v['B'+(22+i)]=x);return v}
+async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
+  const ids=list.map(e=>e.id);const sizes=new Map();
+  try{const {data,error}=await sb.from('erp_uniform_sizes').select('employee_id,top_size,bottom_size,shoe_size').in('employee_id',ids);if(error)throw error;(data||[]).forEach(r=>sizes.set(r.employee_id,r))}catch(err){console.warn('옷 사이즈 못 읽음',err);ids.forEach(id=>{if(uniSizes?.has?.(id))sizes.set(id,uniSizes.get(id))})}
+  const byCo={};list.forEach(e=>{const co=coPick||apfCoOf(e);(byCo[co]=byCo[co]||[]).push(e)});
+  const files=[];
+  for(const co of Object.keys(byCo)){
+    const res=await fetch(`tpl/${co==='시온'?'apply-zion':'apply-canaan'}.xlsx?v=erp203`);if(!res.ok)throw new Error('입사지원서 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
+    const zip=await JSZip.loadAsync(await res.arrayBuffer());
+    const sheet0=await zip.file('xl/worksheets/sheet1.xml').async('string'),draw0=await zip.file('xl/drawings/drawing1.xml').async('string'),drel0=await zip.file('xl/drawings/_rels/drawing1.xml.rels').async('string');
+    let wb=await zip.file('xl/workbook.xml').async('string'),wbRels=await zip.file('xl/_rels/workbook.xml.rels').async('string'),ct=await zip.file('[Content_Types].xml').async('string');
+    const used=new Set(),sheets=[],rels=[],names=[];let n=0;
+    for(const e of byCo[co]){n++;
+      let nm=safeExcelSheetName(e.name||('직원'+n)).replace(/'/g,'');const base=nm;let k=2;while(used.has(nm))nm=(base.slice(0,27)+' ('+(k++)+')');used.add(nm);
+      let x=sheet0;const vals=apfValues(e,sizes.get(e.id),now);for(const [r,val] of Object.entries(vals))x=apfSetCell(x,r,val);
+      if(n>1)x=x.replace('tabSelected="1"','tabSelected="0"');
+      let d=draw0,dr=drel0;const ph=await apfPhoto(e.photo_url);
+      if(ph){zip.file(`xl/media/apf_photo${n}.jpeg`,ph);dr=dr.replace('</Relationships>',`<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="/xl/media/apf_photo${n}.jpeg" Id="rIdApf"/></Relationships>`);
+        d=d.replace('</wsDr>',`<twoCellAnchor editAs="oneCell"><from><col>0</col><colOff>28575</colOff><row>5</row><rowOff>28575</rowOff></from><to><col>3</col><colOff>295275</colOff><row>11</row><rowOff>209550</rowOff></to><pic><nvPicPr><cNvPr id="${100+n}" name="사진 ${n}" descr=""/><cNvPicPr><a:picLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></cNvPicPr></nvPicPr><blipFill><a:blip xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdApf"/><a:stretch xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:fillRect/></a:stretch></blipFill><spPr><a:xfrm xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:off x="28575" y="0"/><a:ext cx="1219200" cy="1571625"/></a:xfrm><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"><a:avLst/></a:prstGeom></spPr></pic><clientData/></twoCellAnchor></wsDr>`)}
+      zip.file(`xl/worksheets/sheet${n}.xml`,x);zip.file(`xl/worksheets/_rels/sheet${n}.xml.rels`,`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="/xl/drawings/drawing${n}.xml" Id="rId1"/></Relationships>`);
+      zip.file(`xl/drawings/drawing${n}.xml`,d);zip.file(`xl/drawings/_rels/drawing${n}.xml.rels`,dr);
+      sheets.push(`<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="${apfXml(nm)}" sheetId="${n}" state="visible" r:id="rIdS${n}"/>`);
+      rels.push(`<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet${n}.xml" Id="rIdS${n}"/>`);
+      names.push(`<definedName name="_xlnm.Print_Area" localSheetId="${n-1}">'${apfXml(nm)}'!$A$1:$T$38</definedName>`);
+      if(n>1)ct=ct.replace('</Types>',`<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`)}
+    if(!/Extension="jpeg"/.test(ct))ct=ct.replace('</Types>','<Default Extension="jpeg" ContentType="image/jpeg"/></Types>');
+    wb=wb.replace(/<sheets>[\s\S]*?<\/sheets>/,`<sheets>${sheets.join('')}</sheets>`).replace(/<definedNames>[\s\S]*?<\/definedNames>/,`<definedNames>${names.join('')}</definedNames>`).replace(/firstSheet="\d+"/,'firstSheet="0"');
+    wbRels=wbRels.replace(/<Relationship [^>]*relationships\/worksheet"[^>]*\/>/g,'').replace('</Relationships>',rels.join('')+'</Relationships>');
+    zip.file('xl/workbook.xml',wb);zip.file('xl/_rels/workbook.xml.rels',wbRels);zip.file('[Content_Types].xml',ct);
+    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const ymd=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+    const coName=co==='시온'?'시온산업':'가나안산업';
+    files.push({blob,name:byCo[co].length===1?`입사지원서_${coName}_${byCo[co][0].name||''}.xlsx`:`입사지원서_${coName}_${byCo[co].length}명_${ymd}.xlsx`})}
+  return files}
+function apfSave(files){files.forEach((f,i)=>setTimeout(()=>{const url=URL.createObjectURL(f.blob);const a=document.createElement('a');a.href=url;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)},i*600))}
+async function apfRun(list,coPick,btn){const old=btn.textContent;btn.disabled=true;btn.textContent='만드는 중...';
+  try{apfSave(await apfBuild(list,coPick))}catch(err){alert('입사지원서 만들기 실패: '+(err.message||err))}finally{btn.disabled=false;btn.textContent=old}}
+let apfSel=new Set();
+function apfPool(){const term=$('apfTerm').checked,q=$('apfSearch').value.replace(/\s+/g,'');return employees.filter(inCompany).filter(e=>term||!isTerminated(e)).filter(e=>!q||String(e.name||'').replace(/\s+/g,'').includes(q)).sort((a,b)=>siteOf(a).localeCompare(siteOf(b),'ko')||String(a.name||'').localeCompare(String(b.name||''),'ko'))}
+function apfDraw(){const pool=apfPool(),co=$('apfCo').value;const all=pool.length&&pool.every(e=>apfSel.has(e.id));
+  $('apfList').innerHTML=pool.length?`<label class="apf-all"><input type="checkbox" data-apf-all ${all?'checked':''}> 보이는 사람 모두 (${pool.length}명)</label>`+pool.map(e=>{const c=co||apfCoOf(e);return `<label><input type="checkbox" data-apf="${esc(e.id)}" ${apfSel.has(e.id)?'checked':''}> ${esc(e.name||'')} <small>${esc(siteOf(e))}${e.department?' · '+esc(e.department):''}${isTerminated(e)?' · 퇴사':''}${e.photo_url?'':' · 사진 없음'}</small><span class="apf-co${c==='시온'?' z':''}">${c==='시온'?'시온산업':'가나안산업'}</span></label>`}).join(''):'<p class="bulk-help">보이는 직원이 없습니다.</p>';
+  $('apfMsg').textContent=apfSel.size?`${apfSel.size}명 고름`:'';$('apfGo').disabled=!apfSel.size}
+function apfOpen(){apfSel=new Set();$('apfSearch').value='';$('apfCo').value='';$('apfTerm').checked=false;apfDraw();show($('apfModal'))}
+$('apfBtn').onclick=apfOpen;$('apfClose').onclick=$('apfCancel').onclick=()=>show($('apfModal'),false);
+$('apfSearch').oninput=apfDraw;$('apfCo').onchange=apfDraw;$('apfTerm').onchange=apfDraw;
+$('apfList').onchange=ev=>{const t=ev.target;if(t.matches('[data-apf-all]')){apfPool().forEach(e=>t.checked?apfSel.add(e.id):apfSel.delete(e.id))}else if(t.dataset.apf){const e=employees.find(x=>String(x.id)===t.dataset.apf);if(e)t.checked?apfSel.add(e.id):apfSel.delete(e.id)}apfDraw()};
+$('apfGo').onclick=()=>{const list=employees.filter(e=>apfSel.has(e.id));if(list.length)apfRun(list,$('apfCo').value,$('apfGo'))};
+$('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('apfOneBtn'))};
 })();
