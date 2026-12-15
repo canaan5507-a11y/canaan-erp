@@ -3266,7 +3266,7 @@ function ntPaperHtml(d){const b=ntBody(d),f=ntFactory(d.site);let n=3;
 <div class="ntp-meta"><div>발신일자 : <span contenteditable="true">${esc(ntDateK(ntSend()))}</span></div><div>수<i></i>신 : ㈜ 삼우</div><div>제<i></i>목 : <span contenteditable="true">${esc(b.title)}</span></div></div>
 <hr class="ntp-hr">
 <div class="ntp-body"><p>1. 귀 사의 무궁한 발전을 기원합니다.</p><div class="ntp-grp"><p class="ntp-sec">2. ${b.sec?ed(b.sec):esc(f)}</p>${b.items.map((x,k)=>`<p class="ntp-item">(${k+1}) ${ed(x)}</p>`).join('')}</div>${(b.extra||[]).map(x=>`<p>${n++}. ${ed(x)}</p>`).join('')}<p>${n}. 평소 저희 ㈜시온산업에 대한 귀사의 관심과 도움에 대하여 진심으로 감사드립니다.</p></div>
-<hr class="ntp-hr ntp-hr2"><div class="ntp-sign">㈜시온산업</div>`}
+<hr class="ntp-hr ntp-hr2"><div class="ntp-sign"><img src="nt-logo-zion.jpg?v205" alt="(주)시온산업"></div>`}
 function ntOpen(d){ntDoc=d;$('ntPvName').textContent=`${d.site} ${d.name} ${d.kind==='입사'&&d.re?'재입사':NT_KIND_NAME[d.kind]||d.kind} 공문`;show($('ntReWrap'),d.kind==='입사');$('ntRe').checked=!!d.re;$('ntPaper').innerHTML=ntPaperHtml(d);show($('ntPreview'),true);$('ntPreview').scrollIntoView({behavior:'smooth',block:'start'})}
 function ntRow(e,kind){const k=kind==='퇴사'?e.termination_date:e.hire_date,dd=daysUntil(k);
   const badge=dd>0?`<span class="b wt">${dd}일 뒤</span>`:dd===0?'<span class="b wt">오늘</span>':`<span class="b gy">${-dd}일 전</span>`;
