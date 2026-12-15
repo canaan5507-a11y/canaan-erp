@@ -5543,7 +5543,7 @@ async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
   const byCo={};list.forEach(e=>{const co=coPick||apfCoOf(e);(byCo[co]=byCo[co]||[]).push(e)});
   const files=[];
   for(const co of Object.keys(byCo)){
-    const res=await fetch(`tpl/${co==='시온'?'apply-zion':'apply-canaan'}.xlsx?v=erp203`);if(!res.ok)throw new Error('입사지원서 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
+    const res=await fetch(`tpl/${co==='시온'?'apply-zion':'apply-canaan'}.xlsx?v=erp204`);if(!res.ok)throw new Error('입사지원서 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
     const zip=await JSZip.loadAsync(await res.arrayBuffer());
     const sheet0=await zip.file('xl/worksheets/sheet1.xml').async('string'),draw0=await zip.file('xl/drawings/drawing1.xml').async('string'),drel0=await zip.file('xl/drawings/_rels/drawing1.xml.rels').async('string');
     let wb=await zip.file('xl/workbook.xml').async('string'),wbRels=await zip.file('xl/_rels/workbook.xml.rels').async('string'),ct=await zip.file('[Content_Types].xml').async('string');
@@ -5552,6 +5552,7 @@ async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
       let nm=safeExcelSheetName(e.name||('직원'+n)).replace(/'/g,'');const base=nm;let k=2;while(used.has(nm))nm=(base.slice(0,27)+' ('+(k++)+')');used.add(nm);
       let x=sheet0;const vals=apfValues(e,sizes.get(e.id),now);for(const [r,val] of Object.entries(vals))x=apfSetCell(x,r,val);
       if(n>1)x=x.replace('tabSelected="1"','tabSelected="0"');
+      x=x.replace(/<pageSetUpPr fitToPage="[^"]*"\/>/,'<pageSetUpPr fitToPage="1"/>'); // v204: 인쇄 A4 한 장에 맞춤(가로1·세로1, 틀에 이미 있는 값)
       let d=draw0,dr=drel0;const ph=await apfPhoto(e.photo_url);
       if(ph){zip.file(`xl/media/apf_photo${n}.jpeg`,ph);dr=dr.replace('</Relationships>',`<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="/xl/media/apf_photo${n}.jpeg" Id="rIdApf"/></Relationships>`);
         d=d.replace('</wsDr>',`<twoCellAnchor editAs="oneCell"><from><col>0</col><colOff>28575</colOff><row>5</row><rowOff>28575</rowOff></from><to><col>3</col><colOff>295275</colOff><row>11</row><rowOff>209550</rowOff></to><pic><nvPicPr><cNvPr id="${100+n}" name="사진 ${n}" descr=""/><cNvPicPr><a:picLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></cNvPicPr></nvPicPr><blipFill><a:blip xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdApf"/><a:stretch xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:fillRect/></a:stretch></blipFill><spPr><a:xfrm xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:off x="28575" y="0"/><a:ext cx="1219200" cy="1571625"/></a:xfrm><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"><a:avLst/></a:prstGeom></spPr></pic><clientData/></twoCellAnchor></wsDr>`)}
