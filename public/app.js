@@ -453,7 +453,7 @@ function setNationality(type,{clearVisa=false}={}){
   $('nationalityLocal').checked=!foreign;
   $('nationalityForeign').checked=foreign;
   show($('visaField'),foreign);
-  $('visa').required=foreign;
+  $('visa').required=false; // v207: 비자는 안 써도 저장
   if(!foreign&&clearVisa)$('visa').value='';
 }
 
@@ -1106,11 +1106,11 @@ function showErpView(id){
   show($('calendarView'),false);show($('annualLeaveHistoryView'),false);show($('addBtn'),true);
   show($(id),true);
 }
-function contractStageCount(){return $('site')?.value==='대한전선'?4:5}
+function contractStageCount(){return monthFirstSite($('site')?.value)?4:5}
 function updateContractRuleHelp(){
   const el=$('contractRuleHelp');if(!el)return;
-  el.textContent=$('site').value==='대한전선'
-    ?'대한전선 규칙: 1차 1개월 → 2차 1개월 → 3차 1개월 → 4차 9개월 (입사일 기준 총 1년, 4차 종료일 = 입사 1년 전날). 필요한 차수만 골라 자동생성할 수 있습니다.'
+  el.textContent=monthFirstSite($('site').value)
+    ?'규칙: 1차 1개월 → 2차 1개월 → 3차 1개월 → 4차 9개월 (입사일 기준 총 1년, 4차 종료일 = 입사 1년 전날). 필요한 차수만 골라 자동생성할 수 있습니다.'
     :'입사일 기준으로 필요한 차수만 골라 자동생성할 수 있습니다. 1차 1주 → 2~4차 각 1개월 → 5차는 4차 종료 다음날부터 입사일 기준 1년이 되는 전날까지 자동 계산됩니다.';
 }
 function renderContractStageButtons(n){
@@ -1672,6 +1672,70 @@ function initLeaveView(){
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
 }
+// ===== v207: 직원 상세 탭 화면 · 서류 사진(통장·근로계약서·기숙사 계약서) · 옷 사이즈 빠른 입력 =====
+let chDocReady=null;
+function empPane(name){if(name==='docs'&&typeof empDocRender==='function')empDocRender();document.querySelectorAll('#empTabs [data-pane]').forEach(b=>b.classList.toggle('on',b.dataset.pane===name));document.querySelectorAll('#employeeForm .emp-pane').forEach(p=>show(p,p.dataset.pane===name));const c=document.querySelector('#modal .modal-card');if(c)c.scrollTop=0}
+function empHeadFill(){
+  const nm=$('name').value.trim(),site=$('site').value,dept=$('department').value.trim(),hire=$('hireDate').value;
+  $('modalTitle').textContent=nm||(currentEmployee?'직원 상세':'새 직원');
+  $('empHeadSub').textContent=[site,dept,hire?'입사 '+hire:''].filter(Boolean).join(' · ');
+  const ph=currentEmployee?.photo_url||'';$('empHeadPhoto').innerHTML=ph?`<img src="${esc(ph)}" alt="">`:'사진';
+}
+function empCurContractIndex(){const rows=contractHistory||[];if(!rows.length)return -1;const tk=localDateKey(new Date());
+  let i=rows.findIndex(r=>r.contract_start_date&&r.contract_start_date<=tk&&(!r.contract_end_date||r.contract_end_date>=tk));
+  if(i<0)i=rows.findIndex(r=>r.contract_end_date&&r.contract_end_date>=tk);if(i<0)i=rows.length-1;return i}
+function empDocRender(){
+  const box=$('empDocTiles');if(!box)return;
+  const e=currentEmployee,saved=!!(e&&e.id),ready=docPhotoReady();
+  const tile=(key,label,has,status,extra='')=>`<div class="emp-tile" data-tile="${key}"><div class="emp-tile-h"><b>${esc(label)}</b><span class="b ${has?'ok':'no'}">${esc(status)}</span></div>
+    <button type="button" class="emp-thumb${has?' ok':''}" data-tile-view="${key}" ${has?'':'disabled'}>${has?'사진 보기':'없음'}</button>
+    <div class="emp-tile-btns"><button type="button" class="primary" data-tile-cam="${key}">📷 찍기</button><button type="button" class="ghost" data-tile-pick="${key}">첨부</button></div>${extra}</div>`;
+  let html='';
+  if(saved&&ready)html+=tile('bank','통장사본',docHasPhoto(e,'bank'),docHasPhoto(e,'bank')?'있음':'없음');
+  const ci=empCurContractIndex(),cr=ci>=0?contractHistory[ci]:null;
+  if(cr){const has=!!cr.doc_path,done=!!cr.actual_write_date;html+=tile('contract','근로계약서',has,`${cr.sequence_no||ci+1}차 ${has?'사진 있음':done?'작성완료':'없음'}`)}
+  if(saved&&ready&&$('usesDorm')?.checked&&Object.prototype.hasOwnProperty.call(e,'dorm_doc_path'))html+=tile('dorm','기숙사 계약서',docHasPhoto(e,'dorm'),docHasPhoto(e,'dorm')?'있음':'없음');
+  box.innerHTML=html;
+  const miss=saved?missingDocs(e).length:0;const bd=$('empDocBadge');bd.textContent=miss;show(bd,miss>0);
+}
+async function chDocCheck(){if(chDocReady!==null)return chDocReady;const {error}=await sb.from(CONTRACT_TABLE).select('doc_path').limit(1);chDocReady=!error;return chDocReady}
+let chPhotoIdx=null;
+function chPhotoPick(i,cam){chPhotoIdx=i;const inp=$(cam?'chCamInput':'chPickInput');inp.value='';inp.click()}
+async function chPhotoFile(ev){const f=ev.target.files[0];const i=chPhotoIdx;chPhotoIdx=null;if(!f||i===null)return;
+  if(!/^image\//.test(f.type||'image/'))return alert('사진 파일만 넣을 수 있습니다.');
+  if(!(await chDocCheck()))return alert('근로계약서 사진을 넣으려면 v207 SQL을 먼저 실행해야 합니다.');
+  const empId=$('empId').value;if(!empId)return alert('직원을 먼저 저장한 뒤 계약서 사진을 넣어주세요.');
+  contractHistory=collectContractHistory().map((r,k)=>({...contractHistory[k],...r}));const r=contractHistory[i];if(!r)return;
+  try{const blob=await compressImage(f);const path=`${empId}/contract-${r.sequence_no||i+1}-${Date.now()}.jpg`;
+    const {error}=await sb.storage.from(PRIVATE_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
+    r.doc_path=path;if(!r.actual_write_date)r.actual_write_date=localDateKey(new Date());
+    if(r.id){const {error:ue}=await sb.from(CONTRACT_TABLE).update({doc_path:path,actual_write_date:r.actual_write_date,status:'작성완료',updated_at:new Date().toISOString()}).eq('id',r.id);if(ue)throw ue}
+    if(chFold)chFold.set(String(r.sequence_no||i+1),true);renderContractHistory();
+    const rc=contractRowsByEmployee.get(String(empId));if(rc){const m=rc.find(x=>Number(x.sequence_no)===Number(r.sequence_no));if(m){m.actual_write_date=r.actual_write_date;m.doc_path=path}}
+  }catch(err){alert('계약서 사진을 올리지 못했습니다: '+(err.message||err))}}
+async function chPhotoView(i){const r=contractHistory[i];if(!r?.doc_path)return;const {data,error}=await sb.storage.from(PRIVATE_BUCKET).createSignedUrl(r.doc_path,600);if(error)return alert('사진을 열지 못했습니다: '+error.message);
+  const nm=$('name').value||'직원';openImageViewerUrl(data.signedUrl,`${nm} ${r.sequence_no||i+1}차 근로계약서`,`${nm}_${r.sequence_no||i+1}차_근로계약서.jpg`)}
+const SIZE_CHIPS={empSizeTop:['90','95','100','105','110','115','120'],empSizeBottom:['28','30','32','34','36','38','40'],empSizeShoe:['240','250','255','260','265','270','275','280','290']};
+let sizeFocus='empSizeTop';
+function sizeChipsDraw(){const box=$('empSizeChips');if(!box)return;const cur=$(sizeFocus).value.trim();box.innerHTML=SIZE_CHIPS[sizeFocus].map(v=>`<button type="button" class="size-chip${v===cur?' on':''}" data-size-chip="${v}">${v}</button>`).join('')}
+function empModalOpened(){empPane('basic');empHeadFill();empDocRender();sizeFocus='empSizeTop';sizeChipsDraw();chDocCheck()}
+function initEmpModal(){
+  $('empTabs').addEventListener('click',e=>{const b=e.target.closest('[data-pane]');if(b)empPane(b.dataset.pane)});
+  // 저장: 필수 칸이 다른 탭에 숨어 있으면 기본 탭을 먼저 보여줌
+  $('empSaveTop').addEventListener('click',()=>{if(!$('employeeForm').checkValidity())empPane('basic')});
+  ['name','site','department','hireDate'].forEach(id=>$(id).addEventListener('input',empHeadFill));$('site').addEventListener('change',empHeadFill);
+  $('usesDorm')?.addEventListener('change',empDocRender);
+  const sb2=$('empSizeBox');if(sb2&&!$('empSizeChips')){const d=document.createElement('div');d.id='empSizeChips';d.className='size-chips';sb2.appendChild(d)}
+  ['empSizeTop','empSizeBottom','empSizeShoe'].forEach(id=>{$(id).addEventListener('focus',()=>{sizeFocus=id;sizeChipsDraw()});$(id).addEventListener('input',sizeChipsDraw)});
+  $('empSizeBox').addEventListener('click',e=>{const c=e.target.closest('[data-size-chip]');if(!c)return;$(sizeFocus).value=c.dataset.sizeChip;sizeChipsDraw()});
+  ['chCamInput','chPickInput'].forEach(id=>{if(!$(id)){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.id=id;inp.className='hidden';if(id==='chCamInput')inp.setAttribute('capture','environment');document.body.appendChild(inp)}$(id).addEventListener('change',chPhotoFile)});
+  $('contractHistoryList').addEventListener('click',e=>{const c=e.target.closest('[data-ch-cam]');if(c){e.stopPropagation();chPhotoPick(Number(c.dataset.chCam),false);return}const v=e.target.closest('[data-ch-view]');if(v)chPhotoView(Number(v.dataset.chView))});
+  $('empDocTiles').addEventListener('click',e=>{const b=e.target.closest('[data-tile-cam],[data-tile-pick],[data-tile-view]');if(!b)return;
+    const key=b.dataset.tileCam||b.dataset.tilePick||b.dataset.tileView,cam=!!b.dataset.tileCam,view=!!b.dataset.tileView;
+    if(key==='contract'){const i=empCurContractIndex();if(i<0)return;return view?chPhotoView(i):chPhotoPick(i,cam)}
+    const id=currentEmployee?.id;if(!id)return alert('직원을 먼저 저장해주세요.');
+    if(view)return viewDocPhoto(id,key);startDocShot(cam?'cam':'pick',id,key)});
+}
 function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}if(currentTab==='식비'){renderMealView();return}if(currentTab==='급여'){renderPayView();return}if(isSwTab()){renderSwView();return}if(gbIsTab(currentTab)){renderGbView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
 function cardHtml(e){
   const mainPhoto=e.photo_url||'';
@@ -1723,9 +1787,10 @@ function isoFromUTCDate(d){return `${d.getUTCFullYear()}-${String(d.getUTCMonth(
 function addDaysISO(s,n){const p=isoParts(s);if(!p)return '';const d=new Date(Date.UTC(p.y,p.m-1,p.d+n));return isoFromUTCDate(d)}
 function addMonthsISO(s,n){const p=isoParts(s);if(!p)return '';const targetMonth=p.m-1+n;const first=new Date(Date.UTC(p.y,targetMonth,1));const lastDay=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();const d=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth(),Math.min(p.d,lastDay)));return isoFromUTCDate(d)}
 function addYearsISO(s,n){const p=isoParts(s);if(!p)return '';const y=p.y+n;const lastDay=new Date(Date.UTC(y,p.m,0)).getUTCDate();const d=new Date(Date.UTC(y,p.m-1,Math.min(p.d,lastDay)));return isoFromUTCDate(d)}
+function monthFirstSite(site){return !!site&&site!=='세원'} // v207: 세원만 1주로 시작, 나머지 회사는 1개월로 시작
 function buildStandardContractSchedule(hire,site=$('site')?.value){
   if(!isoParts(hire))return [];
-  if(site==='대한전선'){
+  if(monthFirstSite(site)){
     // 대한전선: 1개월 → 1개월 → 1개월 → 9개월 (입사일 기준 총 1년)
     const ends=[addDaysISO(addMonthsISO(hire,1),-1),addDaysISO(addMonthsISO(hire,2),-1),addDaysISO(addMonthsISO(hire,3),-1),addDaysISO(addYearsISO(hire,1),-1)];
     const kinds=['1개월 계약','1개월 계약','1개월 계약','9개월 계약 (1년 채움)'];
@@ -1764,6 +1829,7 @@ function renderContractHistory(){
     <label>실제 작성일<input class="ch-actual" type="date" value="${esc(r.actual_write_date||'')}"></label>
     <label class="contract-complete"><input class="ch-complete" type="checkbox" ${r.actual_write_date?'checked':''}> 작성완료</label>
     <label class="contract-memo">메모<input class="ch-memo" value="${esc(r.memo||'')}"></label>
+    <div class="ch-photo"><button type="button" class="ghost ch-cam" data-ch-cam="${i}">📷 계약서 찍기·첨부</button>${r.doc_path?`<button type="button" class="b ok ch-view" data-ch-view="${i}">사진 있음</button>`:''}</div>
     <button type="button" class="contract-row-delete danger-outline">삭제</button>
   </div>`).join('');
   box.querySelectorAll('.contract-history-row').forEach(row=>{
@@ -1772,11 +1838,12 @@ function renderContractHistory(){
     actual.addEventListener('change',()=>{complete.checked=!!actual.value});
     row.querySelector('.contract-row-delete').addEventListener('click',()=>{const i=Number(row.dataset.contractIndex);contractHistory.splice(i,1);renderContractHistory()});
     const sum=row.querySelector('.ch-sum'),k=String(row.dataset.sequenceNo);
-    const fillSum=()=>{const st=row.querySelector('.ch-start').value,en=row.querySelector('.ch-end').value;sum.innerHTML=`<b>${esc(row.dataset.sequenceNo)}차</b><span>${st||en?esc(fmtDate(st)||'?')+' ~ '+esc(fmtDate(en)||'?'):'기간 없음'}</span><span class="b ${complete.checked?'ok':'no'}">${complete.checked?'작성완료':'미작성'}</span><i>›</i>`};
+    const fillSum=()=>{const st=row.querySelector('.ch-start').value,en=row.querySelector('.ch-end').value,hasPh=!!contractHistory[Number(row.dataset.contractIndex)]?.doc_path;sum.innerHTML=`<b>${esc(row.dataset.sequenceNo)}차</b><span>${st||en?esc(fmtDate(st)||'?')+' ~ '+esc(fmtDate(en)||'?'):'기간 없음'}</span><span class="b ${complete.checked?'ok':'no'}">${complete.checked?'작성완료':'미작성'}</span><span class="ch-sum-cam${hasPh?' ok':''}" data-ch-cam="${esc(row.dataset.contractIndex)}" role="button" aria-label="계약서 사진">${hasPh?'✓':'📷'}</span><i>›</i>`};
     fillSum();
-    sum.addEventListener('click',()=>{row.classList.remove('folded');chFold.set(k,true)});
+    sum.addEventListener('click',ev=>{if(ev.target.closest('[data-ch-cam]'))return;row.classList.remove('folded');chFold.set(k,true)});
     row.querySelector('.contract-seq').addEventListener('click',()=>{fillSum();row.classList.add('folded');chFold.set(k,false)});
   });
+  if(typeof empDocRender==='function')empDocRender();
 }
 function collectContractHistory(){
   const rows=[...$('contractHistoryList').querySelectorAll('.contract-history-row')];
@@ -1786,7 +1853,8 @@ function collectContractHistory(){
     contract_start_date:row.querySelector('.ch-start').value||null,
     contract_end_date:row.querySelector('.ch-end').value||null,
     actual_write_date:row.querySelector('.ch-actual').value||null,
-    memo:row.querySelector('.ch-memo').value.trim()||null
+    memo:row.querySelector('.ch-memo').value.trim()||null,
+    ...(contractHistory[i]?.doc_path?{doc_path:contractHistory[i].doc_path}:{}) // v207
   })).sort((a,b)=>a.sequence_no-b.sequence_no);
 }
 async function loadContractHistory(employeeId){
@@ -1916,9 +1984,9 @@ async function saveViewedImage(){
   }
 }
 
-function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();empSizeLoad(null);$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);show($('apfOneBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
-async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); empSizeLoad(currentEmployee.id); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('apfOneBtn'),true);show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
-function closeModal(){resetEmployeeModalScroll();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';show($('modal'),false);currentEmployee=null;contractHistory=[]}
+function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();empSizeLoad(null);$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);show($('apfOneBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();empModalOpened();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); empSizeLoad(currentEmployee.id); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('apfOneBtn'),true);empModalOpened();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+function closeModal(){empPane('basic');resetEmployeeModalScroll();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';show($('modal'),false);currentEmployee=null;contractHistory=[]}
 function photoPathFromUrl(url){if(!url)return null;try{const u=new URL(url);const marker=`/storage/v1/object/public/${PHOTO_BUCKET}/`;const i=u.pathname.indexOf(marker);return i>=0?decodeURIComponent(u.pathname.slice(i+marker.length)):null}catch{return null}}
 async function removeStoredPhoto(url){const path=photoPathFromUrl(url);if(!path)return;const {error}=await sb.storage.from(PHOTO_BUCKET).remove([path]);if(error)throw error}
 async function deletePhoto(){
@@ -1997,7 +2065,6 @@ async function saveEmployee(ev){
       obj.annual_leave_override_period_start=null;
     }
     const foreign=$('nationalityForeign').checked;
-    if(foreign&&!obj.visa){alert('외국인은 비자를 입력해주세요.');$('visa').focus();return}
     if(!foreign)obj.visa=null;
     obj.tax_type=document.querySelector('input[name="taxType"]:checked')?.value||null;
     if(docV8Ready()){obj.uses_dorm=$('usesDorm').checked;obj.doc_dorm_submitted=$('usesDorm').checked&&$('docDorm').checked}
@@ -2329,8 +2396,8 @@ function openDocMenu(btn){const m=$('docMenu');const id=btn.dataset.id,kind=btn.
   if(window.innerWidth<=600){m.classList.add('sheet');m.style.left=m.style.top=''}else{m.classList.remove('sheet');m.style.left=Math.min(window.innerWidth-mw-8,Math.max(8,r.left))+'px';m.style.top=(r.bottom+mh+8>window.innerHeight?r.top-mh-6:r.bottom+6)+'px'}}
 function closeDocMenu(){show($('docMenu'),false)}
 function docPhotoReady(){return !employees.length||Object.prototype.hasOwnProperty.call(employees[0],'bank_doc_path')}
-const DOC_KIND={id:{col:'id_doc_path',chk:'doc_id_submitted',label:'신분증'},bank:{col:'bank_doc_path',chk:'doc_bank_submitted',label:'통장사본'}};
-function docHasPhoto(e,kind){return kind==='id'?!!(e.id_doc_path||e.id_document_url):!!e.bank_doc_path}
+const DOC_KIND={id:{col:'id_doc_path',chk:'doc_id_submitted',label:'신분증'},bank:{col:'bank_doc_path',chk:'doc_bank_submitted',label:'통장사본'},dorm:{col:'dorm_doc_path',chk:'doc_dorm_submitted',label:'기숙사 계약서',chkOnUpload:true}}; // v207: 기숙사 계약서
+function docHasPhoto(e,kind){return kind==='id'?!!(e.id_doc_path||e.id_document_url):kind==='dorm'?!!e.dorm_doc_path:!!e.bank_doc_path}
 function docPhotoCell(e,kind){const k=DOC_KIND[kind];const ph=docHasPhoto(e,kind);
   const badge=ph?`<button type="button" class="b ok doc-view" data-docview="${kind}" data-id="${esc(e.id)}" title="사진 보기">${kind==='bank'?'통장':'있음'}</button>`:(kind==='bank'&&hasAccountNo(e))?`<span class="b ok" title="통장사본은 없고 계좌번호만 있음">계좌</span>`:'<span class="b no">없음</span>';
   const btns=`<button type="button" class="doc-ph-btn" data-docmenu="${kind}" data-id="${esc(e.id)}" title="${k.label} 사진" aria-label="${k.label} 사진 넣기">${CAM_SVG}</button>`;
@@ -2346,9 +2413,10 @@ async function onDocShotFile(e){const f=e.target.files[0];const t=docShotTarget;
   const cell=document.querySelector(`[data-docmenu="${t.kind}"][data-id="${CSS.escape(t.id)}"]`)?.closest('.doc-ph');if(cell)cell.innerHTML='<span class="b gy">올리는 중...</span>';
   try{const blob=await compressImage(f);const path=`${emp.id}/${t.kind}-${Date.now()}.jpg`;
     const {error}=await sb.storage.from(PRIVATE_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
-    const {error:ue}=await sb.from(EMP_TABLE).update({[k.col]:path}).eq('id',emp.id);if(ue)throw ue;emp[k.col]=path;
+    const upd={[k.col]:path};if(k.chkOnUpload)upd[k.chk]=true;
+    const {error:ue}=await sb.from(EMP_TABLE).update(upd).eq('id',emp.id);if(ue)throw ue;Object.assign(emp,upd);if(k.chkOnUpload&&currentEmployee&&currentEmployee.id===emp.id&&$('docDorm'))$('docDorm').checked=true;
   }catch(err){alert(`${k.label} 사진을 올리지 못했습니다: ${err.message||err}${/bucket|not found|row-level/i.test(String(err.message))?'\n(v010 SQL 설치가 필요할 수 있습니다)':''}`)}
-  updateNavDocCount();renderDocsView()}
+  updateNavDocCount();renderDocsView();if(typeof empDocRender==='function')empDocRender()}
 function openImageViewerUrl(url,title,filename){imageViewerUrl=url;imageViewerName=filename||'사진.jpg';$('imageViewerTitle').textContent=title||'사진 보기';$('imageViewerImg').src=url;$('imageViewer').classList.remove('hidden');$('imageViewer').setAttribute('aria-hidden','false')}
 async function viewDocPhoto(id,kind){const e=employees.find(x=>x.id===id);if(!e)return;const k=DOC_KIND[kind];
   if(kind==='id'&&!e.id_doc_path&&e.id_document_url)return openImageViewerUrl(e.id_document_url,`${e.name} 신분증`,`${e.name}_신분증.jpg`);
@@ -2536,6 +2604,7 @@ $('site').addEventListener('change',syncReferralBox);$('interviewRoute').addEven
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;show($('installBtn'))});$('installBtn').onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;show($('installBtn'),false)}};
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 initErp();
+initEmpModal();
 initUniform();
 initDeptView();
 initListView();
@@ -5499,12 +5568,12 @@ function gcuAuto(who){if(GCU.busy)return false;if(!GCU.loaded){gcuLoad().then(()
   gcuPick(fs,who).then(mine=>{if(!mine.length){GCU.busy=false;(who==='py'?renderPayView:renderSwView)();return}return who==='py'?pyLoadG(mine,true):swLoadGUi(mine,true)}).catch(e=>console.warn(e)).finally(()=>{GCU.busy=false});return true}
 // ===== v202: 직원 상세에 옷 사이즈(상의·하의·안전화) — 피복 관리 기본 사이즈(erp_uniform_sizes)와 같은 칸 =====
 let empSizeOrig=null;
-function empSizeShow(){show($('empSizeBox'),$('site').value==='대한전선')}
+function empSizeShow(){show($('empSizeBox'),true)} // v207: 모든 회사
 async function empSizeLoad(id){empSizeOrig=null;['empSizeTop','empSizeBottom','empSizeShoe'].forEach(k=>$(k).value='');show($('empSizeNote'),false);empSizeShow();if(!id)return;
   let s=uniSizes.get(id);
   if(!s){const {data,error}=await sb.from('erp_uniform_sizes').select('employee_id,top_size,bottom_size,shoe_size,note').eq('employee_id',id).maybeSingle();if(error){show($('empSizeNote'),true);return}s=data||null;if(s)uniSizes.set(id,s)}
   if($('empId').value!==id)return;empSizeOrig=s||{};$('empSizeTop').value=s?.top_size||'';$('empSizeBottom').value=s?.bottom_size||'';$('empSizeShoe').value=s?.shoe_size||''}
-async function empSizeSave(id,site){if(site!=='대한전선')return;
+async function empSizeSave(id,site){ // v207: 모든 회사
   const v={top_size:$('empSizeTop').value.trim()||null,bottom_size:$('empSizeBottom').value.trim()||null,shoe_size:$('empSizeShoe').value.trim()||null};
   const o=empSizeOrig||{};if((o.top_size||null)===v.top_size&&(o.bottom_size||null)===v.bottom_size&&(o.shoe_size||null)===v.shoe_size)return;
   const row={employee_id:id,...v,note:o.note??null}; // 메모는 피복 관리에서 적은 그대로 둠
@@ -5531,9 +5600,10 @@ async function apfPhoto(url){ // 사진 칸(A6:D12) 비율로 가운데 잘라 J
     const W=408,H=525,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
     const k=Math.max(W/bmp.width,H/bmp.height),sw=W/k,sh=H/k;g.drawImage(bmp,(bmp.width-sw)/2,(bmp.height-sh)/2,sw,sh,0,0,W,H);if(bmp.close)bmp.close();
     const b=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.9));return b?new Uint8Array(await b.arrayBuffer()):null}catch(err){console.warn('입사지원서 사진 실패',url,err);return null}}
+function apfWriteDate(e,now){const k=isoParts(e.hire_date)?addDaysISO(e.hire_date,-1):'';const p=isoParts(k);return p?new Date(p.y,p.m-1,p.d):now} // v208: 작성일 = 입사일 전날 (입사일 없으면 오늘)
 function apfValues(e,sz,now){const v={F3:apfDot(e.hire_date),F4:e.department||'',I6:e.name||'',Q6:e.phone||'',G9:e.resident_no||'',Q9:apfAge(e.resident_no,now),I11:e.address||'',
     B31:sz?.top_size||'',D31:sz?.bottom_size||'',E33:sz?.shoe_size||'',O33:e.account_no||'',
-    A37:`${now.getFullYear()} 년      ${String(now.getMonth()+1).padStart(2,'0')}      월      ${String(now.getDate()).padStart(2,'0')}      일`};
+    A37:(w=>`${w.getFullYear()} 년      ${String(w.getMonth()+1).padStart(2,'0')}      월      ${String(w.getDate()).padStart(2,'0')}      일`)(apfWriteDate(e,now))};
   const bk=[e.bank,e.account_holder].map(x=>String(x||'').trim());if(bk[0]||bk[1])v.O32=`${bk[0]} / ${bk[1]}`;
   const lines=String(e.work_history||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(lines.length>5)lines.splice(4,lines.length-4,lines.slice(4).join(', '));
   lines.forEach((x,i)=>v['B'+(22+i)]=x);return v}
@@ -5545,6 +5615,7 @@ async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
   for(const co of Object.keys(byCo)){
     const res=await fetch(`tpl/${co==='시온'?'apply-zion':'apply-canaan'}.xlsx?v=erp206`);if(!res.ok)throw new Error('입사지원서 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
     const zip=await JSZip.loadAsync(await res.arrayBuffer());
+    {const st=await zip.file('xl/styles.xml').async('string');zip.file('xl/styles.xml',st.replace(/FF99CCFF/g,'FFBBDBFB'))} // v208: 칸 제목 파란색을 더 연하게
     const sheet0=await zip.file('xl/worksheets/sheet1.xml').async('string'),draw0=await zip.file('xl/drawings/drawing1.xml').async('string'),drel0=await zip.file('xl/drawings/_rels/drawing1.xml.rels').async('string');
     let wb=await zip.file('xl/workbook.xml').async('string'),wbRels=await zip.file('xl/_rels/workbook.xml.rels').async('string'),ct=await zip.file('[Content_Types].xml').async('string');
     const used=new Set(),sheets=[],rels=[],names=[];let n=0;
@@ -5569,7 +5640,7 @@ async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
     const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const ymd=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
     const coName=co==='시온'?'시온산업':'가나안산업';
-    files.push({blob,name:byCo[co].length===1?`입사지원서_${coName}_${byCo[co][0].name||''}.xlsx`:`입사지원서_${coName}_${byCo[co].length}명_${ymd}.xlsx`})}
+    files.push({blob,name:byCo[co].length===1?`${byCo[co][0].name||'직원'} 입사지원서.xlsx`:`${byCo[co][0].name||'직원'} 외 ${byCo[co].length-1}명 입사지원서.xlsx`})} // v208: 파일 이름 = 이름 입사지원서
   return files}
 function apfSave(files){files.forEach((f,i)=>setTimeout(()=>{const url=URL.createObjectURL(f.blob);const a=document.createElement('a');a.href=url;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)},i*600))}
 async function apfRun(list,coPick,btn){const old=btn.textContent;btn.disabled=true;btn.textContent='만드는 중...';

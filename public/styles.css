@@ -2171,3 +2171,68 @@ body.site-locked .iv-nav{display:none!important}
 .apf-list label{display:flex;align-items:center;gap:8px;padding:7px 8px;border-bottom:1px solid #eef2f7;font-size:14px;cursor:pointer}.apf-list label small{color:#64748b}.apf-list .apf-all{font-weight:700;background:#f8fafc}.apf-list .apf-co{margin-left:auto;font-size:12px;padding:1px 7px;border-radius:10px;background:#e0f2fe;color:#075985}.apf-list .apf-co.z{background:#dcfce7;color:#166534}
 /* v205: 삼우 공문 맨 아래 ㈜시온산업 글자 → 새 로고 그림 (최신 공문 양식 hwp 안 그림 그대로, 폭 약 60mm 가운데) */
 .nt-paper .ntp-sign{line-height:0;font-size:0}.nt-paper .ntp-sign img{display:inline-block;width:62mm;height:auto}
+
+/* ===== v207: 직원 상세 탭 화면 ===== */
+#modal.emp-modal .modal-card{padding:0;display:flex;flex-direction:column}
+#modal .emp-head{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #e2e8f0;padding:10px 14px 0;border-radius:18px 18px 0 0}
+#modal .emp-head-row{display:flex;align-items:center;gap:10px}
+#modal .emp-head-row .iconbtn{font-size:26px;padding:0 4px;line-height:1}
+#modal .emp-head-photo{width:44px;height:44px;border-radius:10px;background:#e2e8f0;display:grid;place-items:center;font-size:10px;color:#94a3b8;overflow:hidden;flex:none}
+#modal .emp-head-photo img{width:100%;height:100%;object-fit:cover}
+#modal .emp-head-name{flex:1;min-width:0}
+#modal .emp-head-name h2{margin:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal .emp-head-name small{display:block;color:#64748b;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modal .emp-save{padding:10px 18px;font-size:15px;flex:none}
+#modal .emp-tabs{display:flex;margin-top:8px}
+#modal .emp-tabs button{flex:1;border:0;background:none;padding:11px 0;font-weight:700;color:#64748b;border-bottom:3px solid transparent;cursor:pointer;font-size:14px;white-space:nowrap}
+#modal .emp-tabs button.on{color:#0C3565;border-bottom-color:#0C3565}
+#modal .emp-tabs i{font-style:normal;background:#ef4444;color:#fff;border-radius:99px;font-size:10px;padding:0 5px;margin-left:3px;vertical-align:2px}
+#modal #employeeForm{padding:12px 14px 20px}
+#modal .emp-pane>*+*{margin-top:12px}
+/* 회색 안내문은 숨김 (요청) */
+#modal .doc-choice-note:not(.referral-who),#modal .annual-leave-head p,#modal #contractRuleHelp,#modal .id-doc-note,#modal .annual-leave-note,#modal .annual-leave-pay-note{display:none!important}
+/* 서류·사진 탭 */
+#modal .emp-doc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#modal .emp-doc-tiles{display:contents}
+#modal .emp-tile,#modal .emp-doc-grid>.media-box,#modal .emp-doc-grid>.id-document-bottom{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px;margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+#modal .emp-tile-h{display:flex;justify-content:space-between;align-items:center;gap:6px}
+#modal .emp-tile-h b{font-size:14px}
+#modal .emp-thumb{height:86px;border-radius:9px;background:#f1f5f9;border:1px dashed #cbd5e1;color:#94a3b8;font-size:12px;cursor:default}
+#modal .emp-thumb.ok{background:#e0e7ff;border:1px solid #c7d2fe;color:#1e3a8a;font-weight:700;cursor:pointer}
+#modal .emp-tile-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#modal .emp-tile-btns button{padding:9px 0;font-size:13px}
+#modal .emp-doc-grid .photo-row{flex-direction:column;align-items:stretch;gap:8px;margin:0}
+#modal .emp-doc-grid .photo-preview{width:100%;height:86px;min-height:0;border-radius:9px}
+#modal .emp-doc-grid .photo-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#modal .emp-doc-grid .photo-actions .upload-btn{text-align:center;padding:9px 0;font-size:13px}
+#modal .emp-doc-grid .photo-actions .danger-outline{grid-column:1/-1;padding:7px 0;font-size:12px}
+#modal .emp-doc-grid .media-title{font-weight:800;font-size:14px;margin:0}
+#modal .emp-doc-grid .idr-open{font-size:12px;padding:8px}
+/* 계약서 사진 */
+#modal .ch-photo{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#modal .ch-photo .ch-cam{padding:8px 10px;font-size:13px}
+#modal .ch-photo .ch-view{border:0;cursor:pointer}
+#modal .ch-sum-cam{display:inline-grid;place-items:center;width:30px;height:28px;border-radius:8px;background:#eef2f7;font-size:14px;flex:none}
+#modal .ch-sum-cam.ok{background:#dcfce7;color:#166534;font-weight:800}
+/* 옷 사이즈 빠른 입력 */
+#modal .size-chips{display:flex;flex-wrap:wrap;gap:4px;width:100%}
+#modal .size-chip{border:1px solid #e2e8f0;background:#fff;border-radius:7px;padding:5px 8px;font-size:12px;cursor:pointer}
+#modal .size-chip.on{background:#0C3565;color:#fff;border-color:#0C3565}
+@media(max-width:600px){
+  #modal.emp-modal{padding:0;place-items:stretch}
+  #modal.emp-modal .modal-card{width:100%;max-height:100dvh;height:100dvh;border-radius:0}
+  #modal .emp-head{border-radius:0}
+  #modal .form-grid{grid-template-columns:1fr 1fr}
+  #modal .form-grid .wide,#modal .form-grid .doc-choice,#modal .form-grid .tax-choice,#modal .form-grid .nationality-choice{grid-column:1/-1}
+  #modal .annual-leave-grid,#modal .annual-leave-summary{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  #modal .annual-leave-grid>label{grid-column:span 3}
+  #modal .annual-leave-section,#modal .contract-history-section{padding:12px;overflow:hidden}
+}
+@media(max-width:600px){
+  #modal .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #modal .form-grid>label,#modal .form-grid>div{min-width:0}
+  #modal .form-grid input:not([type=radio]):not([type=checkbox]),#modal .form-grid select,#modal .form-grid textarea{width:100%;min-width:0;box-sizing:border-box}
+}
+#modal .emp-doc-grid .photo-actions .camera-btn{background:#111827;color:#fff}
+
+#modal .annual-leave-grid small{display:none}
