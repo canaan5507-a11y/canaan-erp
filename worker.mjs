@@ -47,14 +47,14 @@ async function sb(env, path, { method = 'GET', body, service = true, token, head
   let data = null; const text = await r.text(); try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   return { ok: r.ok, status: r.status, data };
 }
-// v184: 백업 함수 결과를 그대로 넘김 (큰 급여 자료도 서버에서 풀지 않음)
+// v209: 백업 함수 결과를 그대로 넘김 (큰 급여 자료도 서버에서 풀지 않음)
 async function rpcRaw(env, fn, args) {
   const key = env.SUPABASE_SERVICE_KEY;
   const r = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: key, authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(args) });
   if (!r.ok) {
     const t = await r.text();
     const missing = r.status === 404 || /PGRST202|Could not find the function/i.test(t);
-    throw new ApiError(missing ? '백업 SQL(v184)이 아직 설치되지 않았습니다.' : '백업 서버 오류 (' + r.status + ')', missing ? 503 : 502);
+    throw new ApiError(missing ? '백업 SQL(v209)이 아직 설치되지 않았습니다.' : '백업 서버 오류 (' + r.status + ')', missing ? 503 : 502);
   }
   return new Response(r.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
@@ -146,7 +146,7 @@ async function login(env, body) {
 
 export async function handleApi(req, env, path) {
   configured(env);
-  // v184: PC 자동 백업(윈도우 예약 작업)이 백업본을 받아 가는 길. 로그인 대신 백업 열쇠(token)로 확인, 읽기만 함
+  // v209: PC 자동 백업(윈도우 예약 작업)이 백업본을 받아 가는 길. 로그인 대신 백업 열쇠(token)로 확인, 읽기만 함
   if (path === '/api/backup/pc' && req.method === 'GET') {
     const u = new URL(req.url), tok = u.searchParams.get('token') || '';
     if (!(await sameText(tok, await backupToken(env)))) throw new ApiError('백업 열쇠가 맞지 않습니다.', 403);
@@ -175,7 +175,7 @@ export async function handleApi(req, env, path) {
   }
   const b = await readJson(req);
   if (path.startsWith('/api/link/')) return json(await handleLink(env, path, b));
-  // v184: 매일 11시 백업 (DB가 pg_cron 으로 스스로 함). 관리자 화면에서 상태 보기·지금 백업·엑셀 받기·PC 설치 파일
+  // v209: 매일 10시 30분 백업 (DB가 pg_cron 으로 스스로 함). 관리자 화면에서 상태 보기·지금 백업·엑셀 받기·PC 설치 파일
   if (path === '/api/backup/status') return rpcRaw(env, 'erp_backup_status', {});
   if (path === '/api/backup/rows') return rpcRaw(env, 'erp_backup_rows', { p_tbl: String(b.tbl || '') });
   if (path === '/api/backup/run') return rpcRaw(env, 'erp_backup_run_now', { p_by: me.name || '관리자' });

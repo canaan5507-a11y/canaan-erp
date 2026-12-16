@@ -453,7 +453,7 @@ function setNationality(type,{clearVisa=false}={}){
   $('nationalityLocal').checked=!foreign;
   $('nationalityForeign').checked=foreign;
   show($('visaField'),foreign);
-  $('visa').required=foreign;
+  $('visa').required=false; // v207: 비자는 안 써도 저장
   if(!foreign&&clearVisa)$('visa').value='';
 }
 
@@ -1106,11 +1106,11 @@ function showErpView(id){
   show($('calendarView'),false);show($('annualLeaveHistoryView'),false);show($('addBtn'),true);
   show($(id),true);
 }
-function contractStageCount(){return $('site')?.value==='대한전선'?4:5}
+function contractStageCount(){return monthFirstSite($('site')?.value)?4:5}
 function updateContractRuleHelp(){
   const el=$('contractRuleHelp');if(!el)return;
-  el.textContent=$('site').value==='대한전선'
-    ?'대한전선 규칙: 1차 1개월 → 2차 1개월 → 3차 1개월 → 4차 9개월 (입사일 기준 총 1년, 4차 종료일 = 입사 1년 전날). 필요한 차수만 골라 자동생성할 수 있습니다.'
+  el.textContent=monthFirstSite($('site').value)
+    ?'규칙: 1차 1개월 → 2차 1개월 → 3차 1개월 → 4차 9개월 (입사일 기준 총 1년, 4차 종료일 = 입사 1년 전날). 필요한 차수만 골라 자동생성할 수 있습니다.'
     :'입사일 기준으로 필요한 차수만 골라 자동생성할 수 있습니다. 1차 1주 → 2~4차 각 1개월 → 5차는 4차 종료 다음날부터 입사일 기준 1년이 되는 전날까지 자동 계산됩니다.';
 }
 function renderContractStageButtons(n){
@@ -1672,6 +1672,70 @@ function initLeaveView(){
   $('leaveHistoryList').addEventListener('click',e=>{const h=e.target.closest('[data-lsort]');if(!h)return;const k=h.dataset.lsort;setLeaveSort(k,leaveSort.key===k&&leaveSort.dir==='asc'?'desc':'asc')});
   $('leaveHistoryList').addEventListener('change',e=>{if(e.target.id!=='leaveSortMobile')return;const [k,d]=e.target.value.split(':');setLeaveSort(k||'',d||'asc')});
 }
+// ===== v207: 직원 상세 탭 화면 · 서류 사진(통장·근로계약서·기숙사 계약서) · 옷 사이즈 빠른 입력 =====
+let chDocReady=null;
+function empPane(name){if(name==='docs'&&typeof empDocRender==='function')empDocRender();document.querySelectorAll('#empTabs [data-pane]').forEach(b=>b.classList.toggle('on',b.dataset.pane===name));document.querySelectorAll('#employeeForm .emp-pane').forEach(p=>show(p,p.dataset.pane===name));const c=document.querySelector('#modal .modal-card');if(c)c.scrollTop=0}
+function empHeadFill(){
+  const nm=$('name').value.trim(),site=$('site').value,dept=$('department').value.trim(),hire=$('hireDate').value;
+  $('modalTitle').textContent=nm||(currentEmployee?'직원 상세':'새 직원');
+  $('empHeadSub').textContent=[site,dept,hire?'입사 '+hire:''].filter(Boolean).join(' · ');
+  const ph=currentEmployee?.photo_url||'';$('empHeadPhoto').innerHTML=ph?`<img src="${esc(ph)}" alt="">`:'사진';
+}
+function empCurContractIndex(){const rows=contractHistory||[];if(!rows.length)return -1;const tk=localDateKey(new Date());
+  let i=rows.findIndex(r=>r.contract_start_date&&r.contract_start_date<=tk&&(!r.contract_end_date||r.contract_end_date>=tk));
+  if(i<0)i=rows.findIndex(r=>r.contract_end_date&&r.contract_end_date>=tk);if(i<0)i=rows.length-1;return i}
+function empDocRender(){
+  const box=$('empDocTiles');if(!box)return;
+  const e=currentEmployee,saved=!!(e&&e.id),ready=docPhotoReady();
+  const tile=(key,label,has,status,extra='')=>`<div class="emp-tile" data-tile="${key}"><div class="emp-tile-h"><b>${esc(label)}</b><span class="b ${has?'ok':'no'}">${esc(status)}</span></div>
+    <button type="button" class="emp-thumb${has?' ok':''}" data-tile-view="${key}" ${has?'':'disabled'}>${has?'사진 보기':'없음'}</button>
+    <div class="emp-tile-btns"><button type="button" class="primary" data-tile-cam="${key}">📷 찍기</button><button type="button" class="ghost" data-tile-pick="${key}">첨부</button></div>${extra}</div>`;
+  let html='';
+  if(saved&&ready)html+=tile('bank','통장사본',docHasPhoto(e,'bank'),docHasPhoto(e,'bank')?'있음':'없음');
+  const ci=empCurContractIndex(),cr=ci>=0?contractHistory[ci]:null;
+  if(cr){const has=!!cr.doc_path,done=!!cr.actual_write_date;html+=tile('contract','근로계약서',has,`${cr.sequence_no||ci+1}차 ${has?'사진 있음':done?'작성완료':'없음'}`)}
+  if(saved&&ready&&$('usesDorm')?.checked&&Object.prototype.hasOwnProperty.call(e,'dorm_doc_path'))html+=tile('dorm','기숙사 계약서',docHasPhoto(e,'dorm'),docHasPhoto(e,'dorm')?'있음':'없음');
+  box.innerHTML=html;
+  const miss=saved?missingDocs(e).length:0;const bd=$('empDocBadge');bd.textContent=miss;show(bd,miss>0);
+}
+async function chDocCheck(){if(chDocReady!==null)return chDocReady;const {error}=await sb.from(CONTRACT_TABLE).select('doc_path').limit(1);chDocReady=!error;return chDocReady}
+let chPhotoIdx=null;
+function chPhotoPick(i,cam){chPhotoIdx=i;const inp=$(cam?'chCamInput':'chPickInput');inp.value='';inp.click()}
+async function chPhotoFile(ev){const f=ev.target.files[0];const i=chPhotoIdx;chPhotoIdx=null;if(!f||i===null)return;
+  if(!/^image\//.test(f.type||'image/'))return alert('사진 파일만 넣을 수 있습니다.');
+  if(!(await chDocCheck()))return alert('근로계약서 사진을 넣으려면 v207 SQL을 먼저 실행해야 합니다.');
+  const empId=$('empId').value;if(!empId)return alert('직원을 먼저 저장한 뒤 계약서 사진을 넣어주세요.');
+  contractHistory=collectContractHistory().map((r,k)=>({...contractHistory[k],...r}));const r=contractHistory[i];if(!r)return;
+  try{const blob=await compressImage(f);const path=`${empId}/contract-${r.sequence_no||i+1}-${Date.now()}.jpg`;
+    const {error}=await sb.storage.from(PRIVATE_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
+    r.doc_path=path;if(!r.actual_write_date)r.actual_write_date=localDateKey(new Date());
+    if(r.id){const {error:ue}=await sb.from(CONTRACT_TABLE).update({doc_path:path,actual_write_date:r.actual_write_date,status:'작성완료',updated_at:new Date().toISOString()}).eq('id',r.id);if(ue)throw ue}
+    if(chFold)chFold.set(String(r.sequence_no||i+1),true);renderContractHistory();
+    const rc=contractRowsByEmployee.get(String(empId));if(rc){const m=rc.find(x=>Number(x.sequence_no)===Number(r.sequence_no));if(m){m.actual_write_date=r.actual_write_date;m.doc_path=path}}
+  }catch(err){alert('계약서 사진을 올리지 못했습니다: '+(err.message||err))}}
+async function chPhotoView(i){const r=contractHistory[i];if(!r?.doc_path)return;const {data,error}=await sb.storage.from(PRIVATE_BUCKET).createSignedUrl(r.doc_path,600);if(error)return alert('사진을 열지 못했습니다: '+error.message);
+  const nm=$('name').value||'직원';openImageViewerUrl(data.signedUrl,`${nm} ${r.sequence_no||i+1}차 근로계약서`,`${nm}_${r.sequence_no||i+1}차_근로계약서.jpg`)}
+const SIZE_CHIPS={empSizeTop:['90','95','100','105','110','115','120'],empSizeBottom:['28','30','32','34','36','38','40'],empSizeShoe:['240','250','255','260','265','270','275','280','290']};
+let sizeFocus='empSizeTop';
+function sizeChipsDraw(){const box=$('empSizeChips');if(!box)return;const cur=$(sizeFocus).value.trim();box.innerHTML=SIZE_CHIPS[sizeFocus].map(v=>`<button type="button" class="size-chip${v===cur?' on':''}" data-size-chip="${v}">${v}</button>`).join('')}
+function empModalOpened(){empPane('basic');empHeadFill();empDocRender();sizeFocus='empSizeTop';sizeChipsDraw();chDocCheck()}
+function initEmpModal(){
+  $('empTabs').addEventListener('click',e=>{const b=e.target.closest('[data-pane]');if(b)empPane(b.dataset.pane)});
+  // 저장: 필수 칸이 다른 탭에 숨어 있으면 기본 탭을 먼저 보여줌
+  $('empSaveTop').addEventListener('click',()=>{if(!$('employeeForm').checkValidity())empPane('basic')});
+  ['name','site','department','hireDate'].forEach(id=>$(id).addEventListener('input',empHeadFill));$('site').addEventListener('change',empHeadFill);
+  $('usesDorm')?.addEventListener('change',empDocRender);
+  const sb2=$('empSizeBox');if(sb2&&!$('empSizeChips')){const d=document.createElement('div');d.id='empSizeChips';d.className='size-chips';sb2.appendChild(d)}
+  ['empSizeTop','empSizeBottom','empSizeShoe'].forEach(id=>{$(id).addEventListener('focus',()=>{sizeFocus=id;sizeChipsDraw()});$(id).addEventListener('input',sizeChipsDraw)});
+  $('empSizeBox').addEventListener('click',e=>{const c=e.target.closest('[data-size-chip]');if(!c)return;$(sizeFocus).value=c.dataset.sizeChip;sizeChipsDraw()});
+  ['chCamInput','chPickInput'].forEach(id=>{if(!$(id)){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.id=id;inp.className='hidden';if(id==='chCamInput')inp.setAttribute('capture','environment');document.body.appendChild(inp)}$(id).addEventListener('change',chPhotoFile)});
+  $('contractHistoryList').addEventListener('click',e=>{const c=e.target.closest('[data-ch-cam]');if(c){e.stopPropagation();chPhotoPick(Number(c.dataset.chCam),false);return}const v=e.target.closest('[data-ch-view]');if(v)chPhotoView(Number(v.dataset.chView))});
+  $('empDocTiles').addEventListener('click',e=>{const b=e.target.closest('[data-tile-cam],[data-tile-pick],[data-tile-view]');if(!b)return;
+    const key=b.dataset.tileCam||b.dataset.tilePick||b.dataset.tileView,cam=!!b.dataset.tileCam,view=!!b.dataset.tileView;
+    if(key==='contract'){const i=empCurContractIndex();if(i<0)return;return view?chPhotoView(i):chPhotoPick(i,cam)}
+    const id=currentEmployee?.id;if(!id)return alert('직원을 먼저 저장해주세요.');
+    if(view)return viewDocPhoto(id,key);startDocShot(cam?'cam':'pick',id,key)});
+}
 function render(){updateHeader();if(currentTab==='달력'){renderCalendar();return}if(currentTab==='연차현황'){renderAnnualLeaveHistory();return}setCalendarMode(false);show($('annualLeaveHistoryView'),false);updateNavDocCount();if(currentTab==='대시보드'){renderDashboard();return}if(currentTab==='서류'){renderDocsView();return}if(currentTab==='부서'){renderDeptView();return}if(currentTab==='계정'){renderAccountsView();return}if(currentTab==='연동'){renderLinkView();return}if(currentTab==='피복'){renderUniformView();return}if(currentTab==='서명'){renderSignView();return}if(currentTab==='락커'){renderLockerView();return}if(currentTab==='기숙사'){renderDormView();return}if(currentTab==='서식'){renderFormsView();return}if(currentTab==='면접'){renderInterviewView();return}if(currentTab==='공문'){renderNoticeView();return}if(currentTab==='식비'){renderMealView();return}if(currentTab==='급여'){renderPayView();return}if(isSwTab()){renderSwView();return}if(gbIsTab(currentTab)){renderGbView();return}const active=employees.filter(e=>!isTerminated(e)); $('countActive').textContent=active.length; $('countSewon').textContent=active.filter(e=>siteOf(e)==='세원').length; $('countDaehan').textContent=active.filter(e=>siteOf(e)==='대한전선').length; [['삼우1공장','countSamwoo1'],['삼우2공장','countSamwoo2'],['충주','countChungju'],['석문','countSeokmun']].forEach(([c,id])=>{if($(id))$(id).textContent=active.filter(e=>siteOf(e)===c).length}); $('countExpiring').textContent=active.filter(inCompany).filter(isExpiring).length; $('countExitScheduled').textContent=employees.filter(inCompany).filter(isExitScheduled).length; fillExitMonths();const a=filtered(); $('listTitle').innerHTML=`${esc(companyLabel())} · ${esc(listFilter?LIST_FILTER_LABEL[listFilter]:tabLabel())} · ${a.length}명${listFilter?' <button type="button" class="filter-chip" data-clear-filter>조건 풀기 ✕</button>':''}`; renderEmployeeList(sortList(a))}
 function cardHtml(e){
   const mainPhoto=e.photo_url||'';
@@ -1723,9 +1787,10 @@ function isoFromUTCDate(d){return `${d.getUTCFullYear()}-${String(d.getUTCMonth(
 function addDaysISO(s,n){const p=isoParts(s);if(!p)return '';const d=new Date(Date.UTC(p.y,p.m-1,p.d+n));return isoFromUTCDate(d)}
 function addMonthsISO(s,n){const p=isoParts(s);if(!p)return '';const targetMonth=p.m-1+n;const first=new Date(Date.UTC(p.y,targetMonth,1));const lastDay=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate();const d=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth(),Math.min(p.d,lastDay)));return isoFromUTCDate(d)}
 function addYearsISO(s,n){const p=isoParts(s);if(!p)return '';const y=p.y+n;const lastDay=new Date(Date.UTC(y,p.m,0)).getUTCDate();const d=new Date(Date.UTC(y,p.m-1,Math.min(p.d,lastDay)));return isoFromUTCDate(d)}
+function monthFirstSite(site){return !!site&&site!=='세원'} // v207: 세원만 1주로 시작, 나머지 회사는 1개월로 시작
 function buildStandardContractSchedule(hire,site=$('site')?.value){
   if(!isoParts(hire))return [];
-  if(site==='대한전선'){
+  if(monthFirstSite(site)){
     // 대한전선: 1개월 → 1개월 → 1개월 → 9개월 (입사일 기준 총 1년)
     const ends=[addDaysISO(addMonthsISO(hire,1),-1),addDaysISO(addMonthsISO(hire,2),-1),addDaysISO(addMonthsISO(hire,3),-1),addDaysISO(addYearsISO(hire,1),-1)];
     const kinds=['1개월 계약','1개월 계약','1개월 계약','9개월 계약 (1년 채움)'];
@@ -1764,6 +1829,7 @@ function renderContractHistory(){
     <label>실제 작성일<input class="ch-actual" type="date" value="${esc(r.actual_write_date||'')}"></label>
     <label class="contract-complete"><input class="ch-complete" type="checkbox" ${r.actual_write_date?'checked':''}> 작성완료</label>
     <label class="contract-memo">메모<input class="ch-memo" value="${esc(r.memo||'')}"></label>
+    <div class="ch-photo"><button type="button" class="ghost ch-cam" data-ch-cam="${i}">📷 계약서 찍기·첨부</button>${r.doc_path?`<button type="button" class="b ok ch-view" data-ch-view="${i}">사진 있음</button>`:''}</div>
     <button type="button" class="contract-row-delete danger-outline">삭제</button>
   </div>`).join('');
   box.querySelectorAll('.contract-history-row').forEach(row=>{
@@ -1772,11 +1838,12 @@ function renderContractHistory(){
     actual.addEventListener('change',()=>{complete.checked=!!actual.value});
     row.querySelector('.contract-row-delete').addEventListener('click',()=>{const i=Number(row.dataset.contractIndex);contractHistory.splice(i,1);renderContractHistory()});
     const sum=row.querySelector('.ch-sum'),k=String(row.dataset.sequenceNo);
-    const fillSum=()=>{const st=row.querySelector('.ch-start').value,en=row.querySelector('.ch-end').value;sum.innerHTML=`<b>${esc(row.dataset.sequenceNo)}차</b><span>${st||en?esc(fmtDate(st)||'?')+' ~ '+esc(fmtDate(en)||'?'):'기간 없음'}</span><span class="b ${complete.checked?'ok':'no'}">${complete.checked?'작성완료':'미작성'}</span><i>›</i>`};
+    const fillSum=()=>{const st=row.querySelector('.ch-start').value,en=row.querySelector('.ch-end').value,hasPh=!!contractHistory[Number(row.dataset.contractIndex)]?.doc_path;sum.innerHTML=`<b>${esc(row.dataset.sequenceNo)}차</b><span>${st||en?esc(fmtDate(st)||'?')+' ~ '+esc(fmtDate(en)||'?'):'기간 없음'}</span><span class="b ${complete.checked?'ok':'no'}">${complete.checked?'작성완료':'미작성'}</span><span class="ch-sum-cam${hasPh?' ok':''}" data-ch-cam="${esc(row.dataset.contractIndex)}" role="button" aria-label="계약서 사진">${hasPh?'✓':'📷'}</span><i>›</i>`};
     fillSum();
-    sum.addEventListener('click',()=>{row.classList.remove('folded');chFold.set(k,true)});
+    sum.addEventListener('click',ev=>{if(ev.target.closest('[data-ch-cam]'))return;row.classList.remove('folded');chFold.set(k,true)});
     row.querySelector('.contract-seq').addEventListener('click',()=>{fillSum();row.classList.add('folded');chFold.set(k,false)});
   });
+  if(typeof empDocRender==='function')empDocRender();
 }
 function collectContractHistory(){
   const rows=[...$('contractHistoryList').querySelectorAll('.contract-history-row')];
@@ -1786,7 +1853,8 @@ function collectContractHistory(){
     contract_start_date:row.querySelector('.ch-start').value||null,
     contract_end_date:row.querySelector('.ch-end').value||null,
     actual_write_date:row.querySelector('.ch-actual').value||null,
-    memo:row.querySelector('.ch-memo').value.trim()||null
+    memo:row.querySelector('.ch-memo').value.trim()||null,
+    ...(contractHistory[i]?.doc_path?{doc_path:contractHistory[i].doc_path}:{}) // v207
   })).sort((a,b)=>a.sequence_no-b.sequence_no);
 }
 async function loadContractHistory(employeeId){
@@ -1916,9 +1984,9 @@ async function saveViewedImage(){
   }
 }
 
-function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
-async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
-function closeModal(){resetEmployeeModalScroll();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';show($('modal'),false);currentEmployee=null;contractHistory=[]}
+function openNew(){currentEmployee=null;contractHistory=[];chFold=null;$('modalTitle').textContent='직원 등록';$('employeeForm').reset();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('site').value=currentCompany!=='전체'?currentCompany:'세원';updateContractRuleHelp();setDocFields(null);document.querySelector('input[name="taxType"][value=""]').checked=true;setNationality('local');updateHandoverVisibility();empSizeLoad(null);$('empId').value='';$('photoPreview').textContent='사진 없음';$('idDocPreview').textContent='등록 없음';show($('photoDeleteBtn'),false);show($('idDocDeleteBtn'),false);show($('idReadBtn'),false);show($('terminateBtn'),false);show($('restoreBtn'),false);show($('deleteBtn'),false);show($('apfOneBtn'),false);renderContractHistory();refreshAnnualLeaveSummary();empModalOpened();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+async function openEdit(id){currentEmployee=employees.find(e=>e.id===id);if(!currentEmployee)return;$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';$('modalTitle').textContent='직원 상세 / 수정';$('empId').value=currentEmployee.id; for(const [db,dom] of Object.entries(fields))$(dom).value=currentEmployee[db]??''; if(!$('site').value)$('site').value='세원'; updateContractRuleHelp(); setDocFields(currentEmployee); updateHandoverVisibility(); empSizeLoad(currentEmployee.id); const tax=document.querySelector(`input[name="taxType"][value="${CSS.escape(currentEmployee.tax_type||'')}"]`)||document.querySelector('input[name="taxType"][value=""]');if(tax)tax.checked=true;setNationality(currentEmployee.visa?'foreign':'local'); if(currentEmployee.photo_url)$('photoPreview').innerHTML=`<img src="${esc(currentEmployee.photo_url)}">`;else $('photoPreview').textContent='사진 없음';show($('photoDeleteBtn'),!!currentEmployee.photo_url);if(currentEmployee.id_document_url)$('idDocPreview').innerHTML=`<img src="${esc(currentEmployee.id_document_url)}">`;else $('idDocPreview').textContent='등록 없음';show($('idDocDeleteBtn'),!!currentEmployee.id_document_url);idrRefreshBtn();await loadContractHistory(currentEmployee.id);refreshAnnualLeaveSummary();const term=isTerminated(currentEmployee);show($('terminateBtn'),!term);show($('restoreBtn'),term);show($('deleteBtn'),term);show($('apfOneBtn'),true);empModalOpened();show($('modal'));resetEmployeeModalScroll();requestAnimationFrame(()=>{resizeMemoFields();resetEmployeeModalScroll()})}
+function closeModal(){empPane('basic');resetEmployeeModalScroll();$('photoFile').value='';$('photoCameraFile').value='';$('idDocFile').value='';$('idDocCameraFile').value='';show($('modal'),false);currentEmployee=null;contractHistory=[]}
 function photoPathFromUrl(url){if(!url)return null;try{const u=new URL(url);const marker=`/storage/v1/object/public/${PHOTO_BUCKET}/`;const i=u.pathname.indexOf(marker);return i>=0?decodeURIComponent(u.pathname.slice(i+marker.length)):null}catch{return null}}
 async function removeStoredPhoto(url){const path=photoPathFromUrl(url);if(!path)return;const {error}=await sb.storage.from(PHOTO_BUCKET).remove([path]);if(error)throw error}
 async function deletePhoto(){
@@ -1997,7 +2065,6 @@ async function saveEmployee(ev){
       obj.annual_leave_override_period_start=null;
     }
     const foreign=$('nationalityForeign').checked;
-    if(foreign&&!obj.visa){alert('외국인은 비자를 입력해주세요.');$('visa').focus();return}
     if(!foreign)obj.visa=null;
     obj.tax_type=document.querySelector('input[name="taxType"]:checked')?.value||null;
     if(docV8Ready()){obj.uses_dorm=$('usesDorm').checked;obj.doc_dorm_submitted=$('usesDorm').checked&&$('docDorm').checked}
@@ -2037,6 +2104,7 @@ async function saveEmployee(ev){
     if(newPhoto&&oldPhoto&&oldPhoto!==newPhoto){try{await removeStoredPhoto(oldPhoto)}catch(e){console.warn('기존 사진 삭제 실패',e)}}
     if(newIdDoc&&oldIdDoc&&oldIdDoc!==newIdDoc){try{await removeStoredPhoto(oldIdDoc)}catch(e){console.warn('기존 신분증/여권 삭제 실패',e)}}
 
+    await empSizeSave(id,obj.site); // v202: 대한전선 옷 사이즈
     contractHistory=historyRows;
     await saveContractHistory(id);
     closeModal();
@@ -2275,7 +2343,7 @@ async function renderAccountsView(){
     return `<tr><td><b>${esc(a.name)}</b>${a.me?' <small>(나)</small>':''}</td><td><span class="b ${a.role==='관리자'?'bl':'gy'}">${roleLabel(a.role,a.name)}</span></td><td>${esc(a.site?a.site+'만':'전체')}</td><td>${st}</td><td>${esc(fmtDT(a.last_login_at))}</td>
     <td><div class="acc-actions"><button type="button" class="ghost" data-acc-pin="${esc(a.id)}">비밀번호 초기화</button><button type="button" class="ghost" data-acc-site="${esc(a.id)}">회사</button><button type="button" class="ghost" data-acc-role="${esc(a.id)}">권한</button>${a.me?'':`<button type="button" class="${a.active?'danger-outline':'success'}" data-acc-active="${esc(a.id)}">${a.active?'사용 중지':'다시 사용'}</button>`}</div></td></tr>`}).join('')||'<tr><td colspan="5">계정이 없습니다.</td></tr>';
   renderPhotoMove();
-  bkRender(); // v184 매일 백업
+  bkRender(); // v209 매일 백업
 }
 $('accountForm').onsubmit=async e=>{e.preventDefault();const pin=$('accPin').value;if(!/^\d{4}$/.test(pin))return accountMsg('비밀번호는 숫자 4자리입니다.',true);
   try{const a=await api('/api/accounts',{name:$('accName').value,pin,role:$('accRole').value,site:$('accSite').value||null});accountMsg(`'${a.name}' 계정을 만들었습니다. 이름과 숫자 4자리를 본인에게 알려주세요.`);e.target.reset();renderAccountsView()}catch(err){accountMsg(err.message,true)}};
@@ -2329,8 +2397,8 @@ function openDocMenu(btn){const m=$('docMenu');const id=btn.dataset.id,kind=btn.
   if(window.innerWidth<=600){m.classList.add('sheet');m.style.left=m.style.top=''}else{m.classList.remove('sheet');m.style.left=Math.min(window.innerWidth-mw-8,Math.max(8,r.left))+'px';m.style.top=(r.bottom+mh+8>window.innerHeight?r.top-mh-6:r.bottom+6)+'px'}}
 function closeDocMenu(){show($('docMenu'),false)}
 function docPhotoReady(){return !employees.length||Object.prototype.hasOwnProperty.call(employees[0],'bank_doc_path')}
-const DOC_KIND={id:{col:'id_doc_path',chk:'doc_id_submitted',label:'신분증'},bank:{col:'bank_doc_path',chk:'doc_bank_submitted',label:'통장사본'}};
-function docHasPhoto(e,kind){return kind==='id'?!!(e.id_doc_path||e.id_document_url):!!e.bank_doc_path}
+const DOC_KIND={id:{col:'id_doc_path',chk:'doc_id_submitted',label:'신분증'},bank:{col:'bank_doc_path',chk:'doc_bank_submitted',label:'통장사본'},dorm:{col:'dorm_doc_path',chk:'doc_dorm_submitted',label:'기숙사 계약서',chkOnUpload:true}}; // v207: 기숙사 계약서
+function docHasPhoto(e,kind){return kind==='id'?!!(e.id_doc_path||e.id_document_url):kind==='dorm'?!!e.dorm_doc_path:!!e.bank_doc_path}
 function docPhotoCell(e,kind){const k=DOC_KIND[kind];const ph=docHasPhoto(e,kind);
   const badge=ph?`<button type="button" class="b ok doc-view" data-docview="${kind}" data-id="${esc(e.id)}" title="사진 보기">${kind==='bank'?'통장':'있음'}</button>`:(kind==='bank'&&hasAccountNo(e))?`<span class="b ok" title="통장사본은 없고 계좌번호만 있음">계좌</span>`:'<span class="b no">없음</span>';
   const btns=`<button type="button" class="doc-ph-btn" data-docmenu="${kind}" data-id="${esc(e.id)}" title="${k.label} 사진" aria-label="${k.label} 사진 넣기">${CAM_SVG}</button>`;
@@ -2346,9 +2414,10 @@ async function onDocShotFile(e){const f=e.target.files[0];const t=docShotTarget;
   const cell=document.querySelector(`[data-docmenu="${t.kind}"][data-id="${CSS.escape(t.id)}"]`)?.closest('.doc-ph');if(cell)cell.innerHTML='<span class="b gy">올리는 중...</span>';
   try{const blob=await compressImage(f);const path=`${emp.id}/${t.kind}-${Date.now()}.jpg`;
     const {error}=await sb.storage.from(PRIVATE_BUCKET).upload(path,blob,{contentType:'image/jpeg',upsert:false});if(error)throw error;
-    const {error:ue}=await sb.from(EMP_TABLE).update({[k.col]:path}).eq('id',emp.id);if(ue)throw ue;emp[k.col]=path;
+    const upd={[k.col]:path};if(k.chkOnUpload)upd[k.chk]=true;
+    const {error:ue}=await sb.from(EMP_TABLE).update(upd).eq('id',emp.id);if(ue)throw ue;Object.assign(emp,upd);if(k.chkOnUpload&&currentEmployee&&currentEmployee.id===emp.id&&$('docDorm'))$('docDorm').checked=true;
   }catch(err){alert(`${k.label} 사진을 올리지 못했습니다: ${err.message||err}${/bucket|not found|row-level/i.test(String(err.message))?'\n(v010 SQL 설치가 필요할 수 있습니다)':''}`)}
-  updateNavDocCount();renderDocsView()}
+  updateNavDocCount();renderDocsView();if(typeof empDocRender==='function')empDocRender()}
 function openImageViewerUrl(url,title,filename){imageViewerUrl=url;imageViewerName=filename||'사진.jpg';$('imageViewerTitle').textContent=title||'사진 보기';$('imageViewerImg').src=url;$('imageViewer').classList.remove('hidden');$('imageViewer').setAttribute('aria-hidden','false')}
 async function viewDocPhoto(id,kind){const e=employees.find(x=>x.id===id);if(!e)return;const k=DOC_KIND[kind];
   if(kind==='id'&&!e.id_doc_path&&e.id_document_url)return openImageViewerUrl(e.id_document_url,`${e.name} 신분증`,`${e.name}_신분증.jpg`);
@@ -2398,7 +2467,7 @@ async function renderUniformView(){
   renderPants2(inGroup);
   const oi=UNI_ITEMS.filter(i=>order[i]);
   $('uniOrder').innerHTML=`<h3>주문할 것 (미지급 + 교체)</h3>`+(oi.length?oi.map(i=>`<div><b>${esc(i)}</b> · ${Object.entries(order[i]).sort().map(([s,ns])=>`<span class="uni-ord">${esc(s)} ${ns.length}개 <small>(${ns.map(esc).join(', ')})</small></span>`).join(' ')}</div>`).join(''):'<div class="muted">주문할 것이 없습니다.</div>');
-  $('uniHead').innerHTML='<tr><th>이름</th><th>부서</th><th>상의</th><th>하의</th><th>신발</th>'+UNI_ITEMS.map(i=>`<th>${esc(i)}</th>`).join('')+'</tr>';
+  $('uniHead').innerHTML='<tr><th>이름</th><th>부서</th><th>상의</th><th>하의</th><th>안전화</th>'+UNI_ITEMS.map(i=>`<th>${esc(i)}</th>`).join('')+'</tr>';
   const sz=(e,k)=>esc(uniSizes.get(e.id)?.[k]||'-');
   const gh=(e,i)=>{const g=groupOf(e);if(i&&groupOf(list[i-1])===g)return '';const n=list.filter(x=>groupOf(x)===g).length;return {g:g.replace(/^대한전선 /,''),n}};
   $('uniBody').innerHTML=list.length?list.map((e,ix)=>{const h=gh(e,ix);return (h?`<tr class="uni-grp"><td colspan="${5+UNI_ITEMS.length}">${esc(h.g)} <span>${h.n}명</span></td></tr>`:'')+`<tr><td class="uni-name"><button type="button" class="link-btn" data-uni-size="${esc(e.id)}">${esc(e.name)}</button></td><td class="uni-dept">${esc(e.department||'-')}</td><td class="uni-sz" data-uni-size="${esc(e.id)}">${sz(e,'top_size')}</td><td class="uni-sz" data-uni-size="${esc(e.id)}">${sz(e,'bottom_size')}</td><td class="uni-sz" data-uni-size="${esc(e.id)}">${sz(e,'shoe_size')}</td>`+UNI_ITEMS.map(i=>{const c=uniCell(e.id,i);return `<td><button type="button" class="uc ${c.cls}" title="${esc(i+' · '+c.title)}" data-uni-emp="${esc(e.id)}" data-uni-item="${esc(i)}">${esc(c.label)}${c.sub?`<i class="u2${c.sub==='2'?' d':''}">${c.sub}/2</i>`:''}</button></td>`}).join('')+'</tr>'}).join(''):`<tr><td colspan="${5+UNI_ITEMS.length}" class="dash-empty">${$('uniOnlyMissing').checked?'미지급·교체가 없습니다.':currentCompany==='세원'?'피복 관리는 대한전선만 씁니다.':'표시할 직원이 없습니다.'}</td></tr>`;
@@ -2415,7 +2484,7 @@ function openUniItem(id,item){if(!uniReady)return alert('먼저 v008 SQL을 설�
   show($('uniModal'),true)}
 function openUniSizes(id){if(!uniReady)return alert('먼저 v008 SQL을 설치하세요.');const e=employees.find(x=>x.id===id);if(!e)return;const s=uniSizes.get(id)||{};uniEditing={kind:'size',id};
   $('uniModalTitle').textContent=`${e.name} · 기본 사이즈`;
-  $('uniModalBody').innerHTML=`<div class="form-grid uni-form"><label>상의<input id="uniTop" value="${esc(s.top_size||'')}" placeholder="예: 105"></label><label>하의<input id="uniBottom" value="${esc(s.bottom_size||'')}" placeholder="예: 34"></label><label>신발<input id="uniShoe" value="${esc(s.shoe_size||'')}" placeholder="예: 260"></label><label class="wide">메모<input id="uniSizeNote" value="${esc(s.note||'')}"></label></div><p class="muted">새 품목을 지급할 때 이 사이즈가 먼저 채워집니다.</p>`;
+  $('uniModalBody').innerHTML=`<div class="form-grid uni-form"><label>상의<input id="uniTop" value="${esc(s.top_size||'')}" placeholder="예: 105"></label><label>하의<input id="uniBottom" value="${esc(s.bottom_size||'')}" placeholder="예: 34"></label><label>안전화<input id="uniShoe" value="${esc(s.shoe_size||'')}" placeholder="예: 260"></label><label class="wide">메모<input id="uniSizeNote" value="${esc(s.note||'')}"></label></div><p class="muted">새 품목을 지급할 때 이 사이즈가 먼저 채워집니다.</p>`;
   show($('uniModal'),true)}
 function closeUni(){show($('uniModal'),false);uniEditing=null}
 async function saveUni(){const ed=uniEditing;if(!ed)return;const btn=$('uniModalSave');btn.disabled=true;
@@ -2431,7 +2500,7 @@ async function saveUni(){const ed=uniEditing;if(!ed)return;const btn=$('uniModal
 async function exportUniform(){
   if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');
   const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet('피복 현황');
-  ws.columns=[{header:'이름',width:10},{header:'회사·묶음',width:14},{header:'부서',width:14},{header:'상의',width:7},{header:'하의',width:7},{header:'신발',width:7},...UNI_ITEMS.map(i=>({header:i,width:10}))];
+  ws.columns=[{header:'이름',width:10},{header:'회사·묶음',width:14},{header:'부서',width:14},{header:'상의',width:7},{header:'하의',width:7},{header:'안전화',width:7},...UNI_ITEMS.map(i=>({header:i,width:10}))];
   const fill={ok:'FFDCFCE7',no:'FFFEE2E2',wt:'FFFEF3C7',hd:'FFE5E7EB'};
   uniPeople().forEach(e=>{const s=uniSizes.get(e.id)||{};const row=ws.addRow([e.name,groupOf(e),e.department||'',s.top_size||'',s.bottom_size||'',s.shoe_size||'',...UNI_ITEMS.map(i=>{const r=uniItems.get(uKey(e.id,i));return r?`${r.size?r.size+' ':''}${r.status}`:''})]);
     UNI_ITEMS.forEach((i,k)=>{const r=uniItems.get(uKey(e.id,i));const c=r?(r.status==='지급'?'ok':r.status==='미지급'?'no':r.status==='보류'?'hd':'wt'):null;if(c)row.getCell(7+k).fill={type:'pattern',pattern:'solid',fgColor:{argb:fill[c]}}})});
@@ -2536,6 +2605,7 @@ $('site').addEventListener('change',syncReferralBox);$('interviewRoute').addEven
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;show($('installBtn'))});$('installBtn').onclick=async()=>{if(deferredPrompt){deferredPrompt.prompt();await deferredPrompt.userChoice;deferredPrompt=null;show($('installBtn'),false)}};
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 initErp();
+initEmpModal();
 initUniform();
 initDeptView();
 initListView();
@@ -3266,7 +3336,7 @@ function ntPaperHtml(d){const b=ntBody(d),f=ntFactory(d.site);let n=3;
 <div class="ntp-meta"><div>발신일자 : <span contenteditable="true">${esc(ntDateK(ntSend()))}</span></div><div>수<i></i>신 : ㈜ 삼우</div><div>제<i></i>목 : <span contenteditable="true">${esc(b.title)}</span></div></div>
 <hr class="ntp-hr">
 <div class="ntp-body"><p>1. 귀 사의 무궁한 발전을 기원합니다.</p><div class="ntp-grp"><p class="ntp-sec">2. ${b.sec?ed(b.sec):esc(f)}</p>${b.items.map((x,k)=>`<p class="ntp-item">(${k+1}) ${ed(x)}</p>`).join('')}</div>${(b.extra||[]).map(x=>`<p>${n++}. ${ed(x)}</p>`).join('')}<p>${n}. 평소 저희 ㈜시온산업에 대한 귀사의 관심과 도움에 대하여 진심으로 감사드립니다.</p></div>
-<hr class="ntp-hr ntp-hr2"><div class="ntp-sign">㈜시온산업</div>`}
+<hr class="ntp-hr ntp-hr2"><div class="ntp-sign"><img src="nt-logo-zion.jpg?v205" alt="(주)시온산업"></div>`}
 function ntOpen(d){ntDoc=d;$('ntPvName').textContent=`${d.site} ${d.name} ${d.kind==='입사'&&d.re?'재입사':NT_KIND_NAME[d.kind]||d.kind} 공문`;show($('ntReWrap'),d.kind==='입사');$('ntRe').checked=!!d.re;$('ntPaper').innerHTML=ntPaperHtml(d);show($('ntPreview'),true);$('ntPreview').scrollIntoView({behavior:'smooth',block:'start'})}
 function ntRow(e,kind){const k=kind==='퇴사'?e.termination_date:e.hire_date,dd=daysUntil(k);
   const badge=dd>0?`<span class="b wt">${dd}일 뒤</span>`:dd===0?'<span class="b wt">오늘</span>':`<span class="b gy">${-dd}일 전</span>`;
@@ -3571,7 +3641,7 @@ const pyFmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
 function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i.toTimeString().slice(0,5):'-'}~${x.io.o?x.io.o.toTimeString().slice(0,5):'-'}`:'가치업 기록 없음';
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
 function renderPayView(){
-  if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);
+  if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);if(!pyG&&gcuAuto('py'))return;
   pySaveUi();show($('pyBody'),!!pyS);if(!pyS)return;autoSaveLater('py');
   pyCompute();const p=pyPref(),R=pyRes;
   let tot=0,same=0,bad=0,open=0;R.rows.forEach(r=>r.g&&r.cells.forEach(x=>{if(!x)return;tot++;if(x.diff.length){bad++;if(!x.pick)open++}else same++}));
@@ -3584,7 +3654,7 @@ function renderPayView(){
   $('pyPair').innerHTML=pyG&&(noG.length||R.extraG.length)?`<div class="py-pair"><b>이름이 안 맞는 사람</b> ${noG.map(r=>`<label>${esc(r.name)} → <select data-pypair="${esc(r.name)}"><option value="">(가치업에 없음)</option>${R.extraG.concat(pyG.get(p.pair?.[r.name])?[]:[]).map(g=>`<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('')}</select></label>`).join('')}${R.extraG.length?`<span class="py-extra">가치업에만: ${R.extraG.map(g=>esc(g.name)).join(', ')}</span>`:''}${p.pair&&Object.keys(p.pair).length?' <button type="button" class="ghost sm" id="pyPairReset">짝 풀기</button>':''}</div>`:'';
   document.querySelectorAll('.py-tabs [data-pytab]').forEach(b=>b.classList.toggle('on',b.dataset.pytab===pyTab));
   const W='일월화수목금토';
-  if(!pyG){$('pyOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 날마다 맞춰봅니다.</div>';return}
+  if(!pyG){$('pyOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 날짜별로 근태를 비교합니다.</div>';return}
   if(pyTab==='grid'){
     const head=pyS.days.map(d=>{const w=new Date(d+'T00:00:00').getDay(),h=R.hol.has(d);return`<th class="${w===0||h?'sun':w===6?'sat':''}">${+d.slice(8)}<small>${W[w]}</small></th>`}).join('');
     $('pyOut').innerHTML=`<p class="py-help">칸 = 가치업 출퇴근으로 계산한 코드 (주1 = 주간 잔업 1, 야1 = 야간 잔업 1, 특7 = 토 특근 7, 휴8 = 일·공휴일 특근 8, 조·정·잔 = 교통비). <span class="py-k ng">빨강</span> 세원 파일과 다름 · <span class="py-k pk">초록</span> 골랐음 · 칸을 누르면 고를 수 있습니다.</p>
@@ -3601,24 +3671,39 @@ function renderPayView(){
       return`<tr class="${x.pick?'done':''}"><td>${+x.d.slice(5,7)}/${+x.d.slice(8)}(${W[w]})</td><td><b>${esc(r.name)}</b></td><td>${x.io?.i?x.io.i.toTimeString().slice(0,5):'-'} ~ ${x.io?.o?x.io.o.toTimeString().slice(0,5):'-'}</td><td>${esc(sv)}</td><td class="${C.none?'':'ng'}">${esc(cv)}<small>${esc(x.diff.filter(f=>f!=='기록').join('·'))} 다름</small></td>
       <td class="py-pick"><button type="button" class="${x.pick==='g'?'on':''}" data-pyp="${esc(x.key)}" data-v="g"${C.none?' disabled':''}>기록대로</button><button type="button" class="${x.pick==='s'?'on':''}" data-pyp="${esc(x.key)}" data-v="s">세원대로</button></td></tr>`}).join('')}</tbody></table></div>`:'<div class="ml-msg">세원 파일과 가치업 기록이 모두 같습니다. 👍</div>'}
   else if(pyTab==='tr'){
-    const rows=pyTrRows();
-    const cell=(k,o)=>{const a=o.c[k],b=o.sd[k],s=o.sf[k];const bad=!o.hwa&&(a!==b||(s!==b&&o.r.sum.조출!=null));return`<td class="${bad?'ng':''}">${a}${a!==b?`<small>세원 ${b}</small>`:''}${s!==b&&o.r.sum.조출!=null?`<small>합계칸 ${s}</small>`:''}</td>`};
+    /* v196: 이름순(세원 파일 순서) 말고 입사일순, 화성은 뒤 — 최종본 도급비와 같은 순서 (사용자 12-03) */
+    const hd=o=>pyEmp(o.r.name)?.hire_date||'9999',rows=pyTrRows().sort((a,b)=>(+a.hwa)-(+b.hwa)||hd(a).localeCompare(hd(b)));
+    /* v195: 빨강은 아직 안 고른 교통비 차이가 있을 때만. 다 골랐으면 초록(세원 원래 숫자는 작게), 세원 파일 합계칸이 날짜 칸과 다르면 주황 글자만 */
+    const op=(o,k)=>o.r.cells.filter(x=>x&&!x.pick&&x.diff.includes('교통비')&&x.c.tr.includes(k)!==x.st.includes(k)).length;
+    const cell=(k,o)=>{const a=o.c[k],b=o.sd[k],s=o.sf[k],n=o.hwa?0:op(o,k),sm=!o.hwa&&s!==b&&o.r.sum.조출!=null;return`<td class="${n?'ng':!o.hwa&&a!==b?'pk':''}"${n?` title="안 고른 날 ${n}일"`:''}>${a}${a!==b?`<small>세원 ${b}</small>`:''}${sm?`<small class="tr-sm">세원 합계칸 ${s}</small>`:''}</td>`};
     const T=rows.reduce((a,o)=>(a.m+=o.money,a.n+=o.amt,a),{m:0,n:0});
     $('pyOut').innerHTML=`<p class="py-help">맞춘 결과(고른 것 반영)로 센 횟수입니다. 조기·잔업교통비 5,000원, 정시교통비 2,000원. 야간교통비는 평일 야간을 다 한 주마다 100,000원(AB 50,000 + AC 50,000). 한 주는 평일이 3일 이상 들어 있는 달에 셉니다(예: 9/28~30 주는 9월). 공휴일·연차는 빼고 봅니다. 주 칸: ● 야간 ○ 주간 – 공휴일·연차·유급 · 안 나옴. 주간이 하루도 없으면 1주(무급이 껴도). <span class="pt">주황</span> = 주간 섞임·주 중간 퇴사 주 → 야간 1일 20,000. ⚠ = 유급이 3일 이상 낀 주(여름휴가 등): 10만으로 넣어 두었으니 확인하세요. AC 칸에는 조·정·잔 금액도 더합니다.</p>
     <div class="py-bar"><span>교통비 합계 <b>${T.m.toLocaleString()}원</b> · 야간교통비 합계 <b>${T.n.toLocaleString()}원</b></span><button type="button" class="primary sm" id="pyTrX">교통비 엑셀 받기</button></div>
-    <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 세원 파일과 다름)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주<br><small>+ 일할</small></th><th colspan="2">도급비 칸</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB 교통비<br><small>야간 반</small></th><th>AC 교통비<br><small>야간 반+조정잔</small></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b>${o.hwa?'<small>화성 · 교통비 없음</small>':''}</td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.chk?'pt':w.ok?'ok':w.part?'pt':''}" title="${esc(w.k)} 주${w.part?` · ${w.why}: 야간 ${w.n}일 × 20,000`:''}">${w.a.map(v=>v==='n'?'●':v==='h'||v==='l'?'–':v==='-'?'·':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주${o.wk.filter(w=>w.part).map(w=>`<small class="pt">+ 일할 ${w.n}일 (${esc(w.why)})</small>`).join('')}${o.wk.filter(w=>w.chk).map(w=>`<small class="pt">⚠ ${+w.k.slice(5,7)}/${+w.k.slice(8)} 주 유급 ${w.lv}일 — 여름휴가면 확인 (일할 시 ${(w.n*20000).toLocaleString()}원)</small>`).join('')}</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
+    <div class="py-wrap"><table class="py-list py-tr"><thead><tr><th rowspan="2">이름</th><th colspan="3">횟수 (빨강 = 안 고른 차이 · 초록 = 골랐음)</th><th rowspan="2">조·정·잔<br>금액</th><th rowspan="2">주별 야간</th><th rowspan="2">만근 주<br><small>+ 일할</small></th><th colspan="2">도급비 칸</th></tr><tr><th>조기</th><th>정시</th><th>잔업</th><th>AB 교통비<br><small>야간 반</small></th><th>AC 교통비<br><small>야간 반+조정잔</small></th></tr></thead><tbody>${rows.map(o=>`<tr><td><b>${esc(o.r.name)}</b>${o.hwa?'<small>화성 · 교통비 없음</small>':''}</td>${cell('조',o)}${cell('정',o)}${cell('잔',o)}<td>${o.money.toLocaleString()}</td><td class="py-wk">${o.wk.map(w=>`<span class="${w.chk?'pt':w.ok?'ok':w.part?'pt':''}" title="${esc(w.k)} 주${w.part?` · ${w.why}: 야간 ${w.n}일 × 20,000`:''}">${w.a.map(v=>v==='n'?'●':v==='h'||v==='l'?'–':v==='-'?'·':'○').join('')}</span>`).join(' ')}</td><td>${o.nw}주${o.wk.filter(w=>w.part).map(w=>`<small class="pt">+ 일할 ${w.n}일 (${esc(w.why)})</small>`).join('')}${o.wk.filter(w=>w.chk).map(w=>`<small class="pt">⚠ ${+w.k.slice(5,7)}/${+w.k.slice(8)} 주 유급 ${w.lv}일 — 여름휴가면 확인 (일할 시 ${(w.n*20000).toLocaleString()}원)</small>`).join('')}</td><td>${o.ab.toLocaleString()}</td><td>${o.ac.toLocaleString()}</td></tr>`).join('')}</tbody></table></div>`;
     pyRes.tr=rows}
   else if(pyTab==='sl')pySlipRender();
   else if(pyTab==='rt')pyRtRender();
   else pyDgRender()}
 async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 불러오지 못했습니다.');const wb=new ExcelJS.Workbook(),W='일월화수목금토',ym=pyS.from.slice(0,7).replace('-','');
-  if(kind==='list'){const ws=wb.addWorksheet('다른 날');ws.addRow(['날짜','이름','출근','퇴근','다른 칸','세원 잔업','세원 특근','세원 특잔','세원 심야','세원 공제','세원 교통비','기록 잔업','기록 특근','기록 특잔','기록 심야','기록 공제','기록 교통비','고른 것']);
-    pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;const t=d=>d?d.toTimeString().slice(0,5):'';ws.addRow([`${x.d}(${W[new Date(x.d+'T00:00:00').getDay()]})`,r.name,t(x.io?.i),t(x.io?.o),x.diff.join(','),...PY_F.map(f=>x.s[f]||0),x.st.join('/'),...PY_F.map(f=>x.c[f]||0),x.c.none?x.c.code:x.c.tr.join('/'),x.pick==='g'?'기록대로':x.pick==='s'?'세원대로':''])}))
-    ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=11)}
+  if(kind==='list'){/* v198: 「목록 엑셀 받기」 = 비교 엑셀. 줄마다 세원 기록·가치업 기록·서로 다른 점·고른 것을 글로 (사용자 12-03) */
+    const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:c}}),thin={style:'thin',color:{argb:'FF999999'}},B={top:thin,left:thin,bottom:thin,right:thin},t=d=>d?d.toTimeString().slice(0,5):'',trS=a=>(a||[]).join('/');
+    const ws=wb.addWorksheet('다른 날 비교',{views:[{state:'frozen',ySplit:2}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+    ws.addRow([`${pyS.from} ~ ${pyS.to} 세원 파일과 가치업 기록이 다른 날 · 노란 줄 = 가치업 기록대로 고름, 흰 줄 = 세원대로 고름, 분홍 줄 = 아직 안 고름(세원 값 씀)`]).font={italic:true,color:{argb:'FF64748B'}};
+    const hr=ws.addRow(['날짜','이름','가치업 출퇴근','세원 기록','가치업 기록 (출퇴근으로 계산)','서로 다른 점','고른 것']);hr.font={bold:true};hr.eachCell(c=>{c.fill=fill('FFD9E1F2');c.border=B;c.alignment={vertical:'middle',horizontal:'center'}});
+    let n=0;pyRes.rows.forEach(r=>r.cells.forEach(x=>{if(!x||!x.diff.length)return;n++;const S=x.s,C=x.c,w=new Date(x.d+'T00:00:00').getDay();
+      const sv=[...PY_F.filter(f=>S[f]).map(f=>`${f} ${S[f]}`),x.st.length?'교통비 '+trS(x.st):'',S.근태?'근태 '+S.근태:''].filter(Boolean).join(', ')||'없음';
+      const cv=C.none?`${C.code}`:([...PY_F.filter(f=>C[f]).map(f=>`${f} ${C[f]}`),C.tr.length?'교통비 '+trS(C.tr):''].filter(Boolean).join(', ')||'없음');
+      const df=x.diff.map(f=>f==='교통비'?`교통비: 세원 ${trS(x.st)||'없음'} / 가치업 ${trS(C.tr)||'없음'}`:f==='기록'?`세원에만 있음 (가치업 ${C.code||'기록 없음'})`:`${f}: 세원 ${S[f]||0} / 가치업 ${C[f]||0}`).join('\n');
+      const pk=x.pick==='g'?'가치업 기록대로':x.pick==='s'?'세원대로':'안 고름 (세원 값 씀)';
+      const row=ws.addRow([`${+x.d.slice(5,7)}/${+x.d.slice(8)}(${W[w]})`,r.name,x.io?.i||x.io?.o?`${t(x.io?.i)||'-'} ~ ${t(x.io?.o)||'-'}`:'기록 없음',sv,cv,df,pk]);
+      row.eachCell({includeEmpty:true},(c,k)=>{c.border=B;c.alignment={vertical:'middle',wrapText:true,horizontal:k<=3||k===7?'center':'left'};if(x.pick!=='s')c.fill=fill(x.pick==='g'?'FFFFF2CC':'FFFDE2E2')});
+      row.getCell(6).font={color:{argb:'FFC00000'}};row.getCell(7).font={bold:true}}));
+    if(!n)ws.addRow(['','세원 파일과 가치업 기록이 모두 같습니다.']);
+    [11,10,15,30,30,34,18].forEach((v,k)=>ws.getColumn(k+1).width=v)}
   else{renderPayView();const ws=wb.addWorksheet('교통비');ws.addRow(['이름','조기','정시','잔업','조·정·잔 금액','야간 만근 주','AB 교통비(야간 반)','AC 교통비(야간 반+조정잔)','일할한 주']);(pyRes.tr||[]).forEach(o=>ws.addRow([o.r.name,o.c.조,o.c.정,o.c.잔,o.money,o.nw,o.ab,o.ac,[...o.wk.filter(w=>w.part).map(w=>`${w.k} 주 ${w.why} 야간 ${w.n}일`),...o.wk.filter(w=>w.chk).map(w=>`${w.k} 주 유급 ${w.lv}일 확인`)].join(', ')]));ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=13)}
-  const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'가치업 맞춰보기':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+  const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'다른 날 비교':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 async function pyLoadS(f){if(!f)return;pyMsg('세원 파일을 읽는 중…');try{pyS=pyParseS(await pyRows(f));pyS.file=f.name;$('pyNameS').textContent=`✓ ${f.name} · ${pyS.ppl.length}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
-async function pyLoadG(files){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');try{const m=pyG||new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');pyG=m;$('pyNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
+async function pyLoadG(files,shared){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');try{if(!shared)gcuAdd(files,'세원','py');const all=files;files=await gcuPick(files,'py');if(!files.length)throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})에 세원 사람이 없습니다. 삼우·대한전선 화면에 들어가면 그 파일을 자동으로 씁니다.`);const m=pyG||new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');pyG=m;$('pyNameG').textContent=shared?gcuLabel(files,m.size):`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`+gcuOther(all,files);pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
 $('pyFileS').onchange=e=>{pyLoadS(e.target.files[0]);e.target.value=''};
 $('pyFileG').onchange=e=>{pyLoadG(e.target.files);e.target.value=''};
 ['pyDropS','pyDropG'].forEach(id=>{const el=$(id);el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');id==='pyDropS'?pyLoadS(e.dataTransfer.files[0]):pyLoadG(e.dataTransfer.files)})});
@@ -3841,6 +3926,9 @@ async function pyDgExcel(){await pyZipLib();
   const WS={},open=async n=>WS[n]||(WS[n]=new PyXS(await zip.file(path[n]).async('string'))),save=()=>{};
   // v114: 서식 바꾸기 — 빨간 글씨는 검정(원본 서식이 빨강이라 헷갈림, 사용자 12-01), 「다른 날 목록」에 뜬 날은 노란 바탕
   const SD=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml'),SN=SD.documentElement.namespaceURI,sq=(p,t)=>p.getElementsByTagNameNS(SN,t)[0];
+  /* v196: 조건부 서식 글씨 크기 빼기 (209시간 아닌 사람 I칸이 11pt로 커지던 것, 사용자 12-03). 색은 그대로 */
+  /* v199: 크기뿐 아니라 글꼴(돋움)도 빼서 칸 원래 글꼴(굴림체 8) 그대로, 빨강만 (v196 뒤 40.0이 작아 보인 것, 사용자 12-03) */
+  {const dx=sq(SD,'dxfs');if(dx)['sz','name','charset','family','scheme'].forEach(t=>[...dx.getElementsByTagNameNS(SN,t)].forEach(e=>{if(e.parentNode.localName==='font')e.parentNode.removeChild(e)}))}
   const fontsE=sq(SD,'fonts'),fillsE=sq(SD,'fills'),xfsE=sq(SD,'cellXfs'),fontL=()=>[...fontsE.children],xfL=()=>[...xfsE.children];
   const isRed=fi=>{const c=fontL()[fi]?.getElementsByTagNameNS(SN,'color')[0];return!!c&&(/^FF(FF0000|C00000)$/i.test(c.getAttribute('rgb')||'')||c.getAttribute('indexed')==='10')};
   const addX=(s,ch)=>{const x=xfL()[+s||0].cloneNode(true);ch(x);xfsE.appendChild(x);xfsE.setAttribute('count',xfsE.children.length);return String(xfsE.children.length-1)};
@@ -3893,6 +3981,8 @@ async function pyDgExcel(){await pyZipLib();
   for(let k=0;k<6;k++){const R=75+k,x=ret[k];['B','C','D','E','F','G','AW'].forEach(c=>q.clear(c+R));q.set('A'+R,k+1);if(!x)continue;const e=pyEmp(x.name||'');
     q.set('B'+R,e?.department||'');q.set('C'+R,x.name||'');q.set('D'+R,e?.gender||'');q.set('E'+R,yy(e?.hire_date));q.set('F'+R,yy(e?.termination_date));q.set('G'+R,+e?.hourly_wage||'');q.set('AW'+R,+x.amt||0);retT+=+x.amt||0}
   blackRows(q,8,81,xlIdx('AW'));
+  /* v199: 결근·무휴(J)·지각·조퇴(M)도 0보다 크면 빨강 — 209시간 아닌 I칸과 같은 조건부 서식 (사용자 12-03 「지각도 빨간표시」) */
+  {const cf=q.d.getElementsByTagNameNS(q.ns,'conditionalFormatting')[0];if(cf)['J','M'].forEach((c,k)=>{const n=cf.cloneNode(true),rl=n.getElementsByTagNameNS(q.ns,'cfRule')[0],fm=n.getElementsByTagNameNS(q.ns,'formula')[0];n.setAttribute('sqref',`${c}8:${c}67`);rl.setAttribute('priority',String(3+k));fm.textContent=`AND($C8<>"",ISNUMBER(${c}8),${c}8>0)`;cf.parentNode.insertBefore(n,cf.nextSibling)})}
   q.val('AW81',retT);const tot=sum('AW')+retT;q.val('AW83',tot);q.val('AW84',tot*0.1);q.val('AW85',tot*1.1);
   save('청구내역서(생산직)',q);
   const dl=await open('일용직근태현황');for(let r=4;r<=13;r++)['A','B','C','D'].forEach(c=>dl.clear(c+r));
@@ -3908,7 +3998,7 @@ async function pyDgExcel(){await pyZipLib();
   // 수식 값 미리 계산 → 다시 계산 안 하는 보기에서도 합계가 보이게
   for(const n of Object.keys(path))await open(n);
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err);
-  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));
+  Object.entries(WS).forEach(([n,x])=>zip.file(path[n],/^근태표/.test(n)?xlZoomXml(x.xml(),55):x.xml())); // v196: 근태표는 늘 55%
   zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD));
   const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${Y}년 ${MM}월 도급비(생산직)-(주)가나안산업.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
@@ -4001,7 +4091,7 @@ function pySaveUi(){const sel=$('pySaved');if(!sel)return;if(pySaved===null){pyL
   sel.innerHTML=`<option value="">${pySaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+pySaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(f(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
   if(cur&&pySaved.some(x=>x.ym===cur))sel.value=cur;
   $('pySave').disabled=!pyS||!!pySavedErr;$('pySave').textContent=ym?`${+ym.slice(5)}월 중간저장`:'이 달 중간저장';$('pyLoadSaved').disabled=!pySaved.length;
-  if(pySavedErr)pySaveMsg(pySavedErr,'bad')}
+  mbRender('py',pySaved,ym);if(pySavedErr)pySaveMsg(pySavedErr,'bad')}
 function pyPrefOf(ym,from){const p=pyPref(),dec={};Object.entries(p.dec||{}).forEach(([k,v])=>{if(k.startsWith(from+'|'))dec[k]=v});
   return{dec,pair:p.pair||{},hol:p.hol||null,jung:p.jung||'',per:p.per||{},mon:(p.mon||{})[ym]||{}}}
 function pyNoAccount(g){if(!g?.raw)return; // 가치업 원본 줄에서 계좌 칸 비우기
@@ -4014,8 +4104,8 @@ async function pySaveMonth(auto){if(!pyS)return;const ym=pyYm(),key=PY_SITE+'|'+
   try{const {error}=await sb.from('erp_pay_months').upsert({site:PY_SITE,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
     AUTO.own.add(key);AUTO.sig[key]=sig;pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){pySaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('pySave').disabled=false}}
-async function pyLoadMonth(){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
-  if(pyS&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
+async function pyLoadMonth(skip){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
+  if(pyS&&!skip&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   pySaveMsg('불러오는 중…');
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',PY_SITE).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
     const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;AUTO.own.add(PY_SITE+'|'+ym);
@@ -4165,9 +4255,15 @@ async function swMakeBook(plant,ym){await pyZipLib();const dh=swIsDh(plant);cons
     for(let i=0;i<cap;i++){const pp=ppl[i],r=8+i;if(!pp)break;if(pp.dept)bx.set('B'+r,pp.dept);bx.set('C'+r,pp.name);if(pp.gender)bx.set('D'+r,pp.gender);if(pp.hire)bx.set('E'+r,swYYMMDD(pp.hire));if(pp.end)bx.set('F'+r,swYYMMDD(pp.end));if(pp.wage)bx.set('G'+r,+pp.wage);
       const sn=`'${names[Math.floor(i/10)]}'`,pr=7+(i%10)*8,a=`${sn}!AN${pr+2}+${sn}!AN${pr+3}`,newM=pp.hire&&pp.hire>=mS,ret=pp.end&&pp.end<=mE;
       // 근태표 합계 칸을 그 사람 자리에서 바로 가져옴 (틀 수식은 시트마다 찾는 범위가 달라 근태표3 사람이 0이 되던 것)
-      const ap=k=>`IF(${sn}!AP${pr+k}=0,"",${sn}!AP${pr+k})`;bx.set('I'+r,'',`(${sn}!AN${pr}+${sn}!AN${pr+1}+${sn}!AN${pr+4})*8`);bx.set('M'+r,'',ap(6));bx.set('N'+r,'',ap(2));bx.set('O'+r,'',ap(3));bx.set('P'+r,'',ap(4));bx.set('Q'+r,'',ap(5));
+      const ap=k=>`IF(${sn}!AP${pr+k}=0,"",${sn}!AP${pr+k})`;
+      /* v200: I·M~Q는 실제 파일(틀) 수식 그대로 둠 (사용자 12-04 「왜 니맘대로 바꿔」). 틀 수식이 그 사람 근태표 시트를 안 찾는 칸(2공장 근태표2·3 사람, 손으로 친 =24*8 줄)만
+         8행 파일 수식을 그 줄로 옮기거나, 그래도 못 찾으면 그 사람 근태표 칸을 바로 가리킴 */
+      const shN=names[Math.floor(i/10)],shRe=new RegExp(`(^|[^가-힣\\w'])('${shN.replace(/[()]/g,'\\$&')}'|${shN.replace(/[()]/g,'\\$&')})!`),fOf=ref=>{const c=bx.cell(ref);return[...c.children].find(k=>k.localName==='f')?.textContent||''};
+      const keepF=(col,direct)=>{const t=fOf(col+r);if(t&&shRe.test(t))return;if(!/근태표/.test(t)){const t8=fOf(col+'8');if(t8&&shRe.test(t8)){bx.set(col+r,'',t8.replace(/(?<![A-Z$])C8(?!\d)/g,'C'+r));return}}bx.set(col+r,'',direct)};
+      keepF('I',`(${sn}!AN${pr}+${sn}!AN${pr+1}+${sn}!AN${pr+4})*8`);keepF('M',ap(6));keepF('N',ap(2));keepF('O',ap(3));keepF('P',ap(4));keepF('Q',ap(5));
       const q=`COUNTIF(${sn}!H${pr}:AL${pr},"~?")`;bx.set('J'+r,'',`IF(${a}+${q}=0,"",${a}+${q})`); // 「?」(빠진 날)도 결근·무급으로 셈 — 엑셀에서 고치면 다시 계산됨
-      if(pp.dorm&&!ret)bx.set('AD'+r,'',`INT(100000/${MHr}*I${r})`);
+      /* v200: 기숙사비 = 실제 파일대로 (26년 10월 1공장 파일: 결근 없으면 숫자 100000, 결근 있으면 =INT(100000/208*I)). 208 자리는 그 달 만근시간 숫자. 엑셀 받을 때 swBillToFile이 파일처럼 숫자/수식으로 바꿈 */
+      if(pp.dorm&&!ret)bx.set('AD'+r,'',newM?`INT(100000/${MH}*I${r})`:`IF(J${r}="",100000,INT(100000/${MH}*I${r}))`);
       const bon=bonus&&pp.kor&&pp.hire&&dgAddM(pp.hire,3)<=mE?`INT(G${r}*209*${bonus*100}%)`:'';
       if(pp.kor){/* v156: 한국인 상여는 입사 3개월 지난 달부터 (바탕화면 파일: 25-11-03 입사 → 26년 2월부터, 사용자 12-02) */if(!ret&&(!pp.hire||dgAddM(pp.hire,3)<=mE))bx.set('AE'+r,'',`G${r}*209/12`)}else if(!newM&&!ret)bx.set('AE'+r,'',`IF(J${r}="",G${r}*8,"")`);
       if(pp.aa)bx.set('AA'+r,pp.aa);if(pp.ac)bx.set('AC'+r,pp.ac);if(pp.h)bx.set('H'+r,pp.h);
@@ -4592,7 +4688,18 @@ async function xlZoomZip(zip){const{path}=await swPaths(zip);for(const[n,f]of Ob
     if(val===''||val==null)x.clear(ref);else x.set(ref,val);if(i===0&&val==='?'){const c=x.cell(ref);c.setAttribute('s',toNoFill(c.getAttribute('s')))}})});
   {const Y=+swB.ym.slice(0,4),M=+swB.ym.slice(5),last=new Date(Y,M,0).getDate();swB.sheets.forEach(sh=>{const x=WS[sh.name],c1=sh.cols.get(1);if(x&&c1!=null&&last<31)x.hideCols(c1+1+last,c1+31)})} // v127: 30일·31일 없는 달은 빈 날짜 열 숨김
   const sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),cr=pyXlCalc(WS,sst);if(cr.err)console.warn('수식 계산 못 한 칸',cr.err,cr.errs);return{zip,path,WS,SD,sst,cr}}
-async function swExport(){if(!swB||!swRes)return;const{zip,path,WS,SD,cr}=await swCalcWS();
+/* v200: 받는 엑셀 청구내역서를 실제 파일처럼 — 파일은 J 결근무휴·AE 외국인 만근수당을 손으로 친 숫자, AD 기숙사비는 결근 없으면 숫자 100000·있으면 =INT(100000/208*I)
+   (26년 10월 1공장 파일 13행 미카일2·21행 박알레라). ERP가 계산한 값을 숫자로 넣음. 한국인 만근수당 =G*209/12는 파일도 수식이라 그대로 */
+function swBillToFile(WS,path){if(!swB||swB.dh)return;const x=WS['청구내역서(생산직)'];if(!x)return;
+  const fOf=ref=>{const c=x.cell(ref);return[...c.children].find(k=>k.localName==='f')?.textContent||''},vOf=ref=>{const c=x.cell(ref),v=[...c.children].find(k=>k.localName==='v');if(!v)return'';const t=c.getAttribute('t');if(t==='str'||t==='e')return v.textContent;return v.textContent===''?'':+v.textContent};
+  const mh=swNum(vOf(swB.plant==='2'?'Y2':'AE2'))||208,ym=swB.ym,yymm=ym?ym.slice(2,4)+'.'+ym.slice(5,7):'';
+  for(let r=8;r<=200;r++){const nm=String(vOf('C'+r)||x.cell('C'+r).textContent||'').trim();if(/^합\s*계|^계$/.test(nm))break;if(!nm)continue;
+    const jf=fOf('J'+r);if(/COUNTIF/.test(jf)){const v=vOf('J'+r);if(v===''||v===0)x.clear('J'+r);else x.set('J'+r,+v)}
+    const j=vOf('J'+r),noAbs=j===''||j===0;
+    const ae=fOf('AE'+r);if(/^IF\(J\d+="",G\d+\*8,""\)$/.test(ae)){const v=vOf('AE'+r);if(v===''||v==null)x.clear('AE'+r);else x.set('AE'+r,+v)}
+    const ad=fOf('AD'+r);if(/^(IF\(J\d+="",100000,)?INT\(100000\//.test(ad)){const hire=String(vOf('E'+r)||x.cell('E'+r).textContent||'').trim(),newM=!!yymm&&hire.startsWith(yymm);
+      if(noAbs&&!newM)x.set('AD'+r,100000);else{const I=swNum(vOf('I'+r));x.set('AD'+r,Math.floor(100000/mh*I),`INT(100000/${mh}*I${r})`)}}}}
+async function swExport(){if(!swB||!swRes)return;const{zip,path,WS,SD,cr}=await swCalcWS();swBillToFile(WS,path);
   Object.entries(WS).forEach(([n,x])=>zip.file(path[n],x.xml()));zip.file('xl/styles.xml',new XMLSerializer().serializeToString(SD.d));
   let wbx=await zip.file('xl/workbook.xml').async('string');wbx=/<calcPr\b/.test(wbx)?wbx.replace(/<calcPr\b([^>]*?)\s*(\/?)>/,(m,a,sl)=>`<calcPr${a.replace(/\sfullCalcOnLoad="[^"]*"/,'')} fullCalcOnLoad="1"${sl?'/':''}>`):wbx.replace('</workbook>','<calcPr fullCalcOnLoad="1"/></workbook>');zip.file('xl/workbook.xml',wbx);
   zip.remove('xl/calcChain.xml');let ct=await zip.file('[Content_Types].xml').async('string');ct=ct.replace(/<Override [^>]*PartName="\/xl\/calcChain\.xml"[^>]*\/>/,'');zip.file('[Content_Types].xml',ct);
@@ -4616,7 +4723,7 @@ function swWarnHtml(w){const i=w.indexOf(': ');if(i<0)return`<div class="sw-wl">
   const nd=items.map(x=>x.match(/^(.+?)\s+(\d{1,2}\/\d{1,2}(?:\([^)]*\))?)$/));
   if(nd.every(Boolean)){const g=new Map();nd.forEach(m=>{if(!g.has(m[1]))g.set(m[1],[]);g.get(m[1]).push(m[2])});return`<div class="sw-wl"><b>${esc(head)}</b><ul class="sw-wu">${[...g].map(([n,ds])=>`<li><b>${esc(n)}</b> ${esc(ds.join(', '))}${ds.length>1?` <small>(${ds.length}일)</small>`:''}</li>`).join('')}</ul></div>`}
   return`<div class="sw-wl"><b>${esc(head)}</b><ul class="sw-wu">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}
-let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;showErpView('swView');{/* v166: 이미 올린 PDF도 한 번은 자동 넣기 확인 */const D=swB&&!swpBusy&&(swPref().pdf||{})[swB.plant+'|'+swB.ym],k=D?swB.plant+'|'+swB.ym+'|'+D.at+'|'+(swB.gen?1:0):'';if(k&&k!==swpAutoK){swpAutoK=k;setTimeout(()=>swpAutoAdd(),0)}}show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl));show($('swDg'),!swIsDh(pl));show($('swDgImpL'),!swIsDh(pl))}$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":""/* v160: 삼우 설명 글은 뺌 (사용자 12-02) */;D.classList.toggle("hidden",!swIsDh(pl))}}{const b=$("swDropB")?.querySelector("b");if(b)b.textContent=swIsDh(pl)?"① 이 달 근태내역서 (있으면)":"① 이달의 삼우 근태파일 PDF"}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}show($('swBody'),!!swB);if(!swB)return;
+let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;showErpView('swView');{/* v166: 이미 올린 PDF도 한 번은 자동 넣기 확인 */const D=swB&&!swpBusy&&(swPref().pdf||{})[swB.plant+'|'+swB.ym],k=D?swB.plant+'|'+swB.ym+'|'+D.at+'|'+(swB.gen?1:0):'';if(k&&k!==swpAutoK){swpAutoK=k;setTimeout(()=>swpAutoAdd(),0)}}show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl));show($('swDg'),!swIsDh(pl));show($('swDgImpL'),!swIsDh(pl))}$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":""/* v160: 삼우 설명 글은 뺌 (사용자 12-02) */;D.classList.toggle("hidden",!swIsDh(pl))}}/* v194: 대한전선은 비교할 근태 파일 없이 가치업 기록으로만 함 → ① 칸 숨김 (사용자 12-03) */{const dB=$("swDropB"),b=dB?.querySelector("b");if(b)b.textContent="① 이달의 삼우 근태파일 PDF";if(dB){dB.classList.toggle("hidden",swIsDh(pl));dB.parentElement.classList.toggle("one",swIsDh(pl))}const g=$("swDropG")?.querySelector("b");if(g&&g.firstChild&&g.firstChild.nodeType===3)g.firstChild.textContent=swIsDh(pl)?"가치업 근무기록 ":"② 가치업 근무기록 "}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}if(!swG&&gcuAuto('sw'))return;show($('swBody'),!!swB);if(!swB)return;
   swRes=swCompute();if(!swB.dh&&((swPref().pdfRepick||{})[swB.plant+'|'+swB.ym]||[]).length)swpCompare(swRes);const R=swRes,W='일월화수목금토',p=swPref();
   $('swMonth').value=swB.ym;
   const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
@@ -4634,7 +4741,7 @@ let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;sh
     (Object.keys(p.pair||{}).some(k=>k.startsWith(swB.plant+'|'))?`<p class="py-help">이름 짝: ${Object.entries(p.pair).filter(([k,v])=>k.startsWith(swB.plant+'|')&&swG?.has(v)).map(([k,v])=>`${esc(k.split('|')[2])} ← ${esc(swG.get(v).name)}`).join(', ')||'-'} <button type="button" class="ghost sm" id="swPairReset">짝 풀기</button></p>`:'');
   if(!swG){$('swOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 근태표를 채웁니다.</div>';return}
   const open=R.diffs.filter(x=>!x.pick).length;
-  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button>${swB.gen&&!swB.dh?`<button type="button" data-swtab="set" class="${swTab==='set'?'on':''}">사람별 수당</button>`:''}${R.diffs.length||swTab==='list'?`<button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">파일과 다른 날 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button>`:''}<button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">${swB.dh?'기록 없는 날':'「?」 빠진 날'} <b class="${R.q.filter(x=>!x.pick).length?'ng':'ok'}">${swB.dh?R.q.filter(x=>!x.pick).length+'/'+R.q.length:R.q.length}</b></button>${swB.dh?'':(()=>{const C=swpCompare(R),o=C?C.rows.filter(x=>!x.pick).length:0;return`<button type="button" data-swtab="pdf" class="${swTab==='pdf'?'on':''}">삼우 PDF 비교${C?` <b class="${o?'ng':'ok'}">${o}/${C.rows.length}</b>`:''}</button>`})()}${swB.dh?'':[['slip','공제·명세서']].map(([t,l])=>`<button type="button" data-swtab="${t}" class="${swTab===t?'on':''}">${l}</button>`).join('')}`;
+  $('swTabs').innerHTML=`<button type="button" data-swtab="grid" class="${swTab==='grid'?'on':''}">근태표 보기</button>${swB.gen&&!swB.dh?`<button type="button" data-swtab="set" class="${swTab==='set'?'on':''}">사람별 수당</button>`:''}${R.diffs.length||swTab==='list'?`<button type="button" data-swtab="list" class="${swTab==='list'?'on':''}">파일과 다른 날 <b class="${open?'ng':'ok'}">${R.diffs.length?open+'/'+R.diffs.length:'0'}</b></button>`:''}<button type="button" data-swtab="q" class="${swTab==='q'?'on':''}">${swB.dh?'기록 없는 날':'「?」 빠진 날'} <b class="${R.q.filter(x=>!x.pick).length?'ng':'ok'}">${swB.dh?R.q.filter(x=>!x.pick).length+'/'+R.q.length:R.q.length}</b></button>${swB.dh?'':(()=>{const C=swpCompare(R),o=C?C.rows.filter(x=>!x.pick).length:0;return`<button type="button" data-swtab="pdf" class="${swTab==='pdf'?'on':''}">삼우 PDF 비교${C?` <b class="${o?'ng':'ok'}">${o}/${C.rows.length}</b>`:''}</button>`})()}${swB.dh?'':[['slip','공제·명세서'],['bill','도급비/청구내역서']].map(([t,l])=>`<button type="button" data-swtab="${t}" class="${swTab===t?'on':''}">${l}</button>`).join('')}`;
   const io=x=>x?`${x.rec.i.toTimeString().slice(0,5)}~${x.rec.o.toTimeString().slice(0,5)}`:'',lab=L=>`${esc(L.a)}${L.n.length?' '+L.n.join(' '):''}`||'(빈칸)';
   if(swTab==='set'&&swB.dh)swTab='grid';if(swTab==='set'&&swB.gen){const P=swB.genPeople;
     $('swOut').innerHTML=`<p class="py-help">청구내역서 수당 규칙 (5~10월 파일에서 찾음): <b>기숙사비</b> 10만÷만근시간×근무시간 (만근시간=(그 달 날수−토요일 수)×8, 예 2월 192·7월 216·보통 208), 그 달 퇴사는 없음. <b>설·추석 상여</b> 한국인·입사 3개월 이상 시급×209×45%·35% (2공장 설·추석상여 칸, 1공장 성과수당 칸). <b>만근수당</b> 한국인은 시급×209÷12 매달, 외국인은 결근·무급 없을 때 시급×8 (그 달 입사·퇴사는 없음). 나이프·우수수당·직책시급은 사람마다 정해진 금액이라 여기 적어 두면 다음 달에도 그대로 씁니다 (이 기기에 저장).</p>
@@ -4671,7 +4778,7 @@ let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;sh
 // v141: ①칸에 삼우 스캔 PDF를 올려도 됨 → 「삼우 PDF 비교」로 (근태표가 아직 없으면 가치업으로 만든 뒤 읽음)
 let swpPending=null;
 async function swLoadBookUi(f){if(!f)return;if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){const pl=swPlantNow();if(swIsDh(pl)){swMsg('대한전선은 PDF 비교가 없습니다. 근태내역서 엑셀을 올려 주세요.',true);return}swTab='pdf';if(swB&&!swGenBusy){swpUpload(f);return}swpPending=f;if(swG){swMsg('근태표를 만든 뒤 삼우 PDF를 읽습니다…');swGen()}else swMsg('삼우 PDF를 받았습니다. ② 가치업 근무기록을 넣으면 근태표를 만든 뒤 바로 PDF와 맞춰 봅니다.');return}swMsg('삼우 파일을 읽는 중…');try{const old=swB;swB=await swLoadBook(f);if(old&&old.plant&&old.plant!==swB.plant)swBy[old.plant]=old;if(swB.dh&&currentTab==='대한근태'&&(swB.plant==='c'||swB.plant==='p')){dhTeamSel=swB.plant;try{localStorage.setItem('erp_dh_team',dhTeamSel)}catch(e){}}swB.label=`✓ ${f.name} · ${swB.sheets.reduce((a,s)=>a+s.emps.filter(e=>e.name).length,0)}명`;$('swNameB').textContent=swB.label;swMsg('');{const tb=(swB.dh?'대한근태':'삼우근태')+swB.plant;if(swB.plant&&swB.plant!==swPlantNow()&&$('tabs').querySelector(`button[data-site="${tb}"]`)&&!$('tabs').querySelector(`button[data-site="${tb}"]`).classList.contains('hidden')){goTab(tb);return}}}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
-async function swLoadGUi(files){files=[...(files||[])];if(!files.length)return;swMsg('가치업 기록을 읽는 중…');try{const m=swG||new Map();let n=0;for(const f of files)n+=await swLoadG([f],m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');swG=m;$('swNameG').textContent=`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`;swMsg('')}catch(e){swMsg(e.message||String(e),true)}if(swG&&(!swB||swB.gen)){await swGen(swB?.gen?swB.ym:'');return}renderSwView()}
+async function swLoadGUi(files,shared){files=[...(files||[])];if(!files.length)return;swMsg('가치업 기록을 읽는 중…');try{if(!shared)gcuAdd(files,swIsDh(swPlantNow())?'대한전선':`삼우${swPlantNow()}공장`,'sw');const all=files;files=await gcuPick(files,'sw');if(!files.length)throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})은 세원 파일입니다. 세원 화면에 들어가면 자동으로 씁니다.`);const m=swG||new Map();let n=0;for(const f of files)n+=await swLoadG([f],m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');swG=m;$('swNameG').textContent=shared?gcuLabel(files,m.size):`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`+gcuOther(all,files);swMsg('')}catch(e){swMsg(e.message||String(e),true)}if(swG&&(!swB||swB.gen)){await swGen(swB?.gen?swB.ym:'');return}renderSwView()}
 $('swFileB').onchange=e=>{swLoadBookUi(e.target.files[0]);e.target.value=''};
 $('swFileG').onchange=e=>{swLoadGUi(e.target.files);e.target.value=''};
 ['swDropB','swDropG'].forEach(id=>{const el=$(id);el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');const fs=[...e.dataTransfer.files],pdf=fs.find(f=>/\.pdf$/i.test(f.name));pdf?swLoadBookUi(pdf):id==='swDropB'?swLoadBookUi(fs[0]):swLoadGUi(e.dataTransfer.files)})});
@@ -4689,7 +4796,7 @@ $('swView').addEventListener('click',async e=>{const go=e.target.closest('td[dat
   if(t.id==='swHolEdit'){const p=swPref(),cur=[...swHolSet()].sort();const v=prompt(`${+swB.ym.slice(5)}월 공휴일 날짜 (쉼표로 구분, 예 3, 5, 9)`,cur.map(d=>+d.slice(8)).join(', '));if(v==null)return;
     const ds=[...new Set((v.match(/\d{1,2}/g)||[]).map(Number).filter(d=>d>=1&&d<=31))].sort((a,b)=>a-b).map(d=>`${swB.ym}-${String(d).padStart(2,'0')}`);p.hol=p.hol||{};p.hol[swHolKey()]=ds;swSavePref(p);if(swB.gen)swGen(swB.ym);else renderSwView()}
   else if(t.id==='swX'){if(swBusy)return;swBusy=true;t.disabled=true;const old=t.textContent;t.textContent='만드는 중…';try{await swExport()}catch(err){alert('엑셀 만들기 실패: '+(err.message||err))}finally{swBusy=false;t.disabled=false;t.textContent=old}}
-  else if(t.id==='swResetG'){swG=null;Object.keys(swBy).forEach(k=>{if(swBy[k]?.gen)delete swBy[k]});if(swB?.gen){swB=null;$('swNameB').textContent=SW_NAMEB0}$('swNameG').textContent='눌러서 고르거나 끌어다 놓기 (여러 개 가능)';renderSwView()}});
+  else if(t.id==='swResetG'){swG=null;gcuClear();Object.keys(swBy).forEach(k=>{if(swBy[k]?.gen)delete swBy[k]});if(swB?.gen){swB=null;$('swNameB').textContent=SW_NAMEB0}$('swNameG').textContent='눌러서 고르거나 끌어다 놓기 (여러 개 가능)';renderSwView()}});
 $('swView').addEventListener('change',async e=>{const t=e.target;const p=swPref();
   if(t.id==='swDgImp'&&t.files[0]){const fs=[...t.files],out=[];try{for(const f of fs){const r=await dgImport(f,swB?.plant||swPlantNow());out.push(r.ym?`${+r.ym.slice(5)}월 ${r.n}명${r.newest?' (시급·부서·메모도)':' (퇴직금용 금액만)'}`:`${r.n}명`)}swMsg(`도급직 파일에서 가져옴: ${out.join(', ')}`);renderSwView()}catch(err){swMsg(err.message||String(err),true)}t.value='';return}
   if(t.dataset.sws!==undefined&&swB?.gen){p.set=p.set||{};const P=p.set[swB.plant]=p.set[swB.plant]||{},k=swNorm(t.dataset.sws),o=P[k]=P[k]||{};o[t.dataset.k]=t.type==='checkbox'?t.checked:(+t.value||0);swSavePref(p);swGen(swB.ym);return}
@@ -4711,7 +4818,7 @@ function swSaveUi(){const sel=$('swSaved');if(!sel)return;if(swSaved===null||swS
   sel.innerHTML=`<option value="">${swSaved.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+swSaved.map(x=>`<option value="${esc(x.ym)}">${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(swTime(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
   if(cur&&swSaved.some(x=>x.ym===cur))sel.value=cur;
   $('swSave').disabled=!swB||!swG||!!swSavedErr||swGenBusy;$('swSave').textContent=ym?`${+ym.slice(5)}월 중간저장`:'이 달 중간저장';$('swLoadSaved').disabled=!swSaved.length;
-  if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
+  mbRender('sw',swSaved,ym);if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
 function swPrefOf(P,ym){const p=swPref(),pick=(o,pre)=>{const r={};Object.entries(o||{}).forEach(([k,v])=>{if(k.startsWith(pre))r[k]=v});return r};
   return{dec:pick(p.dec,`${P}|${ym}|`),pair:pick(p.pair,`${P}|`),set:(p.set||{})[P]||{},hol:(p.hol||{})[`${P}|${ym}`]||null,fromStart:p.fromStart,pdf:(p.pdf||{})[`${P}|${ym}`]||null,pdfFix:pick(p.pdfFix,`${P}|${ym}|`),pdfOurs:pick(p.pdfOurs,`${P}|${ym}|`),pdfKeep:pick(p.pdfKeep,`${P}|${ym}|`),pdfPair:(p.pdfPair||{})[P]||{},dg:(p.dg||{})[P]||null,dgMemo:(p.dgMemo||{})[P]||null,setMemo:(p.setMemo||{})[P]||null,dgHist:(p.dgHist||{})[P]||null,dgYm:(p.dgYm||{})[P]||null,slip:(p.slip||{})[`${P}|${ym}`]||null,slipLab:(p.slipLab||{})[P]||null}} // v160: 지난달 도급직 파일에서 가져온 시급·부서·메모, 지난달 청구서 메모도 중간저장에 넣어 다른 컴퓨터·다음에도 씀
 async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`,key=site+'|'+ym,sig=swSig();
@@ -4722,8 +4829,8 @@ async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlant
   try{const {error}=await sb.from('erp_pay_months').upsert({site,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
     AUTO.own.add(key);AUTO.sig[key]=sig;swSaved=null;await swListSaved();$('swSaved').value=ym;swSaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){swSaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('swSave').disabled=false}}
-async function swLoadMonth(){const ym=$('swSaved').value,site=swSite();if(!ym)return swSaveMsg('불러올 달을 고르세요','bad');
-  if(swB&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
+async function swLoadMonth(skip){const ym=$('swSaved').value,site=swSite();if(!ym)return swSaveMsg('불러올 달을 고르세요','bad');
+  if(swB&&!skip&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   swSaveMsg('불러오는 중…');
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',site).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
     const D=data.data||{},P=D.plant||swPlantNow(),q=D.pref||{},p=swPref();
@@ -4814,7 +4921,7 @@ window.addEventListener('afterprint',()=>document.body.classList.remove('print-s
 function pySlipStripPng(o){const days=pySlipDays(o),lab=['요일','날짜','출근','잔업','특근','특근잔업','야간','지각,조퇴 외','기타'],W='일월화수목금토',k=3,Wd=707*k,Hd=163*k,lw=53*k,cw=(Wd-lw)/31,rh=Hd/9;
   const cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,Wd,Hd);g.textAlign='center';g.textBaseline='middle';
   for(let r=0;r<9;r++){g.fillStyle='#ccecff';g.fillRect(0,r*rh,lw,rh);g.fillStyle='#000';g.font=`${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(lab[r],lw/2,r*rh+rh/2)
-    days.forEach((x,i)=>{const X0=lw+i*cw;if(!x){g.fillStyle='#f1f5f9';g.fillRect(X0,r*rh,cw,rh);return}if(x.k!=='평'){g.fillStyle=x.k==='토'?'#ccffff':'#fcd5b4';g.fillRect(X0,r*rh,cw,rh)}
+    days.forEach((x,i)=>{const X0=lw+i*cw;if(!x){g.fillStyle='#f1f5f9';g.fillRect(X0,r*rh,cw,rh);return}if(x.k!=='평'){g.fillStyle=x.k==='토'?'#d9e1f2':'#fcd5b4';g.fillRect(X0,r*rh,cw,rh)}
       const v=r===0?W[x.w]:r===1?x.d:x.v[r-2];if(v===''||v==null)return;g.fillStyle=x.k==='휴'?'#e00':'#000';g.font=`${r<2?'bold ':''}${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(String(v),X0+cw/2,r*rh+rh/2)})}
   g.strokeStyle='#777';g.lineWidth=1;for(let r=0;r<=9;r++){g.beginPath();g.moveTo(0,r*rh);g.lineTo(Wd,r*rh);g.stroke()}g.beginPath();g.moveTo(0.5,0);g.lineTo(0.5,Hd);g.stroke();for(let i=0;i<=31;i++){const X0=lw+i*cw;g.beginPath();g.moveTo(X0,0);g.lineTo(X0,Hd);g.stroke()}
   return cv.toDataURL('image/png')}
@@ -5049,8 +5156,9 @@ function swsCalc(o,H){const s=swsGet()[o.k]||{},MM=swB.ym.slice(5),num=v=>v===''
   const tax=taxAuto?(ins?0:Math.round(pay*0.033/10)*10):num(s.tax);D.push({k:'tax',l:'소득세/지방소득세',a:tax,auto:taxAuto&&!ins,miss:taxAuto&&ins});
   const ded=pre+tax;return{P,ex,D,pay,ded,net:slDown(pay-ded),s,ins,bon,n,sh,advE}}
 function swsTab(){const out=$('swOut'),k=swsCalcKey();
-  if(swsCache.k!==k||(!swsCache.R&&!swsCache.err)){out.innerHTML='<p class="py-help">청구내역서 금액을 계산하는 중…</p>';if(!swsCache.busy){swsCache.busy=true;setTimeout(async()=>{let R=null,err='';try{if(!swRes)swRes=swCompute();const{WS,sst}=await swCalcWS();R=swsReadRows(WS,sst)}catch(e){err=e.message||String(e)}swsCache={k,R,err,busy:false};if(swsIsTab(swTab)&&isSwTab())swsTab()},20)}return}
+  if(swsCache.k!==k||(!swsCache.R&&!swsCache.err)){out.innerHTML='<p class="py-help">청구내역서 금액을 계산하는 중…</p>';if(!swsCache.busy){swsCache.busy=true;setTimeout(async()=>{let R=null,err='';try{if(!swRes)swRes=swCompute();const{WS,sst}=await swCalcWS();R=swsReadRows(WS,sst);R._ws={WS,sst}}catch(e){err=e.message||String(e)}swsCache={k,R,err,busy:false};if(swsIsTab(swTab)&&isSwTab())swsTab()},20)}return}
   if(swsCache.err){out.innerHTML=`<p class="py-help bad">명세서를 계산하지 못했습니다: ${esc(swsCache.err)}</p>`;return}
+  if(swTab==='bill'){out.innerHTML=swBillHtml(swsCache.R);return}
   {const co=swGbCo(),ym=swB.ym;if(!gbReady(co,ym)){out.innerHTML='<p class="py-help">가불·기숙사 공제를 불러오는 중…</p>';gbLoad(co,ym).then(()=>{if(swTab==='slip'&&isSwTab()&&swB&&swB.ym===ym)swsTab()});return}}
   out.innerHTML=swsHtml(swsCache.R)}
 const swsF=v=>v===''||v==null?'':slN(v);
@@ -5163,7 +5271,7 @@ async function swsExcel(R){if(!window.ExcelJS)throw new Error('엑셀 기능을 
    기숙사는 「기숙사 인원현황」 월 시트처럼 화면에 방마다 기입(엑셀 올리기 아님, 사용자 12-03), 당진 3회사 한 표. 방 월세는 지난달 것 이어감, 가스·전기·수도만 매달. 사람별 표 붙여넣기(「No 부서명 성명 기숙사비 가스비 전기세 수도세」)는 보조 */
 const GB_ADV_CO=COMPANIES,GB_DORM_CO=['삼우1공장','삼우2공장','석문','대한전선'];
 const GB_SHORT={'삼우1공장':'삼우1','삼우2공장':'삼우2'},GB_FROM={'삼우1':'삼우1공장','삼우2':'삼우2공장','삼일':'석문','삼우1공장':'삼우1공장','삼우2공장':'삼우2공장'};
-let gbDjF='전체',gbCo='',gbAdvCo='전체',gbYm='',gbMem={},gbBusy={},gbErr={},gbDirty=new Set(),gbTimer=null,gbAllAt=0,gbAuto={};
+let gbPick='',gbDjF='전체',gbCo='',gbAdvCo='전체',gbYm='',gbMem={},gbBusy={},gbErr={},gbDirty=new Set(),gbTimer=null,gbAllAt=0,gbAuto={};
 const gbSite=co=>'공제·'+co,gbKey=(co,ym)=>co+'|'+ym,gbId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function gbIsTab(t){return t==='가불'||t==='기숙사비'}
 function gbPrevYm(ym){const Y=+ym.slice(0,4),M=+ym.slice(5);return M===1?`${Y-1}-12`:`${Y}-${String(M-1).padStart(2,'0')}`}
@@ -5296,7 +5404,7 @@ function gbFields(st){return GB_F[st]||[['rent','월세'],['elec','전기세'],[
 const gbBlank=()=>({rent:'',self:false,elec:'',gas:'',water:'',stay:'',mg:''});
 function gbRoomVal(r,f){return f==='rent'&&r.self?0:r[f]}
 /* ERP 직원 기숙사 주소 → 방 */
-function gbErpRooms(st,ym){const by=new Map(),no=[];gbStCos(st).forEach(co=>gbPeople(co,ym).forEach(p=>{if(!isDorm(p.e))return;const a=dormAddressOf(p.e),q=parseDormAddress(a);if(!a||q.dorm==='주소 미입력'){no.push(p.nm);return}
+function gbErpRooms(st,ym){const by=new Map(),no=[];gbStCos(st).forEach(co=>gbPeople(co,ym).forEach(p=>{if(!p.e.uses_dorm)return;const a=dormAddressOf(p.e),q=parseDormAddress(a);if(!a||q.dorm==='주소 미입력'){no.push(p.nm);return}
   const key=q.dorm+'\u0001'+(q.room==='호실 미입력'?'':q.room),ed=String(p.e.dormitory_entry_date||''),d=ed.slice(0,7)===ym&&+ed.slice(8,10)>1?`${+ed.slice(5,7)}/${+ed.slice(8,10)}`:'';
   if(!by.has(key))by.set(key,[]);by.get(key).push({nm:p.nm,co,...(d?{d}:{})})}));
   return{rooms:new Map([...by].sort((a,b)=>a[0].localeCompare(b[0],'ko',{numeric:true}))),no}}
@@ -5314,25 +5422,29 @@ function gbSyncErp(st,ym){const {rooms,no}=gbErpRooms(st,ym);let mv=0,nw=0;
     m.forEach(x=>{const k=swNorm(x.nm);if(r.m.some(y=>swNorm(y.nm)===k))return;d.rooms.forEach(o=>{o.m=o.m.filter(y=>swNorm(y.nm)!==k)});r.m.push(x);mv++})})});
   gbMsg(`ERP 기숙사 주소와 맞췄습니다: 새 방 ${nw}개, 옮기거나 넣은 사람 ${mv}명.${no.length?` 주소가 없는 기숙사 사람 ${no.length}명(${no.join(', ')})은 손으로 방에 넣어 주세요.`:''}`)}
 function gbDormHtml(){const st=gbCo,ym=gbYm,dj=st===GB_DJK,cos=gbStCos(st),D=gbData(st,ym),rooms=D.rooms,F=gbFields(st),PR=gbData(st,gbPrevYm(ym)),dh=st==='대한전선';
-  const P=cos.flatMap(co=>gbPeople(co,ym).map(p=>({...p,co}))),inP=new Set(P.map(x=>swNorm(x.nm))),used=new Set(rooms.flatMap(r=>r.m.map(x=>swNorm(x.nm)))),free=P.filter(x=>!used.has(swNorm(x.nm)));
+  const P=cos.flatMap(co=>gbPeople(co,ym).map(p=>({...p,co}))),inP=new Set(P.map(x=>swNorm(x.nm))),used=new Set(rooms.flatMap(r=>r.m.map(x=>swNorm(x.nm)))),free=P.filter(x=>x.e.uses_dorm&&!used.has(swNorm(x.nm)));/* v187: 「+ 사람」은 직원 정보 「기숙사 사용」 체크한 사람만 */
   const sh=c=>GB_SHORT[c]||c,fv=(r,k)=>k==='dorm'||k==='ho'?(r[k]??''):k==='rent'&&r.self?'개인납부':r[k]==null||r[k]===''?'':slN(r[k]);
   const inp=(r,k)=>{const pv=k==='rent'?(PR.rooms.find(x=>gbRN(x)===gbRN(r))?.rent??(D.rr||{})[gbRN(r)]):k==='stay'?PR.rooms.find(x=>gbRN(x)===gbRN(r))?.stay:null;
     return`<input class="swd-in" data-r="${r.id}" data-k="${k}" value="${esc(fv(r,k))}"${k==='dorm'?' placeholder="기숙사명"':k==='ho'?' placeholder="호실"':k==='n'?` inputmode="decimal" placeholder="${r.m.length}" title="비워 두면 사는 사람 수"`:` inputmode="decimal"${pv!=null&&pv!==''?` placeholder="${slN(pv)}"`:''}${k==='rent'?' title="본인이 직접 내면 「개인납부」라고 쓰기"':''}`}>`};
   /* v183: 회사는 ERP 직원 정보에서 자동(글자로만 표시). 직원 목록에서 못 찾은 이름만 고르는 칸 */
   const coSel=(r,x)=>x.co?`<span class="gb-mtag">${esc(sh(x.co))}</span>`:`<select class="gb-mco bad" data-r="${r.id}" data-p="${esc(x.nm)}"><option value="">회사?</option>${GB_DJ.map(c=>`<option value="${esc(c)}"${c===x.co?' selected':''}>${esc(sh(c))}</option>`).join('')}</select>`;
   const fC=dj&&gbDjF!=='전체'?gbDjF:'',vis=fC?rooms.filter(r=>!r.m.length||r.m.some(x=>x.co===fC)):rooms,freeV=fC?free.filter(o=>o.co===fC):free;
+  const diffs=[];
   const body=vis.map(r=>{const n=gbRoomN(r),one=n?F.reduce((t,[k])=>t+(+gbRoomVal(r,k)||0),0)/n:0;
-    const chips=r.m.map(x=>{const ok=inP.has(swNorm(x.nm));return`<span class="swd-chip${ok?'':' gone'}"${ok?'':' title="이 달 직원 명단에 없음"'}>${esc(x.nm)}${dj?coSel(r,x):''}${dh?'':`<input class="swd-d" data-r="${r.id}" data-p="${esc(x.nm)}" value="${esc(x.d||'')}" placeholder="입실" title="달 중간에 들어왔으면 입실일 (예 7/26)">`}<button type="button" class="swd-x" data-r="${r.id}" data-p="${esc(x.nm)}" title="이 방에서 빼기">×</button></span>`}).join('');
-    const add=`<select class="swd-add" data-r="${r.id}"><option value="">+ 사람</option>${freeV.map(o=>`<option value="${esc(o.co+'|'+o.nm)}">${esc(o.nm)}${dj?' · '+esc(sh(o.co)):''}</option>`).join('')}</select>`;
+    const chips=r.m.map(x=>{const ok=inP.has(swNorm(x.nm)),ea=gbAddrDiff(r,x,ym,cos);if(ea)diffs.push(`${x.nm}(ERP: ${ea})`);return`<span class="swd-chip${ok?'':' gone'}${ea?' addr':''}"${!ok?' title="이 달 직원 명단에 없음"':ea?` title="ERP 직원 정보 기숙사 주소: ${esc(ea)}"`:''}>${ea?'⚠ ':''}${esc(x.nm)}${dj?coSel(r,x):''}${dh?'':`<input class="swd-d" data-r="${r.id}" data-p="${esc(x.nm)}" value="${esc(x.d||'')}" placeholder=" " title="달 중간에 들어왔으면 눌러서 입실일 (예 7/26)">`}<button type="button" class="swd-x" data-r="${r.id}" data-p="${esc(x.nm)}" title="이 방에서 빼기">×</button></span>`}).join('');
+    const add='';
     return`<tr><td class="in nm">${inp(r,'dorm')}</td><td class="in ho">${inp(r,'ho')}</td><td class="l swd-mem">${chips}${add}${r.m.length?'':` <button type="button" class="swd-del" data-r="${r.id}">방 지우기</button>`}</td><td class="in n">${inp(r,'n')}</td>${F.map(([k])=>`<td class="in">${inp(r,k)}</td>`).join('')}<td class="r">${n&&r.m.length?slN(one):''}</td></tr>`}).join('');
   const tot=k=>vis.reduce((t,r)=>t+(+gbRoomVal(r,k)||0),0),pm=String(+gbPrevYm(ym).slice(5)).padStart(2,'0');
   const note=dh?`대한전선 명세서처럼 「${pm}월 관리비」(지난달분)와 「숙소이용료」를 방마다 넣으면 같은 방 사람 수로 나눕니다. 대한전선 명세서는 아직 ERP에 없어서 만들 때 연결해요.`
-    :`삼우 사람은 그 공장 명세서 기숙사비·가스비·전기세·수도세(1공장은 티비수신료)로 들어갑니다. 석문은 아직 ERP에 명세서가 없어서 기록·합계만 해요. 달 중간에 들어온 사람도 그 달 몫을 다 냅니다(선불). 입실일을 넣으면 명세서에 "${ym.slice(5)}월 기숙사비(7/26입실)"처럼 붙어요.`;
+    :`삼우 사람은 그 공장 명세서 기숙사비·가스비·전기세·수도세(1공장은 티비수신료)로 들어갑니다. 석문은 아직 ERP에 명세서가 없어서 기록·합계만 해요. 달 중간에 들어온 사람도 그 달 몫을 다 냅니다(선불). 중간에 들어온 사람만 이름 옆 회사 글씨 오른쪽 빈칸을 눌러 입실일을 넣으면 명세서에 "${ym.slice(5)}월 기숙사비(7/26입실)"처럼 붙어요.`;
   const cntOf=c=>rooms.reduce((t,r)=>t+r.m.filter(x=>c==='전체'||x.co===c).length,0),fBar=dj?`<span class="gb-cos gb-djfs">${['전체',...GB_DJ].map(c=>`<button type="button" class="gb-djf${c===gbDjF?' on':''}" data-c="${esc(c)}">${esc(c==='전체'?'전체':sh(c))} ${cntOf(c)}</button>`).join('')}</span>`:'';
-  return`<div class="sws-card"><div class="py-bar">${fBar}<button type="button" class="ghost sm" id="swdAddRoom">+ 방 추가</button><button type="button" class="ghost sm" id="gbSync">ERP 기숙사 주소와 맞추기</button><button type="button" class="ghost sm" id="swdPrev">지난달 방·사람 가져오기</button><span class="sws-sum">방 <b>${vis.length}</b>개 · <b>${fC?cntOf(fC):used.size}</b>명</span></div>
+  /* v186: 방마다 있던 「+ 사람」 대신 위에 하나: 사람 고르고 → 방 고르면 들어감 */
+  if(gbPick&&!freeV.some(o=>o.co+'|'+o.nm===gbPick))gbPick='';
+  const pick=`<span class="gb-pick"><select id="gbAddP"><option value="">+ 사람 넣기 (방에 없는 ${freeV.length}명)</option>${freeV.map(o=>`<option value="${esc(o.co+'|'+o.nm)}"${o.co+'|'+o.nm===gbPick?' selected':''}>${esc(o.nm)}${dj?' · '+esc(sh(o.co)):''}</option>`).join('')}</select>${gbPick?`<select id="gbAddR"><option value="">→ 어느 방?</option>${rooms.map(r=>`<option value="${r.id}">${esc(gbRN(r)||'이름 없는 방')} (${r.m.length}명)</option>`).join('')}</select>`:''}</span>`;
+  return`<div class="sws-card"><div class="py-bar">${fBar}${pick}<button type="button" class="ghost sm" id="swdAddRoom">+ 방 추가</button><button type="button" class="ghost sm" id="swdPrev">지난달 방·사람 가져오기</button><span class="sws-sum">방 <b>${vis.length}</b>개 · <b>${fC?cntOf(fC):used.size}</b>명</span></div>
     <div class="sws-scroll"><table class="sws-ded swd-t"><thead><tr><th>기숙사명</th><th>호실</th><th>사는 사람${dj?' (회사)':''} · × 누르면 빼기</th><th>인실</th>${F.map(([,l])=>`<th>${l}</th>`).join('')}<th>1인 몫</th></tr></thead><tbody>${body||`<tr><td colspan="${5+F.length}">방이 없습니다. 「+ 방 추가」로 만들거나 ERP 직원 정보에 기숙사 주소를 넣어 주세요.</td></tr>`}</tbody>
     ${vis.length?`<tfoot><tr><td class="l" colspan="4">합계</td>${F.map(([k])=>`<td class="r">${slN(tot(k))}</td>`).join('')}<td></td></tr></tfoot>`:''}</table></div>
-    <p class="sws-note">방마다 그 달 금액을 넣으면 인실(비워 두면 사는 사람 수)로 나눕니다. 월세는 저장돼서 다음 달에 그대로 이어지고(흐린 숫자 = 지난달 월세), 전기세·가스비·수도는 매달 새로 넣어요. 본인이 직접 내는 방은 월세에 「개인납부」.<br>${note}<br>방에 없는 사람 ${freeV.length}명: ${freeV.map(o=>esc(o.nm)+(dj?`(${esc(sh(o.co))})`:'')).join(', ')||'-'}</p></div>
+    <p class="sws-note">방마다 그 달 금액을 넣으면 인실(비워 두면 사는 사람 수)로 나눕니다. 월세는 저장돼서 다음 달에 그대로 이어지고(흐린 숫자 = 지난달 월세), 전기세·가스비·수도는 매달 새로 넣어요. 본인이 직접 내는 방은 월세에 「개인납부」.<br>${note}<br>${diffs.length?`<b class="gb-addr-w">⚠ ERP 직원 정보 기숙사 주소와 방이 다른 사람 ${diffs.length}명: ${diffs.map(esc).join(', ')}</b> (자동으로 바꾸지 않아요. 맞는 쪽으로 고쳐 주세요)<br>`:''}방에 없는 사람 ${freeV.length}명: ${freeV.map(o=>esc(o.nm)+(dj?`(${esc(sh(o.co))})`:'')).join(', ')||'-'}</p></div>
   ${gbPpHtml(st,ym,F)}`}
 /* 사람별 (명세서에 들어가는 값): 방 몫이 기본, 칸에 넣거나 붙여넣으면 그 값 */
 function gbPpHtml(st,ym,F){const dj=st===GB_DJK,cos=gbStCos(st).filter(c=>!dj||gbDjF==='전체'||c===gbDjF),D=gbData(st,ym),rows=[],sums=[];
@@ -5343,6 +5455,9 @@ function gbPpHtml(st,ym,F){const dj=st===GB_DJK,cos=gbStCos(st).filter(c=>!dj||g
     <div class="sws-scroll"><table class="sws-ded"><thead><tr><th>No</th><th>성명</th>${dj?'<th>회사</th>':''}<th>방</th>${F.map(([,l])=>`<th>${l}</th>`).join('')}<th>합계</th></tr></thead><tbody>
     ${rows.map((x,i)=>`<tr${x.ok?'':' class="miss" title="이 달 직원 명단에 없음"'}><td>${i+1}</td><td class="l">${esc(x.o.nm)}</td>${dj?`<td>${esc(GB_SHORT[x.co]||x.co)}</td>`:''}<td class="l">${esc(x.o.room||'')}${x.o.d?` <span class="sws-tag">${esc(x.o.d)} 입실</span>`:''}</td>${F.map(([f])=>cell(x,f)).join('')}<td class="r">${slN(x.s)}</td></tr>`).join('')||`<tr><td colspan="${5+F.length}">아직 없습니다.</td></tr>`}</tbody>
     ${sums.length?`<tfoot>${sums.map(([c,n,t])=>`<tr><td class="l" colspan="${dj?4:3}">${esc(c)} ${n}명 → ${c==='석문'||c==='대한전선'?'기록만':'명세서'}</td>${F.map(([f])=>`<td class="r">${slN(rows.filter(x=>x.co===c).reduce((a,x)=>a+(+x.o[f]||0),0))}</td>`).join('')}<td class="r">${slN(t)}</td></tr>`).join('')}</tfoot>`:''}</table></div></div>`}
+/* v188: 방에 넣은 사람의 ERP 기숙사 주소가 이 방과 다르면 그 주소(표시만, 자동으로 안 바꿈). 주소가 없으면 '' */
+function gbAddrKey(v){const q=parseDormAddress(v);return(q.dorm+' '+q.room).replace(/\s+/g,'').replace(/마을/g,'').replace(/빌라/g,'빌').toLowerCase()}
+function gbAddrDiff(r,x,ym,cos){const e=gbEmpOf(x.nm,ym,cos);if(!e)return'';const a=String(dormAddressOf(e)||'').trim();if(!a||!gbRN(r))return'';return gbAddrKey(a)===gbAddrKey(gbRN(r))?'':a}
 function gbRoomShare(st,ym,k,f){for(const r of gbData(st,ym).rooms){if(r.m.some(x=>swNorm(x.nm)===k)){const n=gbRoomN(r),v=gbRoomVal(r,f);return n&&v!==''&&v!=null?(+v||0)/n:null}}return null}
 /* 붙여넣기(보조): 머리줄 있으면 칸 이름으로, 없으면 No·부서명·성명·기숙사비·가스비·전기세·수도세 순서 */
 async function gbPaste(text){const L=text.replace(/\r/g,'').split('\n').map(l=>l.split('\t')).filter(c=>c.some(x=>x.trim()));if(!L.length)return;
@@ -5368,6 +5483,8 @@ $('gbView').addEventListener('change',e=>{const t=e.target,co=gbCo,ym=gbYm;
     gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(!r)return;if(r.dorm==null&&(k==='dorm'||k==='ho')){r.dorm=r.nm||'';r.ho=''}r[k]=v;if(k==='rent'){r.self=self;d.rr=d.rr||{};if(v!==''&&gbRN(r)&&!self)d.rr[gbRN(r)]=v}});gbRefocus(renderGbView);return}
   if(t.classList.contains('gb-mco')){gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r),m=r&&r.m.find(x=>x.nm===t.dataset.p);if(m)m.co=t.value});renderGbView();return}
   if(t.classList.contains('swd-d')){const v=t.value.trim();gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r),m=r&&r.m.find(x=>x.nm===t.dataset.p);if(m){if(v)m.d=v;else delete m.d}});gbRefocus(renderGbView);return}
+  if(t.id==='gbAddP'){gbPick=t.value;renderGbView();if(gbPick)$('gbAddR')?.focus();return}
+  if(t.id==='gbAddR'){if(!t.value||!gbPick)return;const v=gbPick,i=v.indexOf('|'),mc=v.slice(0,i),nm=v.slice(i+1),rid=t.value;gbPick='';gbSave(co,ym,d=>{d.rooms.forEach(r=>{r.m=r.m.filter(x=>swNorm(x.nm)!==swNorm(nm))});const r=d.rooms.find(x=>x.id===rid);if(r)r.m.push(co===GB_DJK?{nm,co:mc}:{nm})});renderGbView();return}
   if(t.classList.contains('swd-add')){const v=t.value,i=v.indexOf('|');if(i<0)return;const mc=v.slice(0,i),nm=v.slice(i+1);gbSave(co,ym,d=>{d.rooms.forEach(r=>{r.m=r.m.filter(x=>swNorm(x.nm)!==swNorm(nm))});const r=d.rooms.find(x=>x.id===t.dataset.r);if(r)r.m.push(co===GB_DJK?{nm,co:mc}:{nm})});renderGbView();return}
   if(t.id&&t.id.startsWith('gbN'))gbNew[{gbNco:'co',gbNd:'d',gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNym:'ym',gbNm:'m'}[t.id]]=t.value});
 $('gbView').addEventListener('input',e=>{const t=e.target;if(t.id==='gbNnm'){gbNew.nm=t.value;const nm=t.value.trim();if(nm&&[...document.querySelectorAll('#gbNL option')].some(o=>o.value===nm))gbFillAcct();return}
@@ -5389,16 +5506,160 @@ $('gbView').addEventListener('click',e=>{const t=e.target.closest('button');if(!
   if(t.classList.contains('swd-x')){gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(r)r.m=r.m.filter(x=>x.nm!==t.dataset.p)});renderGbView();return}
   if(t.classList.contains('swd-del')){gbSave(co,ym,d=>{d.rooms=d.rooms.filter(x=>!(x.id===t.dataset.r&&!x.m.length))});renderGbView();return}});
 /* ---------- 삼우 명세서가 쓰는 값 (예전 v172 함수 이름 그대로) ---------- */
-function swsIsTab(t){return t==='slip'}
+function swsIsTab(t){return t==='slip'||t==='bill'}
 const swGbCo=()=>`삼우${swB.plant}공장`;
 function swdRooms(){/* v182: 당진 한 표에서 이 공장 사람만 (사람별 칸에 넣은 이름도) */return[{m:[...gbShares(swGbCo(),swB.ym).values()].map(o=>({k:swNorm(o.nm),nm:o.nm,d:o.d||''}))}]}
 function swaList(){return gbData(swGbCo(),swB.ym).adv.map(x=>({...x,k:swNorm(x.nm)}))}
 function swdShares(){return gbShares(swGbCo(),swB.ym)}
 function swaSum(k){return swaList().reduce((t,x)=>t+(x.k===k?(+x.a||0):0),0)}
 function swsAdvCell(c){const d=c.D.find(x=>x.k==='adv');return d.a?slN(d.a)+(d.auto?' <span class="sws-ph0">상여</span>':''):''}
-/* v184: 매일 11시 백업 (계정 관리 화면). DB가 pg_cron으로 매일 02:00 UTC(한국 11시)에 erp_backup 스키마로 백업.
+/* v189: 급여 화면 위 「저장된 달」 버튼 (사용자 12-03 "명세서 달별로 저장되게, 언제든 몇 월 누르면 볼 수 있게, 청구내역서도"). 저장은 원래 자동 저장(v113 세원·v124 삼우) 그대로,
+   달 버튼을 누르면 그 달 저장본을 불러와 명세서를 바로 엶. 지금 화면이 저장된 상태면 묻지 않음 */
+const MB={py:{y:0},sw:{y:0}};
+function mbRender(kind,saved,cur){const box=$(kind==='py'?'pyMonths':'swMonths');if(!box)return;const L=saved||[],has=new Set(L.map(x=>x.ym)),T=today().getFullYear();
+  const ys=[...new Set(L.map(x=>+x.ym.slice(0,4)))];if(!MB[kind].y)MB[kind].y=cur?+cur.slice(0,4):(ys.length?Math.max(...ys):T);const Y=MB[kind].y;
+  const info=L.find(x=>x.ym===cur);
+  box.innerHTML=`<button type="button" class="mb-y" data-mbk="${kind}" data-mby="-1" title="이전 해">◀</button><b class="mb-yl">${Y}년</b><button type="button" class="mb-y" data-mbk="${kind}" data-mby="1" title="다음 해">▶</button>`
+    +Array.from({length:12},(_,i)=>{const ym=`${Y}-${String(i+1).padStart(2,'0')}`,s=has.has(ym),on=ym===cur;return`<button type="button" class="mb-m${s?' s':''}${on?' on':''}" data-mbk="${kind}" data-ym="${ym}"${s||on?'':' disabled title="저장본 없음"'}>${i+1}월</button>`}).join('')
+    +(info?`<small class="mb-info">${+cur.slice(5)}월 · ${esc(swTime(info.saved_at))}${info.saved_by?' '+esc(info.saved_by):''} 저장</small>`:'')}
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-mbk]');if(!b)return;const kind=b.dataset.mbk;
+  if(b.dataset.mby){MB[kind].y+=+b.dataset.mby;if(kind==='py')pySaveUi();else swSaveUi();return}
+  const ym=b.dataset.ym;if(!ym)return;
+  if(kind==='py'){if(pyS&&pyYm()===ym){pyTab='sl';renderPayView();return}
+    const sel=$('pySaved');sel.value=ym;const cur=pyS?PY_SITE+'|'+pyYm():'',clean=!pyS||AUTO.sig[cur]===pySig();await pyLoadMonth(clean);if(pyS&&pyYm()===ym){pyTab='sl';renderPayView()}return}
+  if(swB&&swB.ym===ym){if(!swB.dh)swTab='slip';renderSwView();return}
+  const sel=$('swSaved');sel.value=ym;const cur=swB?swSite()+'|'+swB.ym:'',clean=!swB||!swG||AUTO.sig[cur]===swSig();await swLoadMonth(clean);if(swB&&swB.ym===ym&&!swB.dh){swTab='slip';renderSwView()}});
+/* v189: 삼우 「도급비/청구내역서」 탭 — 그 달 엑셀의 청구내역서(생산직) 시트를 화면에 그대로. 시간 칸(근무일수·근무시간: 평일·연장·휴일·심야 등)은 파랑 */
+const xlColL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
+function swBillHtml(R){const W=R&&R._ws;if(!W)return'<p class="py-help">청구내역서를 아직 못 만들었습니다.</p>';const {WS,sst}=W,sn=Object.keys(WS).find(n=>/^청구내역.*생산직/.test(n));if(!sn)return'<p class="py-help bad">청구내역서(생산직) 시트를 못 찾았습니다.</p>';
+  const x=WS[sn],V=(c,r)=>{try{return swCellV(x,c+r,sst)}catch(e){return null}},txt=v=>v==null?'':String(v).replace(/\s+/g,' ').trim();
+  const cols=[];for(let i=1;i<=60;i++){const c=xlColL(i),h=txt(V(c,7));if(h&&!/^#/.test(h))cols.push({c,h,i})}
+  const hi=c=>{const i=cols.find(o=>o.c===c)?.i||0;return i>=9&&i<=19};/* I~S = 근무일수·근무시간 */
+  const fmt=(v,c)=>{if(v==null||v==='')return'';if(typeof v==='number'||/^-?[\d,.]+$/.test(String(v))){const n=typeof v==='number'?v:+String(v).replace(/,/g,'');if(!isFinite(n))return esc(String(v));if(!n)return'';return hi(c)?String(Math.round(n*100)/100):slN(Math.round(n))}return esc(txt(v))};
+  const rows=[];let blank=0;for(let r=8;r<=200&&blank<15;r++){const vals=cols.map(o=>V(o.c,r)),any=vals.some((v,j)=>cols[j].i>=3&&v!=null&&String(v).trim()!==''&&+v!==0);if(!any){blank++;continue}blank=0;const nm=txt(V('C',r)),sum=!nm||/계/.test(nm)||!+V('G',r);rows.push({r,vals,sum})}
+  const M=+swB.ym.slice(5);
+  return`<div class="sws-card"><div class="sws-h"><b>${M}월 도급비/청구내역서</b> <span>그 달 엑셀 「${esc(sn)}」 시트 그대로입니다. <b class="bl-h">파란 칸</b> = 근무일수·근무시간(연장·휴일·심야 등 시간), 나머지는 금액. 엑셀로 받으려면 위 「근태표 엑셀 받기」.</span></div>
+    <div class="sws-scroll"><table class="sws-ded bl-t"><thead><tr>${cols.map(o=>`<th class="${hi(o.c)?'bl-h':''}">${esc(o.h)}</th>`).join('')}</tr></thead><tbody>
+    ${rows.map(o=>`<tr${o.sum?' class="bl-sum"':''}>${o.vals.map((v,j)=>{const c=cols[j].c,isT=cols[j].i<=6;return`<td class="${isT?'l':'r'}${hi(c)?' bl-hc':''}">${isT?esc(txt(v instanceof Date?v.toISOString().slice(0,10):v)):fmt(v,c)}</td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`}
+/* v193(처음 v190): 가치업 근무기록은 한 번만 넣으면 세원·삼우1·삼우2·대한전선 화면이 같이 씀 (사용자 12-03).
+   가치업 파일은 회사마다 따로 나옴(시트 이름 「세원 …」「삼우 N공장 …」「대한전선 …」). 어느 급여 화면에 넣든 넣은 파일을 모두 모아 두고,
+   세원 화면은 세원 파일만, 삼우·대한전선 화면은 나머지 파일만 씀. 모아 둔 파일은 이 기기(IndexedDB)에 20일 동안 둠.
+   가치업이 비어 있는 급여 화면에 들어가면 모아 둔 파일 중 그 화면 것을 자동으로 넣음. 이미 가치업이 들어 있는 화면(저장한 달 불러온 것 포함)은 건드리지 않음.
+   「가치업 다시 넣기」를 누르면 모아 둔 파일도 비움. */
+const GCU={files:null,from:'',at:0,ver:0,done:{},busy:false,loaded:null,tag:new WeakMap()},GCU_DAYS=20;
+function gcuDb(){return new Promise((ok,no)=>{try{const r=indexedDB.open('erp-gcu',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}})}
+async function gcuIdb(mode,val){try{const db=await gcuDb();return await new Promise((ok,no)=>{const tx=db.transaction('k',mode==='get'?'readonly':'readwrite'),st=tx.objectStore('k');const r=mode==='get'?st.get('last'):mode==='del'?st.delete('last'):st.put(val,'last');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){console.warn('가치업 같이 쓰기 저장',e);return null}}
+function gcuLoad(){if(!GCU.loaded)GCU.loaded=gcuIdb('get').then(v=>{if(!GCU.files&&v&&v.files&&Date.now()-v.at<GCU_DAYS*864e5){GCU.files=v.files.map(x=>new File([x.buf],x.name,{type:x.type||'',lastModified:x.lm||0}));GCU.from=v.from||'';GCU.at=v.at;GCU.ver++}}).catch(()=>{});return GCU.loaded}
+/* 같은 날(6시간 안) 넣은 파일은 모아 두고, 그보다 오래된 것은 새로 시작 */
+async function gcuAdd(files,from,who){await gcuLoad();const same=GCU.files&&Date.now()-GCU.at<6*36e5,list=(same?GCU.files:[]).slice();
+  files.forEach(f=>{if(!list.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))list.push(f)});
+  GCU.files=list;GCU.from=from;GCU.at=Date.now();GCU.ver++;GCU.done[who]=GCU.ver;
+  try{const rec=[];for(const f of list)rec.push({name:f.name,type:f.type,lm:f.lastModified,buf:await f.arrayBuffer()});await gcuIdb('put',{files:rec,from,at:GCU.at})}catch(e){console.warn(e)}}
+function gcuClear(){GCU.files=null;GCU.from='';GCU.at=0;GCU.ver++;gcuIdb('del')}
+/* 파일이 세원 것인지: 시트 이름이 「세원」으로 시작하는 게 「삼우」「대한전선」보다 많으면 세원 */
+async function gcuIsSewon(f){if(GCU.tag.has(f))return GCU.tag.get(f);let a=0,b=0;try{(await pyRows(f)).forEach(x=>{const n=String(x.name||'').trim();if(/^세원/.test(n))a++;else if(/^(삼우|대한전선)/.test(n))b++})}catch{}const v=a>b;GCU.tag.set(f,v);return v}
+async function gcuPick(files,who){const r=[];for(const f of files)if((await gcuIsSewon(f))===(who==='py'))r.push(f);return r}
+function gcuOther(all,used){const o=all.filter(f=>!used.includes(f));return o.length?` · ${o.map(f=>f.name).join(', ')}는 다른 회사 화면에서 씀`:''}
+function gcuLabel(files,n){const d=new Date(GCU.at);return`✓ ${GCU.from} 화면에서 넣은 가치업 같이 씀 (${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}) · ${files.map(f=>f.name).join(', ')} · ${n}명`}
+/* 가치업이 비어 있는 화면이고 모아 둔 파일 중 이 화면 것이 있으면 넣기 시작하고 true (넣은 뒤 화면을 다시 그림) */
+function gcuAuto(who){if(GCU.busy)return false;if(!GCU.loaded){gcuLoad().then(()=>{if(GCU.files)(who==='py'?renderPayView:renderSwView)()});return false}
+  if(!GCU.files||GCU.done[who]===GCU.ver||Date.now()-GCU.at>GCU_DAYS*864e5)return false;
+  if(who==='sw'&&(swBusy||swGenBusy))return false;
+  GCU.done[who]=GCU.ver;GCU.busy=true;const fs=GCU.files.slice();
+  gcuPick(fs,who).then(mine=>{if(!mine.length){GCU.busy=false;(who==='py'?renderPayView:renderSwView)();return}return who==='py'?pyLoadG(mine,true):swLoadGUi(mine,true)}).catch(e=>console.warn(e)).finally(()=>{GCU.busy=false});return true}
+// ===== v202: 직원 상세에 옷 사이즈(상의·하의·안전화) — 피복 관리 기본 사이즈(erp_uniform_sizes)와 같은 칸 =====
+let empSizeOrig=null;
+function empSizeShow(){show($('empSizeBox'),true)} // v207: 모든 회사
+async function empSizeLoad(id){empSizeOrig=null;['empSizeTop','empSizeBottom','empSizeShoe'].forEach(k=>$(k).value='');show($('empSizeNote'),false);empSizeShow();if(!id)return;
+  let s=uniSizes.get(id);
+  if(!s){const {data,error}=await sb.from('erp_uniform_sizes').select('employee_id,top_size,bottom_size,shoe_size,note').eq('employee_id',id).maybeSingle();if(error){show($('empSizeNote'),true);return}s=data||null;if(s)uniSizes.set(id,s)}
+  if($('empId').value!==id)return;empSizeOrig=s||{};$('empSizeTop').value=s?.top_size||'';$('empSizeBottom').value=s?.bottom_size||'';$('empSizeShoe').value=s?.shoe_size||''}
+async function empSizeSave(id,site){ // v207: 모든 회사
+  const v={top_size:$('empSizeTop').value.trim()||null,bottom_size:$('empSizeBottom').value.trim()||null,shoe_size:$('empSizeShoe').value.trim()||null};
+  const o=empSizeOrig||{};if((o.top_size||null)===v.top_size&&(o.bottom_size||null)===v.bottom_size&&(o.shoe_size||null)===v.shoe_size)return;
+  const row={employee_id:id,...v,note:o.note??null}; // 메모는 피복 관리에서 적은 그대로 둠
+  const {data,error}=await sb.from('erp_uniform_sizes').upsert(row,{onConflict:'employee_id'}).select().single();
+  if(error){alert('직원 정보는 저장됐지만 옷 사이즈 저장 실패: '+error.message);return}
+  uniSizes.set(id,data||row)}
+$('site').addEventListener('change',empSizeShow);
+
+// ===== v203: 입사지원서 내려받기 — 사용자가 준 「가나안산업 입사지원서.xls」의 「가나안」 시트, 「시온산업 입사지원서.xls」의 「시온 이력서」 시트를
+// 칸·모양·로고 그대로 틀(public/tpl/apply-canaan.xlsx, apply-zion.xlsx)로 두고 빈칸에 ERP 정보만 채움. 한 사람 = 시트 한 장.
+// 사용자 결정(12-15): 삼우1·2공장·석문 = 시온, 세원·대한전선·충주 = 가나안 / 주민번호 전체 / 만 나이 / 맨 아래 날짜 = 내려받는 날 / 근무이력은 줄마다 경력 칸 한 줄(최대 5줄)
+const APF_ZION_SITES=['삼우1공장','삼우2공장','석문'];
+function apfCoOf(e){return APF_ZION_SITES.includes(siteOf(e))?'시온':'가나안'}
+function apfXml(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')}
+function apfSetCell(xml,ref,val){ // 틀의 칸 모양(s) 그대로 두고 글자만 넣음
+  const re=new RegExp(`<c r="${ref}"([^>]*?)(/>|>[\\s\\S]*?</c>)`);const m=xml.match(re);if(!m)return xml;
+  const st=(m[1].match(/\ss="\d+"/)||[''])[0];
+  return xml.replace(re,`<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${apfXml(val)}</t></is></c>`)}
+function apfAge(rrn,now){const d=String(rrn||'').replace(/\D/g,'');if(d.length<7)return '';const g=+d[6];const cen=[1,2,5,6].includes(g)?1900:[3,4,7,8].includes(g)?2000:[9,0].includes(g)?1800:0;if(!cen)return '';
+  const y=cen+ +d.slice(0,2),mo=+d.slice(2,4),dd=+d.slice(4,6);if(!mo||mo>12||!dd)return '';let a=now.getFullYear()-y;if(now.getMonth()+1<mo||(now.getMonth()+1===mo&&now.getDate()<dd))a--;return a>=0&&a<120?a+'세':''}
+function apfDot(d){const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})/);return m?`${m[1]}.${m[2]}.${m[3]}`:String(d||'')}
+async function apfPhoto(url){ // 사진 칸(A6:D12) 비율로 가운데 잘라 JPEG
+  if(!url)return null;try{const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error(r.status);const bmp=await createImageBitmap(await r.blob());
+    const W=408,H=525,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+    const k=Math.max(W/bmp.width,H/bmp.height),sw=W/k,sh=H/k;g.drawImage(bmp,(bmp.width-sw)/2,(bmp.height-sh)/2,sw,sh,0,0,W,H);if(bmp.close)bmp.close();
+    const b=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.9));return b?new Uint8Array(await b.arrayBuffer()):null}catch(err){console.warn('입사지원서 사진 실패',url,err);return null}}
+function apfWriteDate(e,now){const k=isoParts(e.hire_date)?addDaysISO(e.hire_date,-1):'';const p=isoParts(k);return p?new Date(p.y,p.m-1,p.d):now} // v208: 작성일 = 입사일 전날 (입사일 없으면 오늘)
+function apfValues(e,sz,now){const v={F3:apfDot(e.hire_date),F4:e.department||'',I6:e.name||'',Q6:e.phone||'',G9:e.resident_no||'',Q9:apfAge(e.resident_no,now),I11:e.address||'',
+    B31:sz?.top_size||'',D31:sz?.bottom_size||'',E33:sz?.shoe_size||'',O33:e.account_no||'',
+    A37:(w=>`${w.getFullYear()} 년      ${String(w.getMonth()+1).padStart(2,'0')}      월      ${String(w.getDate()).padStart(2,'0')}      일`)(apfWriteDate(e,now))};
+  const bk=[e.bank,e.account_holder].map(x=>String(x||'').trim());if(bk[0]||bk[1])v.O32=`${bk[0]} / ${bk[1]}`;
+  const lines=String(e.work_history||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(lines.length>5)lines.splice(4,lines.length-4,lines.slice(4).join(', '));
+  lines.forEach((x,i)=>v['B'+(22+i)]=x);return v}
+async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
+  const ids=list.map(e=>e.id);const sizes=new Map();
+  try{const {data,error}=await sb.from('erp_uniform_sizes').select('employee_id,top_size,bottom_size,shoe_size').in('employee_id',ids);if(error)throw error;(data||[]).forEach(r=>sizes.set(r.employee_id,r))}catch(err){console.warn('옷 사이즈 못 읽음',err);ids.forEach(id=>{if(uniSizes?.has?.(id))sizes.set(id,uniSizes.get(id))})}
+  const byCo={};list.forEach(e=>{const co=coPick||apfCoOf(e);(byCo[co]=byCo[co]||[]).push(e)});
+  const files=[];
+  for(const co of Object.keys(byCo)){
+    const res=await fetch(`tpl/${co==='시온'?'apply-zion':'apply-canaan'}.xlsx?v=erp206`);if(!res.ok)throw new Error('입사지원서 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
+    const zip=await JSZip.loadAsync(await res.arrayBuffer());
+    {const st=await zip.file('xl/styles.xml').async('string');zip.file('xl/styles.xml',st.replace(/FF99CCFF/g,'FFBBDBFB'))} // v208: 칸 제목 파란색을 더 연하게
+    const sheet0=await zip.file('xl/worksheets/sheet1.xml').async('string'),draw0=await zip.file('xl/drawings/drawing1.xml').async('string'),drel0=await zip.file('xl/drawings/_rels/drawing1.xml.rels').async('string');
+    let wb=await zip.file('xl/workbook.xml').async('string'),wbRels=await zip.file('xl/_rels/workbook.xml.rels').async('string'),ct=await zip.file('[Content_Types].xml').async('string');
+    const used=new Set(),sheets=[],rels=[],names=[];let n=0;
+    for(const e of byCo[co]){n++;
+      let nm=safeExcelSheetName(e.name||('직원'+n)).replace(/'/g,'');const base=nm;let k=2;while(used.has(nm))nm=(base.slice(0,27)+' ('+(k++)+')');used.add(nm);
+      let x=sheet0;const vals=apfValues(e,sizes.get(e.id),now);for(const [r,val] of Object.entries(vals))x=apfSetCell(x,r,val);
+      if(n>1)x=x.replace('tabSelected="1"','tabSelected="0"');
+      x=x.replace(/<pageSetUpPr fitToPage="[^"]*"\/>/,'<pageSetUpPr fitToPage="1"/>'); // v204: 인쇄 A4 한 장에 맞춤(가로1·세로1, 틀에 이미 있는 값)
+      let d=draw0,dr=drel0;const ph=await apfPhoto(e.photo_url);
+      if(ph){zip.file(`xl/media/apf_photo${n}.jpeg`,ph);dr=dr.replace('</Relationships>',`<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="/xl/media/apf_photo${n}.jpeg" Id="rIdApf"/></Relationships>`);
+        d=d.replace('</wsDr>',`<twoCellAnchor editAs="oneCell"><from><col>0</col><colOff>28575</colOff><row>5</row><rowOff>28575</rowOff></from><to><col>3</col><colOff>295275</colOff><row>11</row><rowOff>209550</rowOff></to><pic><nvPicPr><cNvPr id="${100+n}" name="사진 ${n}" descr=""/><cNvPicPr><a:picLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></cNvPicPr></nvPicPr><blipFill><a:blip xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdApf"/><a:stretch xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:fillRect/></a:stretch></blipFill><spPr><a:xfrm xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:off x="28575" y="0"/><a:ext cx="1219200" cy="1571625"/></a:xfrm><a:prstGeom xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="rect"><a:avLst/></a:prstGeom></spPr></pic><clientData/></twoCellAnchor></wsDr>`)}
+      zip.file(`xl/worksheets/sheet${n}.xml`,x);zip.file(`xl/worksheets/_rels/sheet${n}.xml.rels`,`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="/xl/drawings/drawing${n}.xml" Id="rId1"/></Relationships>`);
+      zip.file(`xl/drawings/drawing${n}.xml`,d);zip.file(`xl/drawings/_rels/drawing${n}.xml.rels`,dr);
+      sheets.push(`<sheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" name="${apfXml(nm)}" sheetId="${n}" state="visible" r:id="rIdS${n}"/>`);
+      rels.push(`<Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet${n}.xml" Id="rIdS${n}"/>`);
+      names.push(`<definedName name="_xlnm.Print_Area" localSheetId="${n-1}">'${apfXml(nm)}'!$A$1:$T$38</definedName>`);
+      if(n>1)ct=ct.replace('</Types>',`<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`)}
+    if(!/Extension="jpeg"/.test(ct))ct=ct.replace('</Types>','<Default Extension="jpeg" ContentType="image/jpeg"/></Types>');
+    wb=wb.replace(/<sheets>[\s\S]*?<\/sheets>/,`<sheets>${sheets.join('')}</sheets>`).replace(/<definedNames>[\s\S]*?<\/definedNames>/,`<definedNames>${names.join('')}</definedNames>`).replace(/firstSheet="\d+"/,'firstSheet="0"');
+    wbRels=wbRels.replace(/<Relationship [^>]*relationships\/worksheet"[^>]*\/>/g,'').replace('</Relationships>',rels.join('')+'</Relationships>');
+    zip.file('xl/workbook.xml',wb);zip.file('xl/_rels/workbook.xml.rels',wbRels);zip.file('[Content_Types].xml',ct);
+    const blob=await zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const ymd=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+    const coName=co==='시온'?'시온산업':'가나안산업';
+    files.push({blob,name:byCo[co].length===1?`${byCo[co][0].name||'직원'} 입사지원서.xlsx`:`${byCo[co][0].name||'직원'} 외 ${byCo[co].length-1}명 입사지원서.xlsx`})} // v208: 파일 이름 = 이름 입사지원서
+  return files}
+function apfSave(files){files.forEach((f,i)=>setTimeout(()=>{const url=URL.createObjectURL(f.blob);const a=document.createElement('a');a.href=url;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000)},i*600))}
+async function apfRun(list,coPick,btn){const old=btn.textContent;btn.disabled=true;btn.textContent='만드는 중...';
+  try{apfSave(await apfBuild(list,coPick))}catch(err){alert('입사지원서 만들기 실패: '+(err.message||err))}finally{btn.disabled=false;btn.textContent=old}}
+let apfSel=new Set();
+function apfPool(){const term=$('apfTerm').checked,q=$('apfSearch').value.replace(/\s+/g,'');return employees.filter(inCompany).filter(e=>term||!isTerminated(e)).filter(e=>!q||String(e.name||'').replace(/\s+/g,'').includes(q)).sort((a,b)=>siteOf(a).localeCompare(siteOf(b),'ko')||String(a.name||'').localeCompare(String(b.name||''),'ko'))}
+function apfDraw(){const pool=apfPool(),co=$('apfCo').value;const all=pool.length&&pool.every(e=>apfSel.has(e.id));
+  $('apfList').innerHTML=pool.length?`<label class="apf-all"><input type="checkbox" data-apf-all ${all?'checked':''}> 보이는 사람 모두 (${pool.length}명)</label>`+pool.map(e=>{const c=co||apfCoOf(e);return `<label><input type="checkbox" data-apf="${esc(e.id)}" ${apfSel.has(e.id)?'checked':''}> ${esc(e.name||'')} <small>${esc(siteOf(e))}${e.department?' · '+esc(e.department):''}${isTerminated(e)?' · 퇴사':''}${e.photo_url?'':' · 사진 없음'}</small><span class="apf-co${c==='시온'?' z':''}">${c==='시온'?'시온산업':'가나안산업'}</span></label>`}).join(''):'<p class="bulk-help">보이는 직원이 없습니다.</p>';
+  $('apfMsg').textContent=apfSel.size?`${apfSel.size}명 고름`:'';$('apfGo').disabled=!apfSel.size}
+function apfOpen(){apfSel=new Set();$('apfSearch').value='';$('apfCo').value='';$('apfTerm').checked=false;apfDraw();show($('apfModal'))}
+$('apfBtn').onclick=apfOpen;$('apfClose').onclick=$('apfCancel').onclick=()=>show($('apfModal'),false);
+$('apfSearch').oninput=apfDraw;$('apfCo').onchange=apfDraw;$('apfTerm').onchange=apfDraw;
+$('apfList').onchange=ev=>{const t=ev.target;if(t.matches('[data-apf-all]')){apfPool().forEach(e=>t.checked?apfSel.add(e.id):apfSel.delete(e.id))}else if(t.dataset.apf){const e=employees.find(x=>String(x.id)===t.dataset.apf);if(e)t.checked?apfSel.add(e.id):apfSel.delete(e.id)}apfDraw()};
+$('apfGo').onclick=()=>{const list=employees.filter(e=>apfSel.has(e.id));if(list.length)apfRun(list,$('apfCo').value,$('apfGo'))};
+$('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('apfOneBtn'))};
+/* v209: 매일 10시 30분 백업 (계정 관리 화면). DB가 pg_cron으로 매일 01:30 UTC(한국 10:30)에 erp_backup 스키마로 백업.
    새 줄 추가·바뀐 줄 덮어쓰기·지워진 줄은 '지워짐' 표시만. 엑셀은 백업본에서 만듦(가불·기숙사 공제는 읽기 쉬운 시트로 따로).
-   PC 자동 백업: 설치 파일(.bat)이 윈도우 예약 작업(매일 11:10)을 만들어 바탕화면 「3. 근로자 급여\ERP백업」에 엑셀을 덮어씀 */
+   PC 자동 백업: 설치 파일(.bat)이 윈도우 예약 작업(매일 10:40)을 만들어 바탕화면 「3. 근로자 급여\ERP백업」에 엑셀을 덮어씀 */
 const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계약',sewon_calendar_events:'공유달력',sewon_birthday_checks:'생일 체크',erp_pay_months:'급여 저장(가불·기숙사 원본)',erp_pay_hist:'지난 급여파일 값',erp_departments:'부서',erp_uniform_items:'피복 품목',erp_uniform_sizes:'피복 사이즈',erp_interview_db:'면접DB',erp_signatures:'서명',erp_doc_folders:'서류양식 폴더',erp_doc_forms:'서류양식',erp_accounts:'계정',erp_user_access:'계정 회사',파일목록:'사진·서류 파일목록'};
 const BK_ADV=[['ym','공제월'],['co','업체'],['nm','성명'],['d','지급일'],['a','가불금'],['bank','은행'],['acct','계좌번호'],['acm','계좌 메모'],['ded','구분'],['m','비고']];
 const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['who','사는 사람']];
@@ -5406,7 +5667,7 @@ let bkStat=null,bkErr='',bkBusy=false;
 const bkT=s=>s?fmtDT(s):'',bkF=s=>{if(!s)return'';const d=new Date(s);return ymdLocal(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const bkName=t=>BK_NAMES[t]||t;
 async function bkLoad(){try{bkStat=await api('/api/backup/status',{});bkErr=''}catch(e){bkStat=null;bkErr=e.message||String(e)}}
-function bkNext(){const n=new Date(),k=new Date(n.getTime()+9*3600e3);let t=Date.UTC(k.getUTCFullYear(),k.getUTCMonth(),k.getUTCDate(),2);if(t<=n.getTime())t+=864e5;return new Date(t)}
+function bkNext(){const n=new Date(),k=new Date(n.getTime()+9*3600e3);let t=Date.UTC(k.getUTCFullYear(),k.getUTCMonth(),k.getUTCDate(),1,30);if(t<=n.getTime())t+=864e5;return new Date(t)}
 async function bkRender(){const box=$('bkBox');if(!box)return;if(myAccount?.role!=='관리자'){show(box,false);return}show(box,true);
   if(!bkStat&&!bkErr)await bkLoad();const el=$('bkInfo');
   if(bkErr){el.innerHTML=`<p class="bk-bad">${esc(bkErr)}</p>`;return}
@@ -5444,7 +5705,7 @@ async function bkPcFile(){const b=$('bkPc'),o=b.textContent;b.disabled=true;b.te
     const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
     const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names);
     const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n매일 11시 10분에 바탕화면 「3. 근로자 급여\\ERP백업」 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
+    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n매일 10시 40분에 바탕화면 「3. 근로자 급여\\ERP백업」 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
 if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc').onclick=bkPcFile}
 })();
