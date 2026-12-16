@@ -5601,7 +5601,7 @@ async function apfPhoto(url){ // 사진 칸(A6:D12) 비율로 가운데 잘라 J
     const k=Math.max(W/bmp.width,H/bmp.height),sw=W/k,sh=H/k;g.drawImage(bmp,(bmp.width-sw)/2,(bmp.height-sh)/2,sw,sh,0,0,W,H);if(bmp.close)bmp.close();
     const b=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.9));return b?new Uint8Array(await b.arrayBuffer()):null}catch(err){console.warn('입사지원서 사진 실패',url,err);return null}}
 function apfWriteDate(e,now){const k=isoParts(e.hire_date)?addDaysISO(e.hire_date,-1):'';const p=isoParts(k);return p?new Date(p.y,p.m-1,p.d):now} // v208: 작성일 = 입사일 전날 (입사일 없으면 오늘)
-function apfValues(e,sz,now){const v={F3:apfDot(e.hire_date),F4:e.department||'',I6:e.name||'',Q6:e.phone||'',G9:e.resident_no||'',Q9:apfAge(e.resident_no,now),I11:e.address||'',
+function apfValues(e,sz,now){const v={F3:apfDot(e.hire_date),F4:e.department||'',I6:e.name||'',Q6:e.phone||'',G9:e.resident_no||'',Q9:apfAge(e.resident_no,now),I11:dormAddressOf(e)||e.address||'', /* v210: 현주소 = 기숙사 주소(직원 상세 「기숙사 주소」, 없으면 주소 칸의 기숙사 이름), 기숙사 안 쓰면 원래 주소 */
     B31:sz?.top_size||'',D31:sz?.bottom_size||'',E33:sz?.shoe_size||'',O33:e.account_no||'',
     A37:(w=>`${w.getFullYear()} 년      ${String(w.getMonth()+1).padStart(2,'0')}      월      ${String(w.getDate()).padStart(2,'0')}      일`)(apfWriteDate(e,now))};
   const bk=[e.bank,e.account_holder].map(x=>String(x||'').trim());if(bk[0]||bk[1])v.O32=`${bk[0]} / ${bk[1]}`;
