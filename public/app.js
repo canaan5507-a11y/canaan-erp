@@ -1684,16 +1684,34 @@ function empHeadFill(){
 function empCurContractIndex(){const rows=contractHistory||[];if(!rows.length)return -1;const tk=localDateKey(new Date());
   let i=rows.findIndex(r=>r.contract_start_date&&r.contract_start_date<=tk&&(!r.contract_end_date||r.contract_end_date>=tk));
   if(i<0)i=rows.findIndex(r=>r.contract_end_date&&r.contract_end_date>=tk);if(i<0)i=rows.length-1;return i}
+// v211: 다음 차수 하나 추가(정해진 계약 일정에 있으면 그 날짜, 없으면 앞 차수 끝 다음 날부터)하고 바로 카메라
+function empAddNextContract(){
+  if(!$('empId').value)return alert('직원을 먼저 저장한 뒤 계약서 사진을 넣어주세요.');
+  contractHistory=collectContractHistory().map((r,k)=>({...contractHistory[k],...r}));
+  const last=contractHistory.at(-1),next=Math.max(0,...contractHistory.map(x=>Number(x.sequence_no)||0))+1;
+  const std=buildStandardContractSchedule($('hireDate').value).find(x=>x.sequence_no===next);
+  const start=last?.contract_end_date?addDaysISO(last.contract_end_date,1):'';
+  contractHistory.push(std&&(!start||std.contract_start_date===start)?{...std}:{sequence_no:next,contract_kind:'추가 계약',contract_start_date:start,contract_end_date:'',actual_write_date:null,memo:null});
+  if(chFold)chFold.set(String(next),true);
+  renderContractHistory();
+  chPhotoPick(contractHistory.length-1,true);
+}
 function empDocRender(){
   const box=$('empDocTiles');if(!box)return;
   const e=currentEmployee,saved=!!(e&&e.id),ready=docPhotoReady();
-  const tile=(key,label,has,status,extra='')=>`<div class="emp-tile" data-tile="${key}"><div class="emp-tile-h"><b>${esc(label)}</b><span class="b ${has?'ok':'no'}">${esc(status)}</span></div>
+  const tile=(key,label,has,status,extra='')=>`<div class="emp-tile" data-tile="${key}"><div class="emp-tile-h"><b>${esc(label)}</b><span class="b ${has?'ok':'no'}">${esc(status)}</span></div>${extra}
     <button type="button" class="emp-thumb${has?' ok':''}" data-tile-view="${key}" ${has?'':'disabled'}>${has?'사진 보기':'없음'}</button>
-    <div class="emp-tile-btns"><button type="button" class="primary" data-tile-cam="${key}">📷 찍기</button><button type="button" class="ghost" data-tile-pick="${key}">첨부</button></div>${extra}</div>`;
+    <div class="emp-tile-btns"><button type="button" class="primary" data-tile-cam="${key}">📷 찍기</button><button type="button" class="ghost" data-tile-pick="${key}">첨부</button></div></div>`;
   let html='';
   if(saved&&ready)html+=tile('bank','통장사본',docHasPhoto(e,'bank'),docHasPhoto(e,'bank')?'있음':'없음');
-  const ci=empCurContractIndex(),cr=ci>=0?contractHistory[ci]:null;
-  if(cr){const has=!!cr.doc_path,done=!!cr.actual_write_date;html+=tile('contract','근로계약서',has,`${cr.sequence_no||ci+1}차 ${has?'사진 있음':done?'작성완료':'없음'}`)}
+  // v211: 근로계약서는 1차·2차·3차… 차수마다 따로 보여 주고 바로 찍기, 맨 아래 '다음 차수 추가하고 찍기'
+  const ci=empCurContractIndex();
+  (contractHistory||[]).forEach((cr,i)=>{const has=!!cr.doc_path,done=!!cr.actual_write_date,seq=cr.sequence_no||i+1;
+    const per=cr.contract_start_date||cr.contract_end_date?`<span class="emp-tile-per">${esc(fmtDate(cr.contract_start_date)||'?')} ~ ${esc(fmtDate(cr.contract_end_date)||'?')}${i===ci?' · <b>지금</b>':''}${cr.id?'':' · <em>저장 전</em>'}</span>`:(cr.id?'':'<span class="emp-tile-per"><em>저장 전</em></span>');
+    html+=tile('contract:'+i,`${seq}차 근로계약서`,has,has?'사진 있음':done?'작성완료':'없음',per)});
+  if(saved){const nx=Math.max(0,...(contractHistory||[]).map(x=>Number(x.sequence_no)||0))+1;
+    html+=`<button type="button" class="emp-next-contract" data-next-contract>＋ 다음 차수(${nx}차) 추가하고 찍기</button>`;
+    if((contractHistory||[]).some(x=>!x.id))html+=`<p class="emp-next-note">새로 추가한 차수는 맨 위 「저장」을 눌러야 남습니다.</p>`}
   if(saved&&ready&&$('usesDorm')?.checked&&Object.prototype.hasOwnProperty.call(e,'dorm_doc_path'))html+=tile('dorm','기숙사 계약서',docHasPhoto(e,'dorm'),docHasPhoto(e,'dorm')?'있음':'없음');
   box.innerHTML=html;
   const miss=saved?missingDocs(e).length:0;const bd=$('empDocBadge');bd.textContent=miss;show(bd,miss>0);
@@ -1730,9 +1748,9 @@ function initEmpModal(){
   $('empSizeBox').addEventListener('click',e=>{const c=e.target.closest('[data-size-chip]');if(!c)return;$(sizeFocus).value=c.dataset.sizeChip;sizeChipsDraw()});
   ['chCamInput','chPickInput'].forEach(id=>{if(!$(id)){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.id=id;inp.className='hidden';if(id==='chCamInput')inp.setAttribute('capture','environment');document.body.appendChild(inp)}$(id).addEventListener('change',chPhotoFile)});
   $('contractHistoryList').addEventListener('click',e=>{const c=e.target.closest('[data-ch-cam]');if(c){e.stopPropagation();chPhotoPick(Number(c.dataset.chCam),false);return}const v=e.target.closest('[data-ch-view]');if(v)chPhotoView(Number(v.dataset.chView))});
-  $('empDocTiles').addEventListener('click',e=>{const b=e.target.closest('[data-tile-cam],[data-tile-pick],[data-tile-view]');if(!b)return;
+  $('empDocTiles').addEventListener('click',e=>{if(e.target.closest('[data-next-contract]'))return empAddNextContract();const b=e.target.closest('[data-tile-cam],[data-tile-pick],[data-tile-view]');if(!b)return;
     const key=b.dataset.tileCam||b.dataset.tilePick||b.dataset.tileView,cam=!!b.dataset.tileCam,view=!!b.dataset.tileView;
-    if(key==='contract'){const i=empCurContractIndex();if(i<0)return;return view?chPhotoView(i):chPhotoPick(i,cam)}
+    if(key.startsWith('contract')){const i=key.includes(':')?Number(key.split(':')[1]):empCurContractIndex();if(!(i>=0)||!contractHistory[i])return;return view?chPhotoView(i):chPhotoPick(i,cam)}
     const id=currentEmployee?.id;if(!id)return alert('직원을 먼저 저장해주세요.');
     if(view)return viewDocPhoto(id,key);startDocShot(cam?'cam':'pick',id,key)});
 }
