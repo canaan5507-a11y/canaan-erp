@@ -56,7 +56,9 @@ class TodayWidget : AppWidgetProvider() {
                 val foot = (Api.name(c)?.let { "$it · " } ?: "") + (if (at > 0) "%tH:%<tM 받아 옴".format(at) else "") + (err?.let { " · ⚠ $it" } ?: "")
                 v.setTextViewText(R.id.foot, foot)
                 v.setViewVisibility(R.id.foot, if (foot.isBlank()) View.GONE else View.VISIBLE)
-                val tap = PendingIntent.getBroadcast(c, 1, Intent(c, TodayWidget::class.java).setAction(ACT_TAP),
+                // v233: 누름은 투명 화면(TapActivity)이 받음 → 복사 확실, 체크는 위젯으로 넘김
+                val tap = PendingIntent.getActivity(c, 1, Intent(c, TapActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 v.setPendingIntentTemplate(R.id.list, tap)
                 v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 2, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH),
@@ -110,7 +112,16 @@ class TodayWidget : AppWidgetProvider() {
             ACT_REFRESH -> { if (i.getBooleanExtra("alarm", false)) CalWidget.refreshAll(c); if (ids(c).isEmpty()) return; val p = goAsync(); refresh(c) { p.finish() } }
             ACT_TAP -> {
                 val kind = i.getStringExtra("kind") ?: return
-                val on = i.getBooleanExtra("on", true)
+                // v233: 켤지 끌지는 누른 순간 휴대폰에 저장된 상태로 정함 (줄에 붙은 값이 옛것이라 체크가 안 풀리던 문제)
+                val cache = Api.cached(c)
+                fun doneNow(arrName: String, id: String?): Boolean? = cache?.optJSONArray(arrName)?.let { arr ->
+                    (0 until arr.length()).map { arr.getJSONObject(it) }.firstOrNull { (if (arrName == "adv") it.optString("id") else it.optLong("id").toString()) == id }
+                        ?.let { val a = it.optString("at"); a.isNotEmpty() && a != "null" } }
+                val on = when (kind) {
+                    "advall" -> cache?.optJSONArray("adv")?.let { arr -> (0 until arr.length()).any { val a = arr.getJSONObject(it).optString("at"); a.isEmpty() || a == "null" } } ?: i.getBooleanExtra("on", true)
+                    "adv", "todo" -> doneNow(kind, i.getStringExtra("id"))?.not() ?: i.getBooleanExtra("on", true)
+                    else -> i.getBooleanExtra("on", true)
+                }
                 if (kind == "copy") { // v231: 계좌번호 복사 (체크는 안 바뀜)
                     val acct = i.getStringExtra("acct") ?: return
                     val cm = c.getSystemService(android.content.ClipboardManager::class.java) ?: return
