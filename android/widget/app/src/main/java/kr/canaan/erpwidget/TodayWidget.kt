@@ -56,9 +56,8 @@ class TodayWidget : AppWidgetProvider() {
                 val foot = (Api.name(c)?.let { "$it · " } ?: "") + (if (at > 0) "%tH:%<tM 받아 옴".format(at) else "") + (err?.let { " · ⚠ $it" } ?: "")
                 v.setTextViewText(R.id.foot, foot)
                 v.setViewVisibility(R.id.foot, if (foot.isBlank()) View.GONE else View.VISIBLE)
-                // v233: 누름은 투명 화면(TapActivity)이 받음 → 복사 확실, 체크는 위젯으로 넘김
-                val tap = PendingIntent.getActivity(c, 1, Intent(c, TapActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                // v235: 투명 화면을 열면 바탕화면이 버벅여서 다시 바로 위젯으로 (복사도 여기서)
+                val tap = PendingIntent.getBroadcast(c, 1, Intent(c, TodayWidget::class.java).setAction(ACT_TAP),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 v.setPendingIntentTemplate(R.id.list, tap)
                 v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 2, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH),
@@ -124,9 +123,9 @@ class TodayWidget : AppWidgetProvider() {
                 }
                 if (kind == "copy") { // v231: 계좌번호 복사 (체크는 안 바뀜)
                     val acct = i.getStringExtra("acct") ?: return
-                    val cm = c.getSystemService(android.content.ClipboardManager::class.java) ?: return
-                    cm.setPrimaryClip(android.content.ClipData.newPlainText("계좌번호", acct))
-                    Toast.makeText(c, "${i.getStringExtra("nm") ?: ""} 계좌번호 복사됨\n$acct", Toast.LENGTH_SHORT).show()
+                    val ok = runCatching { c.getSystemService(android.content.ClipboardManager::class.java)!!.setPrimaryClip(android.content.ClipData.newPlainText("계좌번호", acct)) }.isSuccess
+                    if (ok) Toast.makeText(c, "${i.getStringExtra("nm") ?: ""} 계좌번호 복사됨\n$acct", Toast.LENGTH_SHORT).show()
+                    else runCatching { c.startActivity(Intent(c, TapActivity::class.java).putExtras(i).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } // 막히면 투명 화면으로 복사
                     return
                 }
                 if (kind == "advall") { // 전체 완료 체크칸: 켜면 확인 안 한 것 모두 ✓, 끄면 모두 취소
