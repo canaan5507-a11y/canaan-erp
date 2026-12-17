@@ -272,7 +272,7 @@ async function advRows(env, fromDay, toDay, site) {
     for (const x of (row.data?.adv || [])) {
       const d = String(x?.d || '').slice(0, 10);
       if (!x?.id || !x.nm || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < fromDay || d > toDay) continue;
-      out.push({ id: String(x.id), d, nm: String(x.nm), a: Number(x.a) || 0, co, ym: row.ym });
+      out.push({ id: String(x.id), d, nm: String(x.nm), a: Number(x.a) || 0, co, ym: row.ym, bank: String(x.bank || ''), acct: String(x.acct || ''), acm: String(x.acm || '') }); // v231 계좌(위젯 복사용, 달력 링크엔 안 보냄)
     }
   }
   return out.sort((a, b) => a.d.localeCompare(b.d) || a.co.localeCompare(b.co) || a.nm.localeCompare(b.nm));
@@ -351,7 +351,7 @@ async function widgetToday(req, env) {
   const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   const rows = await advRows(env, addDay(kst, -31), kst, me.lockedSite || '전체');
   const ck = await advChecks(env, rows.map(r => r.id));
-  const adv = rows.map(r => ({ id: r.id, d: r.d, nm: r.nm, a: r.a, co: r.co, ym: r.ym, by: ck.get(r.id)?.checked_by || null, at: ck.get(r.id)?.checked_at || null }))
+  const adv = rows.map(r => ({ id: r.id, d: r.d, nm: r.nm, a: r.a, co: r.co, ym: r.ym, bank: r.bank, acct: r.acct, acm: r.acm, by: ck.get(r.id)?.checked_by || null, at: ck.get(r.id)?.checked_at || null }))
     .filter(r => r.d === kst || !r.at); // 오늘 것은 다, 지난날 것은 확인 안 한 것만
   let todo = [], todoErr = null;
   try {

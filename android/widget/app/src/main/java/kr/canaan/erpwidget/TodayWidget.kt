@@ -111,6 +111,13 @@ class TodayWidget : AppWidgetProvider() {
             ACT_TAP -> {
                 val kind = i.getStringExtra("kind") ?: return
                 val on = i.getBooleanExtra("on", true)
+                if (kind == "copy") { // v231: 계좌번호 복사 (체크는 안 바뀜)
+                    val acct = i.getStringExtra("acct") ?: return
+                    val cm = c.getSystemService(android.content.ClipboardManager::class.java) ?: return
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("계좌번호", acct))
+                    Toast.makeText(c, "${i.getStringExtra("nm") ?: ""} 계좌번호 복사됨\n$acct", Toast.LENGTH_SHORT).show()
+                    return
+                }
                 if (kind == "advall") { // 전체 완료 체크칸: 켜면 확인 안 한 것 모두 ✓, 끄면 모두 취소
                     val arr = Api.cached(c)?.optJSONArray("adv") ?: return
                     val all = (0 until arr.length()).map { arr.getJSONObject(it) }

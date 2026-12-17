@@ -39,6 +39,12 @@ class TodayService : RemoteViewsService() {
             v.setInt(R.id.box, "setBackgroundResource", if (r.done) R.drawable.box_on else R.drawable.box_off)
             v.setTextViewText(R.id.box, if (r.done) "✓" else "")
             v.setContentDescription(R.id.row, (if (r.done) "완료, " else "확인 전, ") + r.main)
+            // v231: 가불 계좌번호 + 「복사」
+            v.setViewVisibility(R.id.acctRow, if (r.acct.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
+            if (r.acct.isNotEmpty()) {
+                v.setTextViewText(R.id.acct, r.acctShow)
+                v.setOnClickFillInIntent(R.id.copy, Intent().putExtra("kind", "copy").putExtra("id", r.id).putExtra("acct", r.acct).putExtra("nm", r.main))
+            }
             v.setOnClickFillInIntent(R.id.row, Intent().putExtra("kind", r.kind).putExtra("id", r.id).putExtra("on", !r.done))
             return v
         }
