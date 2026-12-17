@@ -102,13 +102,13 @@ class TodayWidget : AppWidgetProvider() {
         }
     }
 
-    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { schedule(c); redraw(c, busy = Api.loggedIn(c)); if (Api.loggedIn(c)) LoadJob.run(c) }
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { schedule(c); refresh(c) }
     override fun onEnabled(c: Context) { schedule(c) }
 
     override fun onReceive(c: Context, i: Intent) {
         super.onReceive(c, i)
         when (i.action) {
-            ACT_REFRESH -> { if (i.getBooleanExtra("alarm", false)) CalWidget.refreshAll(c); if (ids(c).isEmpty()) return; redraw(c, busy = true); LoadJob.run(c) }
+            ACT_REFRESH -> { if (i.getBooleanExtra("alarm", false)) CalWidget.refreshAll(c); if (ids(c).isEmpty()) return; refresh(c) }
             ACT_TAP -> {
                 val kind = i.getStringExtra("kind") ?: return
                 // v233: 켤지 끌지는 누른 순간 휴대폰에 저장된 상태로 정함 (줄에 붙은 값이 옛것이라 체크가 안 풀리던 문제)

@@ -24,12 +24,12 @@ object Api {
     /** 인터넷(와이파이·데이터) 문제인지 */
     fun isNet(e: Throwable): Boolean = e is java.io.IOException
     /** 사람이 읽기 쉬운 오류 글 (영어 오류 대신) */
-    fun friendly(e: Throwable): String = if (isNet(e)) "인터넷 연결이 안 돼요 · 연결되면 자동으로 다시 받아요 (⟳)" else (e.message ?: "불러오기 실패 · ⟳ 눌러 다시")
+    fun friendly(e: Throwable): String = if (isNet(e)) "인터넷 연결이 안 돼요 (${e.javaClass.simpleName}${e.message?.let { ": " + it.take(60) } ?: ""}) · ⟳" else (e.message ?: "불러오기 실패 · ⟳ 눌러 다시")
 
     /** 휴대폰이 막 깨어나 인터넷이 아직 안 붙었을 때를 위해 2번 더 시도 (2초·5초 뒤) */
     private fun call(path: String, body: JSONObject, token: String?): JSONObject {
         var last: java.io.IOException? = null
-        for (wait in longArrayOf(0, 2000, 5000)) {
+        for (wait in longArrayOf(0, 1500)) {
             if (wait > 0) Thread.sleep(wait)
             try { return call1(path, body, token) } catch (e: java.io.IOException) { last = e }
         }
@@ -38,7 +38,7 @@ object Api {
 
     private fun call1(path: String, body: JSONObject, token: String?): JSONObject {
         val con = URL(HOST + path).openConnection() as HttpURLConnection
-        con.requestMethod = "POST"; con.connectTimeout = 10000; con.readTimeout = 15000; con.doOutput = true
+        con.requestMethod = "POST"; con.connectTimeout = 7000; con.readTimeout = 12000; con.doOutput = true
         con.setRequestProperty("content-type", "application/json")
         if (token != null) con.setRequestProperty("authorization", "Bearer $token")
         con.outputStream.use { it.write(body.toString().toByteArray()) }
