@@ -82,14 +82,14 @@ class TodayWidget : AppWidgetProvider() {
 
         /** 15분마다 새로 받기 (휴대폰이 알아서 조금 늦출 수 있음) */
         /** 확인 안 한 가불 전부 체크 (ConfirmActivity 에서 부름) */
-        fun checkAll(c: Context, ids: List<String>, done: (String?) -> Unit) {
+        fun checkAll(c: Context, ids: List<String>, on: Boolean, done: (String?) -> Unit) {
             val o = Api.cached(c)
             o?.optJSONArray("adv")?.let { arr -> val now = java.time.OffsetDateTime.now().toString()
-                for (k in 0 until arr.length()) { val x = arr.getJSONObject(k); if (x.optString("id") in ids) { x.put("at", now); x.put("by", Api.name(c) ?: "") } }
+                for (k in 0 until arr.length()) { val x = arr.getJSONObject(k); if (x.optString("id") in ids) { if (on) { x.put("at", now); x.put("by", Api.name(c) ?: "") } else { x.put("at", JSONObject.NULL); x.put("by", JSONObject.NULL) } } }
                 Api.saveCache(c, o) }
             redraw(c, busy = true)
             thread {
-                val err = try { Api.setAdvMany(c, ids, true); runCatching { Api.loadToday(c) }; null } catch (e: Exception) { runCatching { Api.loadToday(c) }; "저장 못 함: " + (e.message ?: "인터넷 연결을 확인해 주세요") }
+                val err = try { Api.setAdvMany(c, ids, on); runCatching { Api.loadToday(c) }; null } catch (e: Exception) { runCatching { Api.loadToday(c) }; "저장 못 함: " + (e.message ?: "인터넷 연결을 확인해 주세요") }
                 Handler(Looper.getMainLooper()).post { redraw(c); done(err) }
             }
         }
@@ -110,8 +110,14 @@ class TodayWidget : AppWidgetProvider() {
             ACT_REFRESH -> { if (i.getBooleanExtra("alarm", false)) CalWidget.refreshAll(c); if (ids(c).isEmpty()) return; val p = goAsync(); refresh(c) { p.finish() } }
             ACT_TAP -> {
                 val kind = i.getStringExtra("kind") ?: return
-                if (kind == "advall") { // 전체 완료는 한 번 더 물어봄 (잘못 누름 방지)
-                    c.startActivity(Intent(c, ConfirmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
+                if (kind == "advall") { // 전체 완료 체크칸: 켜면 확인 안 한 것 모두 ✓, 끄면 모두 취소
+                    val arr = Api.cached(c)?.optJSONArray("adv") ?: return
+                    val all = (0 until arr.length()).map { arr.getJSONObject(it) }
+                    val ids = (if (on) all.filter { val a = it.optString("at"); a.isEmpty() || a == "null" } else all).map { it.optString("id") }
+                    if (ids.isEmpty()) return
+                    val p = goAsync()
+                    checkAll(c, ids, on) { err -> err?.let { Toast.makeText(c, it, Toast.LENGTH_LONG).show() }; p.finish() }
+                    return
                 }
                 val id = i.getStringExtra("id") ?: return
                 val on = i.getBooleanExtra("on", true)
