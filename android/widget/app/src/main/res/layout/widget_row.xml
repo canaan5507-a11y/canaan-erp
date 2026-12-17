@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/row" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="52dp" android:orientation="horizontal" android:gravity="center_vertical"
+    android:paddingTop="6dp" android:paddingBottom="6dp">
+    <TextView android:id="@+id/box" android:layout_width="26dp" android:layout_height="26dp" android:gravity="center"
+        android:background="@drawable/box_off" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_marginStart="12dp">
+        <TextView android:id="@+id/main" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#111827" android:textSize="15sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textColor="#6B7280" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <TextView android:id="@+id/amt" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_marginStart="8dp" android:textColor="#111827" android:textSize="15sp" android:textStyle="bold" />
+</LinearLayout>

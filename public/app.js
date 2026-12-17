@@ -5962,4 +5962,42 @@ if($('smsModal')){
   $('todoBox').addEventListener('change',async e=>{const c=e.target.closest('[data-todo]');if(!c)return;const t=(rows||[]).find(x=>String(x.id)===c.dataset.todo);if(!t)return;c.disabled=true;
     try{const u=await api('/api/todo/check',{id:t.id,on:c.checked});Object.assign(t,u)}catch(er){alert(er.message||'저장하지 못했습니다.')}draw()});
 })();
+// ----- v226: 휴대폰 달력의 가불 일정 → 링크(?adv=번호) → ERP 열리면 바로 「확인 체크」 (사용자 12-17: 캘린더에서도 가불 체크) -----
+(()=>{
+  let id='';try{id=new URLSearchParams(location.search).get('adv')||''}catch(e){}
+  if(!/^[A-Za-z0-9_-]{1,40}$/.test(id))return;
+  try{const u=new URL(location.href);u.searchParams.delete('adv');history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
+  const won=n=>Number(n||0).toLocaleString('ko-KR')+'원',hm=s=>{const d=new Date(s);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  let tries=0;
+  const go=async()=>{
+    if(!myAccount){if(++tries<120)setTimeout(go,500);return} // 로그인 기다림 (로그인 안 돼 있으면 로그인한 뒤에)
+    let rows=[];try{rows=(await api('/api/advcheck/list',{})).rows||[]}catch(e){alert(e.message||'가불을 불러오지 못했습니다.');return}
+    const r=rows.find(x=>x.id===id);
+    if(!r){alert('이 가불을 찾지 못했어요. (지워졌거나, 지급일이 오늘보다 뒤인 가불은 그날 체크할 수 있어요)');return}
+    const who=`💰 ${r.nm} ${won(r.a)} (${r.co} · ${+String(r.d).slice(5,7)}/${+String(r.d).slice(8,10)})`;
+    const on=!r.checked_at;
+    if(!confirm(on?`${who}\n\n이 가불을 「확인 완료」로 체크할까요?`:`${who}\n\n이미 ${r.checked_by||''} ${hm(r.checked_at)}에 확인했어요.\n체크를 취소할까요?`))return;
+    try{await api('/api/advcheck/set',{id,on});alert(on?`✓ 확인 완료로 체크했어요 (${myAccount.name}).\n휴대폰 달력에는 다음 동기화 때 ✓로 바뀌어요.`:'체크를 취소했어요.')}catch(e){alert(e.message||'저장하지 못했습니다.')}
+    try{if(currentTab==='대시보드')renderDashboard()}catch(e){}
+  };
+  setTimeout(go,300);
+})();
+// v226: 휴대폰 달력의 체크리스트 일정 → 링크(?todo=번호) → 바로 체크
+(()=>{
+  let id='';try{id=new URLSearchParams(location.search).get('todo')||''}catch(e){}
+  if(!/^\d{1,12}$/.test(id))return;
+  try{const u=new URL(location.href);u.searchParams.delete('todo');history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
+  const hm=s=>{const d=new Date(s);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  let tries=0;
+  const go=async()=>{
+    if(!myAccount){if(++tries<120)setTimeout(go,500);return}
+    let rows=[];try{rows=(await api('/api/todo/list',{})).rows||[]}catch(e){alert(e.message||'체크리스트를 불러오지 못했습니다.');return}
+    const t=rows.find(x=>String(x.id)===id);
+    if(!t){alert('이 체크리스트 항목을 찾지 못했어요. (지워졌을 수 있어요)');return}
+    const on=!t.done_at;
+    if(!confirm(on?`☐ ${t.text}\n\n완료로 체크할까요?`:`✓ ${t.text}\n\n이미 ${t.done_by||''} ${hm(t.done_at)}에 완료했어요.\n체크를 취소할까요?`))return;
+    try{await api('/api/todo/check',{id:t.id,on});alert(on?`✓ 완료로 체크했어요 (${myAccount.name}).\n휴대폰 달력에는 다음 동기화 때 ✓로 바뀌어요.`:'체크를 취소했어요.')}catch(e){alert(e.message||'저장하지 못했습니다.')}
+  };
+  setTimeout(go,300);
+})();
 })();
