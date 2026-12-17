@@ -231,7 +231,9 @@ export function buildIcs(events, site, nowIso, origin) {
     // v213: 가불은 하루 종일 일정이 아니라 밤 11:50~11:59 일정으로 → 위젯에서 공유달력 일정(하루 종일) 아래에 나옴
     if (e.event_type === '할일') { // v219: 체크리스트는 밤 11:40 (가불보다 위, 공유달력 아래)
       const d = icsDay(e.start_date);
-      L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + d + 'T144000Z', 'DTEND:' + d + 'T144900Z', 'SUMMARY:' + icsText(e.title), 'CATEGORIES:' + icsText('체크리스트'), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + d + 'T144000Z', 'DTEND:' + d + 'T144900Z', 'SUMMARY:' + icsText(e.title), 'CATEGORIES:' + icsText('체크리스트'),
+        ...(origin && e.todo_id ? ['URL:' + origin + '/?todo=' + e.todo_id, 'DESCRIPTION:' + icsText((e.checked ? '✓ 완료함. 다시 보기: ' : '체크하려면 누르세요 👉 ') + origin + '/?todo=' + e.todo_id)] : []), // v226
+        'TRANSP:TRANSPARENT', 'END:VEVENT');
       continue;
     }
     if (e.event_type === '가불') {
@@ -331,7 +333,7 @@ async function todoEvents(env, kst) {
   const rows = await todoRows(env, new Date(Date.parse(addDay(kst, -7) + 'T00:00:00+09:00')).toISOString());
   return rows.map(t => {
     const day = t.done_at ? new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(0, 10) : kst; // 안 한 건 오늘에 계속
-    return { id: 'todo-' + t.id, event_type: '할일', start_date: day, end_date: day, title: t.done_at ? '✓ ' + t.text + ' (' + (t.done_by || '') + ' ' + new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(11, 16) + ')' : '☐ ' + t.text, updated_at: t.done_at || t.created_at };
+    return { id: 'todo-' + t.id, todo_id: t.id, checked: !!t.done_at, event_type: '할일', start_date: day, end_date: day, title: t.done_at ? '✓ ' + t.text + ' (' + (t.done_by || '') + ' ' + new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(11, 16) + ')' : '☐ ' + t.text, updated_at: t.done_at || t.created_at };
   });
 }
 async function handleTodo(req, env, path) {

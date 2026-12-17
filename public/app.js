@@ -5982,4 +5982,22 @@ if($('smsModal')){
   };
   setTimeout(go,300);
 })();
+// v226: 휴대폰 달력의 체크리스트 일정 → 링크(?todo=번호) → 바로 체크
+(()=>{
+  let id='';try{id=new URLSearchParams(location.search).get('todo')||''}catch(e){}
+  if(!/^\d{1,12}$/.test(id))return;
+  try{const u=new URL(location.href);u.searchParams.delete('todo');history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
+  const hm=s=>{const d=new Date(s);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  let tries=0;
+  const go=async()=>{
+    if(!myAccount){if(++tries<120)setTimeout(go,500);return}
+    let rows=[];try{rows=(await api('/api/todo/list',{})).rows||[]}catch(e){alert(e.message||'체크리스트를 불러오지 못했습니다.');return}
+    const t=rows.find(x=>String(x.id)===id);
+    if(!t){alert('이 체크리스트 항목을 찾지 못했어요. (지워졌을 수 있어요)');return}
+    const on=!t.done_at;
+    if(!confirm(on?`☐ ${t.text}\n\n완료로 체크할까요?`:`✓ ${t.text}\n\n이미 ${t.done_by||''} ${hm(t.done_at)}에 완료했어요.\n체크를 취소할까요?`))return;
+    try{await api('/api/todo/check',{id:t.id,on});alert(on?`✓ 완료로 체크했어요 (${myAccount.name}).\n휴대폰 달력에는 다음 동기화 때 ✓로 바뀌어요.`:'체크를 취소했어요.')}catch(e){alert(e.message||'저장하지 못했습니다.')}
+  };
+  setTimeout(go,300);
+})();
 })();
