@@ -70,10 +70,10 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
     private fun load(c: Context, id: Int) {
         val (a, b) = range(c, id)
         try {
-            val o = Api.authed(c, "/api/widget/cal", JSONObject().put("from", a.toString()).put("to", b.toString()).put("site", site(c, id)))
+            val o = Api.authed(c, "/api/widget/cal", JSONObject().put("from", a.toString()).put("to", b.toString()).put("site", "전체")) // 회사는 휴대폰에서 거름 → 회사 바꿀 때 기다림 없음
             o.put("from", a.toString())
             // 받은 기간·회사별로 따로 보관 → 인터넷이 끊겨도 마지막으로 받은 달력을 보여 줌
-            p(c).edit().putString("data_$id", o.toString()).putString("keep_${id}_${a}_${site(c, id)}", o.toString()).remove("err_$id").apply()
+            p(c).edit().putString("data_$id", o.toString()).putString("keep_${id}_$a", o.toString()).remove("err_$id").apply()
         } catch (e: Exception) {
             p(c).edit().putString("err_$id", Api.friendly(e)).apply()
             if (Api.isNet(e)) NetJob.later(c) // 인터넷이 다시 되면 알아서 새로 받기
@@ -90,13 +90,15 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         val (a, b) = range(c, id)
         val today = LocalDate.now(KST)
         val s = site(c, id)
-        val raw = (p(c).getString("keep_${id}_${a}_$s", null) ?: p(c).getString("data_$id", null))?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val data = raw?.takeIf { it.optString("from") == a.toString() && it.optString("site") == (if (it.optBoolean("locked")) it.optString("site") else s) }
+        val raw = (p(c).getString("keep_${id}_$a", null) ?: p(c).getString("data_$id", null))?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val data = raw?.takeIf { it.optString("from") == a.toString() }
         val locked = raw?.optBoolean("locked") == true
         val siteShown = if (locked) raw!!.optString("site") else s
         // 날짜별 일정
         val byDay = HashMap<String, MutableList<Pair<String, String>>>()
         data?.optJSONArray("ev")?.let { arr -> for (i in 0 until arr.length()) { val e = arr.getJSONObject(i)
+            val es = e.optString("s")
+            if (siteShown != "전체" && es.isNotEmpty() && es != "전체" && es != siteShown) continue
             val t = if (siteShown == "전체" && e.optString("s").isNotEmpty() && e.optString("s") != "전체" && !month) "[${SHORT[e.optString("s")] ?: e.optString("s")}] ${e.optString("t")}" else e.optString("t")
             byDay.getOrPut(e.optString("d")) { mutableListOf() }.add(Pair(t, e.optString("k"))) } }
         byDay.values.forEach { l -> l.sortBy { rank(it.second) } } // 순서대로 (같은 종류는 받은 순서 그대로)
