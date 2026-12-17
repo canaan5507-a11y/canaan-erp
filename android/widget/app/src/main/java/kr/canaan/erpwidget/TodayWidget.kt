@@ -75,7 +75,7 @@ class TodayWidget : AppWidgetProvider() {
             if (!Api.loggedIn(c)) { redraw(c); done?.invoke(); return }
             redraw(c, busy = true)
             thread {
-                try { Api.loadToday(c) } catch (e: Exception) { Api.setErr(c, e.message ?: "인터넷 연결을 확인해 주세요") }
+                try { Api.loadToday(c) } catch (e: Exception) { Api.setErr(c, Api.friendly(e)); if (Api.isNet(e)) NetJob.later(c) }
                 Handler(Looper.getMainLooper()).post { redraw(c); done?.invoke() }
             }
         }
@@ -89,7 +89,7 @@ class TodayWidget : AppWidgetProvider() {
                 Api.saveCache(c, o) }
             redraw(c, busy = true)
             thread {
-                val err = try { Api.setAdvMany(c, ids, on); runCatching { Api.loadToday(c) }; null } catch (e: Exception) { runCatching { Api.loadToday(c) }; "저장 못 함: " + (e.message ?: "인터넷 연결을 확인해 주세요") }
+                val err = try { Api.setAdvMany(c, ids, on); runCatching { Api.loadToday(c) }; null } catch (e: Exception) { runCatching { Api.loadToday(c) }; "저장 못 함: " + Api.friendly(e) }
                 Handler(Looper.getMainLooper()).post { redraw(c); done(err) }
             }
         }
@@ -131,7 +131,7 @@ class TodayWidget : AppWidgetProvider() {
                         if (kind == "adv") Api.setAdv(c, id, on) else Api.setTodo(c, id.toLong(), on)
                         runCatching { Api.loadToday(c) }
                     } catch (e: Exception) {
-                        msg = "저장 못 함: " + (e.message ?: "인터넷 연결을 확인해 주세요")
+                        msg = "저장 못 함: " + Api.friendly(e)
                         mark(c, kind, id, !on) // 되돌리기
                     }
                     Handler(Looper.getMainLooper()).post {

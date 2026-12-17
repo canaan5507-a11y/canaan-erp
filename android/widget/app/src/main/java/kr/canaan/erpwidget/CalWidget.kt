@@ -48,11 +48,12 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         val today = LocalDate.now(KST)
         return if (month) {
             val first = today.withDayOfMonth(1).plusMonths(off(c, id).toLong())
-            val start = first.minusDays((first.dayOfWeek.value % 7).toLong()) // 일요일부터
-            Pair(start, start.plusDays(41))
+            // 월요일부터 (일요일 칸 없음). 1일이 일요일이면 2일(월)부터
+            val start = if (first.dayOfWeek == DayOfWeek.SUNDAY) first.plusDays(1) else first.minusDays((first.dayOfWeek.value - 1).toLong())
+            Pair(start, start.plusDays(40))
         } else {
             val mon = today.minusDays((today.dayOfWeek.value - 1).toLong()).plusWeeks(off(c, id).toLong())
-            Pair(mon, mon.plusDays(6))
+            Pair(mon, mon.plusDays(5)) // 월~토
         }
     }
 
@@ -61,8 +62,12 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         try {
             val o = Api.authed(c, "/api/widget/cal", JSONObject().put("from", a.toString()).put("to", b.toString()).put("site", site(c, id)))
             o.put("from", a.toString())
-            p(c).edit().putString("data_$id", o.toString()).remove("err_$id").apply()
-        } catch (e: Exception) { p(c).edit().putString("err_$id", e.message ?: "인터넷 연결을 확인해 주세요").apply() }
+            // 받은 기간·회사별로 따로 보관 → 인터넷이 끊겨도 마지막으로 받은 달력을 보여 줌
+            p(c).edit().putString("data_$id", o.toString()).putString("keep_${id}_${a}_${site(c, id)}", o.toString()).remove("err_$id").apply()
+        } catch (e: Exception) {
+            p(c).edit().putString("err_$id", Api.friendly(e)).apply()
+            if (Api.isNet(e)) NetJob.later(c) // 인터넷이 다시 되면 알아서 새로 받기
+        }
     }
 
     private fun pi(c: Context, id: Int, act: String, n: Int) = PendingIntent.getBroadcast(c, id * 10 + n + (if (month) 0 else 5),
@@ -75,7 +80,7 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         val (a, b) = range(c, id)
         val today = LocalDate.now(KST)
         val s = site(c, id)
-        val raw = p(c).getString("data_$id", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val raw = (p(c).getString("keep_${id}_${a}_$s", null) ?: p(c).getString("data_$id", null))?.let { runCatching { JSONObject(it) }.getOrNull() }
         val data = raw?.takeIf { it.optString("from") == a.toString() && it.optString("site") == (if (it.optBoolean("locked")) it.optString("site") else s) }
         val locked = raw?.optBoolean("locked") == true
         val siteShown = if (locked) raw!!.optString("site") else s
@@ -102,15 +107,15 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         val grey = Color.parseColor("#9CA3AF")
         if (month) {
             val mon = today.withDayOfMonth(1).plusMonths(off(c, id).toLong()).monthValue
-            val rowsUsed = if (a.plusDays(35).monthValue != mon) 5 else 6
+            val rowsUsed = (0 until 6).count { r -> (0 until 6).any { a.plusDays((r * 7 + it).toLong()).monthValue == mon } }
             for (r in 0 until 6) {
                 v.setViewVisibility(vid("r$r"), if (r < rowsUsed) View.VISIBLE else View.GONE)
-                for (col in 0 until 7) {
+                for (col in 0 until 6) { // 월~토
                     val d = a.plusDays((r * 7 + col).toLong()); val ds = d.toString()
                     val dv = vid("d$r$col")
                     v.setTextViewText(dv, d.dayOfMonth.toString())
                     val inMonth = d.monthValue == mon
-                    v.setTextColor(dv, when { d == today -> Color.WHITE; !inMonth -> Color.parseColor("#CBD5E1"); col == 0 -> Color.parseColor("#DC2626"); col == 6 -> Color.parseColor("#2563EB"); else -> Color.parseColor("#111827") })
+                    v.setTextColor(dv, when { d == today -> Color.WHITE; !inMonth -> Color.parseColor("#CBD5E1"); col == 5 -> Color.parseColor("#2563EB"); else -> Color.parseColor("#111827") })
                     v.setInt(dv, "setBackgroundResource", if (d == today) R.drawable.today_num else 0)
                     val evs = byDay[ds].orEmpty()
                     listOf("a", "b").forEachIndexed { k, n ->
@@ -126,7 +131,7 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
                 }
             }
         } else {
-            for (i in 0 until 7) {
+            for (i in 0 until 6) { // 월~토
                 val d = a.plusDays(i.toLong()); val evs = byDay[d.toString()].orEmpty()
                 val past = d < today; val isToday = d == today
                 v.setInt(vid("w$i"), "setBackgroundResource", if (isToday) R.drawable.day_today else R.drawable.day_bg)
@@ -168,7 +173,8 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         val pr = goAsync(); refresh(c, ids) { pr.finish() }
     }
 
-    override fun onDeleted(c: Context, ids: IntArray) { val e = p(c).edit(); ids.forEach { e.remove("site_$it").remove("off_$it").remove("data_$it").remove("err_$it") }; e.apply() }
+    override fun onDeleted(c: Context, ids: IntArray) { val e = p(c).edit(); val keys = p(c).all.keys
+        ids.forEach { id -> e.remove("site_$id").remove("off_$id").remove("data_$id").remove("err_$id"); keys.filter { it.startsWith("keep_${id}_") }.forEach { e.remove(it) } }; e.apply() }
 }
 
 class MonthWidget : CalWidget(true)
