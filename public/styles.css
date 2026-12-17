@@ -2236,6 +2236,13 @@ body.site-locked .iv-nav{display:none!important}
 #modal .emp-doc-grid .photo-actions .camera-btn{background:#111827;color:#fff}
 
 #modal .annual-leave-grid small{display:none}
+
+/* v211: 근로계약서 차수별 칸 + 다음 차수 추가 */
+#modal .emp-tile-per{font-size:12px;color:#64748b;margin-top:-4px}
+#modal .emp-tile-per b{color:#1d4ed8}
+#modal .emp-tile-per em{color:#c2410c;font-style:normal;font-weight:700}
+#modal .emp-next-contract{grid-column:1/-1;border:2px dashed #2563eb;background:#eff6ff;color:#1d4ed8;font-weight:700;font-size:14px;padding:12px;border-radius:14px;cursor:pointer}
+#modal .emp-next-note{grid-column:1/-1;margin:0;font-size:12px;color:#c2410c}
 /* v209 매일 백업 (계정 관리) */
 .bk-box{margin-top:12px;align-items:flex-start;gap:16px}.bk-box h2 small{font-size:13px;font-weight:700;color:#64748b;margin-left:6px}.bk-main{flex:1;min-width:0}
 .bk-btns{display:flex;flex-direction:column;gap:8px;flex:none;min-width:190px}.bk-info{margin-top:10px}
