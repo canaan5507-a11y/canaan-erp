@@ -180,7 +180,7 @@ async function handleCalFeed(req, env, path) {
     const raw = new Uint8Array(24); crypto.getRandomValues(raw);
     const token = btoa(String.fromCharCode(...raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const row = { token, site, label, account_id: me.id, account_name: me.name };
-    if (b.include_adv && isBoss(me)) row.include_adv = true; // v213: 그날 가불도 (총괄만)
+    if (b.include_adv) row.include_adv = true; // v213: 그날 가불도 (v220: 사용자 12-17 누구나)
     const r = await sb(env, '/rest/v1/erp_cal_feeds?select=*', { method: 'POST', headers: { prefer: 'return=representation' }, body: row });
     if (row.include_adv && !r.ok && /include_adv/.test(JSON.stringify(r.data || ''))) throw new ApiError('가불 보이기는 v213 SQL(1_설치)을 먼저 실행해야 합니다.', 503);
     if (noFeedTable(r)) throw new ApiError('휴대폰 달력 연결 표가 아직 없습니다. v212 SQL(1_설치)을 먼저 실행해주세요.', 503);
@@ -193,6 +193,15 @@ async function handleCalFeed(req, env, path) {
     const r = await must(sb(env, '/rest/v1/erp_cal_feeds?id=eq.' + id + mine, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: { revoked_at: new Date().toISOString() } }), '끊기 실패');
     if (!r.length) throw new ApiError('끊을 수 있는 링크가 아닙니다.', 404);
     return json({ ok: true });
+  }
+  if (path === '/api/calfeed/adv') { // v220: 이미 휴대폰에 넣은 링크에 가불 보이기 켜기/끄기 (링크 그대로라 휴대폰에서 다시 할 것 없음)
+    const id = String(b.id || '');
+    if (!/^\d+$/.test(id)) throw new ApiError('링크 번호가 잘못되었습니다.');
+    const r = await sb(env, '/rest/v1/erp_cal_feeds?id=eq.' + id + '&revoked_at=is.null' + mine, { method: 'PATCH', headers: { prefer: 'return=representation' }, body: { include_adv: !!b.on } });
+    if (!r.ok && /include_adv/.test(JSON.stringify(r.data || ''))) throw new ApiError('가불 보이기는 v213 SQL(1_설치)을 먼저 실행해야 합니다.', 503);
+    if (!r.ok) throw new ApiError('바꾸기 실패 (' + r.status + ')', 502);
+    if (!r.data?.length) throw new ApiError('바꿀 수 있는 링크가 아닙니다.', 404);
+    return json({ ok: true, include_adv: !!r.data[0].include_adv });
   }
   throw new ApiError('없는 요청입니다.', 404);
 }
