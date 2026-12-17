@@ -5674,4 +5674,55 @@ $('apfSearch').oninput=apfDraw;$('apfCo').onchange=apfDraw;$('apfTerm').onchange
 $('apfList').onchange=ev=>{const t=ev.target;if(t.matches('[data-apf-all]')){apfPool().forEach(e=>t.checked?apfSel.add(e.id):apfSel.delete(e.id))}else if(t.dataset.apf){const e=employees.find(x=>String(x.id)===t.dataset.apf);if(e)t.checked?apfSel.add(e.id):apfSel.delete(e.id)}apfDraw()};
 $('apfGo').onclick=()=>{const list=employees.filter(e=>apfSel.has(e.id));if(list.length)apfRun(list,$('apfCo').value,$('apfGo'))};
 $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('apfOneBtn'))};
+// ----- v212: 공유달력 → 휴대폰 달력(위젯) 연결 링크 + 설치 체크리스트 -----
+(()=>{
+  const cfUrl=f=>location.origin+'/cal/'+f.token+'.ics';
+  const cfWhen=s=>{if(!s)return'';const d=new Date(s);if(isNaN(d))return'';const p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`};
+  let cfFeeds=[],cfInfo=null;
+  const msg=(t,bad)=>{const m=$('calFeedMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad)};
+  function drawSites(){
+    const sel=$('calFeedSite'),lock=cfInfo?.lockedSite||lockedSite;
+    const opts=lock?[lock]:['전체',...COMPANIES];
+    const want=lock||(currentCompany!=='전체'?currentCompany:'전체');
+    sel.innerHTML=opts.map(o=>`<option value="${esc(o)}"${o===want?' selected':''}>${esc(o==='전체'?'전체 회사':o)}</option>`).join('');
+    sel.disabled=!!lock;
+  }
+  function drawList(){
+    const box=$('calFeedList');
+    if(!cfFeeds.length){box.innerHTML='<div class="cf-empty">아직 연결된 휴대폰이 없어요.</div>';return}
+    box.innerHTML=cfFeeds.map(f=>`<div class="cf-row"><div class="cf-who"><b>${esc(f.label||f.account_name||'')}</b><small>${esc(f.site==='전체'?'전체 회사':f.site)} · 만든 사람 ${esc(f.account_name||'')} · ${esc(cfWhen(f.created_at))}</small></div><span class="cf-state ${f.last_used_at?'ok':''}">${f.last_used_at?'✓ 받아 감 '+esc(cfWhen(f.last_used_at)):'○ 아직 안 받아 감'}</span><div class="cf-btns"><button type="button" class="ghost" data-cf-copy="${f.id}">링크 복사</button><button type="button" class="ghost" data-cf-print="${f.id}">체크리스트</button><button type="button" class="danger-outline" data-cf-cut="${f.id}">끊기</button></div></div>`).join('');
+  }
+  async function load(){
+    msg('불러오는 중…');
+    try{const d=await api('/api/calfeed/list',{});cfInfo=d;cfFeeds=d.feeds||[];msg('');}catch(e){cfFeeds=[];msg(e.message||'불러오지 못했습니다.',true)}
+    drawSites();drawList();
+  }
+  async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){prompt('아래 링크를 길게 눌러 복사하세요.',t);return false}}
+  function printSheet(f){
+    const steps=[...$('calFeedSteps').querySelectorAll('li')].map(li=>li.innerText.trim());
+    const w=window.open('','_blank');if(!w){alert('팝업이 막혀 있어요. 팝업을 허용해 주세요.');return}
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>공유달력 휴대폰 위젯 설치 체크리스트</title><style>body{font-family:Arial,"Noto Sans KR",sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0 0 6px}p{margin:4px 0;font-size:14px}.who{display:flex;gap:24px;margin:14px 0;font-size:15px}.who span{border-bottom:1px solid #333;min-width:160px;display:inline-block}.lk{font-family:monospace;font-size:13px;border:1px solid #999;border-radius:6px;padding:8px;word-break:break-all;margin:8px 0}ol{padding-left:0;list-style:none;font-size:15px}li{padding:9px 0;border-bottom:1px solid #ddd}li:before{content:"☐  ";font-size:18px}small{color:#555}</style></head><body><h1>📱 공유달력 휴대폰 위젯 설치 체크리스트</h1><p>가나안ERP 공유달력 일정을 휴대폰 바탕화면 달력 위젯에 보이게 합니다. 보기만 되고 1시간마다 새로 받아 와요.</p><div class="who"><div>이름: <span>${esc(f?.label||'')}</span></div><div>회사: <span>${esc(f?(f.site==='전체'?'전체 회사':f.site):'')}</span></div><div>날짜: <span>${esc(localDateKey(new Date()))}</span></div></div>${f?`<p>연결 링크 (남에게 보여 주지 마세요):</p><div class="lk">${esc(cfUrl(f))}</div>`:''}<ol>${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p><small>⚠ 링크를 아는 사람은 누구나 그 회사 일정을 볼 수 있어요. 휴대폰을 잃어버리거나 담당자가 바뀌면 ERP 공유달력 → 📱 휴대폰 위젯 → 「끊기」. 앱 글자는 휴대폰마다 조금 다를 수 있어요.</small></p></body></html>`);
+    w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(e){}},300);
+  }
+  const open=()=>{$('calFeedLabel').value='';drawSites();show($('calFeedModal'));load()};
+  const close=()=>show($('calFeedModal'),false);
+  $('calFeedBtn').onclick=open;$('calFeedClose').onclick=close;$('calFeedClose2').onclick=close;
+  $('calFeedModal').addEventListener('click',e=>{if(e.target===$('calFeedModal'))close()});
+  $('calFeedPrint').onclick=()=>printSheet(null);
+  $('calFeedCreate').onclick=async()=>{
+    const b=$('calFeedCreate');b.disabled=true;msg('만드는 중…');
+    try{const f=await api('/api/calfeed/create',{site:$('calFeedSite').value,label:$('calFeedLabel').value});cfFeeds.push(f);drawList();$('calFeedLabel').value='';const ok=await copy(cfUrl(f));msg(ok?'링크를 만들고 복사했어요. 휴대폰 ICSx⁵에 붙여넣으세요 (아래 체크리스트).':'링크를 만들었어요.')}
+    catch(e){msg(e.message||'만들지 못했습니다.',true)}finally{b.disabled=false}
+  };
+  $('calFeedList').onclick=async e=>{
+    const t=e.target.closest('button');if(!t)return;
+    const id=t.dataset.cfCopy||t.dataset.cfPrint||t.dataset.cfCut,f=cfFeeds.find(x=>String(x.id)===String(id));if(!f)return;
+    if(t.dataset.cfCopy){if(await copy(cfUrl(f)))msg('링크를 복사했어요.');return}
+    if(t.dataset.cfPrint){printSheet(f);return}
+    if(!confirm(`「${f.label||f.account_name}」 연결을 끊을까요?\n끊으면 그 휴대폰에 더 이상 새 일정이 안 들어가요. (다시 하려면 링크를 새로 만들어야 해요)`))return;
+    try{await api('/api/calfeed/revoke',{id:f.id});cfFeeds=cfFeeds.filter(x=>x!==f);drawList();msg('끊었어요.')}catch(err){msg(err.message||'끊지 못했습니다.',true)}
+  };
+  // 바탕화면 아이콘 꾹 → 「공유달력」 바로가기 (manifest shortcuts: ./?tab=달력)
+  try{if(new URLSearchParams(location.search).get('tab')==='달력'){currentTab='달력';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.site==='달력'))}}catch(e){}
+})();
 })();
