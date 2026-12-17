@@ -32,6 +32,7 @@
         </receiver>
         <activity android:name=".TapActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="kr.canaan.erpwidget.tap" />
         <activity android:name=".SitePickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="kr.canaan.erpwidget.pick" />
+        <service android:name=".LoadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".NetJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".TodayService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
     </application>
