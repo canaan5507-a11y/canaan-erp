@@ -57,14 +57,14 @@ class TodayWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.foot, foot)
                 v.setViewVisibility(R.id.foot, if (foot.isBlank()) View.GONE else View.VISIBLE)
                 // v235: 투명 화면을 열면 바탕화면이 버벅여서 다시 바로 위젯으로 (복사도 여기서)
-                val tap = PendingIntent.getBroadcast(c, 1, Intent(c, TodayWidget::class.java).setAction(ACT_TAP),
+                val tap = PendingIntent.getBroadcast(c, 1, Intent(c, TodayWidget::class.java).setAction(ACT_TAP).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
                 v.setPendingIntentTemplate(R.id.list, tap)
-                v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 2, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH),
+                v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 2, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 val open = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 v.setOnClickPendingIntent(R.id.title, open)
-                v.setOnClickPendingIntent(R.id.empty, if (Api.loggedIn(c)) PendingIntent.getBroadcast(c, 4, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH),
+                v.setOnClickPendingIntent(R.id.empty, if (Api.loggedIn(c)) PendingIntent.getBroadcast(c, 4, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) else open)
                 m.updateAppWidget(id, v)
             }
