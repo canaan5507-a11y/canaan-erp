@@ -5860,7 +5860,7 @@ function smsTileSent(e,key){const r=smsLoad(SMS_SENT_KEY)[e.id];if(!r||!smsTileI
 function smsOpenOne(key){
   const e=currentEmployee;if(!e||!e.id)return;const i=smsTileInfo(e,key);if(!i)return;
   smsOne={id:e.id,key,...i};smsKind=i.kind;smsSel=new Set([e.id]);
-  $('smsText').value=smsTpl(smsKind);smsDrawModal();$('smsModal').classList.remove('hidden');
+  $('smsText').value=smsTpl(smsKind);smsDrawModal();$('smsModal').classList.remove('hidden');smsPrefetch();
 }
 function smsEmp(id){return (currentEmployee&&currentEmployee.id===id?currentEmployee:null)||employees.find(x=>x.id===id)}
 function smsDrawModal(){
@@ -5872,7 +5872,7 @@ function smsDrawModal(){
   $('smsList').innerHTML=picked.map(e=>{const ph=smsPhone(e),r=sent[e.id],ps=smsPhotosFor(e,smsKind);
     const need=smsKind==='둘'?['근로계약서','기숙사 계약서']:[SMS_KIND_LABEL[smsKind]];const miss=need.filter(n=>!ps.some(p=>p.label===n)).filter(n=>n!=='기숙사 계약서'||e.uses_dorm||smsKind==='기숙');
     const info=ps.length?ps.map(p=>`📷 ${esc(p.label)}${p.seq?' '+esc(p.seq)+'차':''}`).join(' · '):'';
-    return `<div class="sms-row"><div class="sms-who"><b>${esc(e.name)}</b> <small>${ph?esc(fmtPhone(ph)):'<span class="b no">번호 없음</span>'} · ${esc(siteOf(e))}</small><small class="sms-need">${info}${miss.length?`${info?' · ':''}<span class="sms-miss">${esc(miss.join(', '))} 사진 없음</span>`:''}${r?` · <span class="sms-done">✓ 보냄 ${esc(smsWhen(r.at))}</span>`:''}</small></div><div class="sms-btns">${ps.length&&ph?`<button type="button" class="primary" data-smslink="${esc(e.id)}">🔗 링크로</button>`:''}${ps.length?`<button type="button" class="ghost" data-smsshare="${esc(e.id)}">🖼 사진으로</button>`:''}</div></div>`}).join('')||'<p class="muted">고른 사람이 없습니다.</p>';
+    return `<div class="sms-row"><div class="sms-who"><b>${esc(e.name)}</b> <small>${ph?esc(fmtPhone(ph)):'<span class="b no">번호 없음</span>'} · ${esc(siteOf(e))}</small><small class="sms-need">${info}${miss.length?`${info?' · ':''}<span class="sms-miss">${esc(miss.join(', '))} 사진 없음</span>`:''}${r?` · <span class="sms-done">✓ 보냄 ${esc(smsWhen(r.at))}</span>`:''}</small></div><div class="sms-btns">${ps.length&&ph?`<button type="button" class="primary" data-smslink="${esc(e.id)}">🔗 링크로</button>`:''}${ps.length?`<button type="button" class="ghost" data-smsphoto="${esc(e.id)}">🖼 사진으로</button>`:''}</div></div>`}).join('')||'<p class="muted">고른 사람이 없습니다.</p>';
 }
 function smsMark(e,how){const s=smsLoad(SMS_SENT_KEY),at=new Date().toISOString(),keys=(s[e.id]&&s[e.id].keys)||{};if(smsOne&&smsOne.id===e.id)keys[smsOne.key]=at;s[e.id]={kind:smsEffKind(e),how,at,keys};smsSave(SMS_SENT_KEY,s)}
 async function smsCopyText(t){try{await navigator.clipboard.writeText(t);return true}catch(err){const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch(y){}x.remove();return ok}}
@@ -5903,12 +5903,37 @@ async function smsShare(id,btn){
   try{await navigator.share({files,text:body});smsMark(e,'사진');smsDrawModal();renderDocsView();if(typeof empDocRender==='function')empDocRender()}
   catch(err){if(err&&err.name==='AbortError')return;btn.textContent='🖼 한 번 더 누르기'}
 }
+// v225: 「🖼 사진으로」도 번호로 바로 — 사진을 클립보드에 복사해 두고 그 번호·문구가 채워진 문자앱을 엶 → 입력칸 꾹 눌러 「붙여넣기」하면 사진이 붙음
+// (웹에서는 문자앱에 사진 파일을 직접 붙여 여는 방법이 없음. 복사가 안 되는 기기는 예전처럼 공유 창)
+var smsPngCache=new Map();
+async function smsPngOf(path){
+  if(smsPngCache.has(path))return smsPngCache.get(path);
+  const pr=(async()=>{const {data,error}=await sb.storage.from(PRIVATE_BUCKET).download(path);if(error)throw error;
+    if(/pdf/i.test(data.type||'')||/\.pdf$/i.test(path))throw new Error('PDF');
+    const bmp=await createImageBitmap(data);const max=2000,sc=Math.min(1,max/Math.max(bmp.width,bmp.height));
+    const c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+    return await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('변환 실패')),'image/png'))})();
+  smsPngCache.set(path,pr);pr.catch(()=>smsPngCache.delete(path));return pr;
+}
+function smsPrefetch(){if(!smsOne||!window.ClipboardItem)return;smsPngOf(smsOne.path).catch(()=>{})}
+async function smsPhotoDirect(id,btn){
+  const e=smsEmp(id);if(!e)return;const ps=smsPhotosFor(e,smsKind),ph=smsPhone(e);
+  if(!ps.length)return;
+  if(!ph||!smsMobile()||!window.ClipboardItem||!navigator.clipboard?.write||ps.length!==1)return smsShare(id,btn);
+  const body=smsText(e,null),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':smsPngOf(ps[0].path)})])}
+  catch(err){console.warn('v225 사진 복사 안 됨 → 공유 창',err);return smsShare(id,btn)}
+  smsMark(e,'사진');smsDrawModal();if(typeof empDocRender==='function')empDocRender();
+  const row=document.querySelector(`[data-smsphoto="${CSS.escape(id)}"]`)?.closest('.sms-row');
+  if(row)row.insertAdjacentHTML('afterend','<p class="sms-paste-tip">📋 사진을 복사했어요. 문자 입력칸을 <b>꾹 눌러 「붙여넣기」</b>하면 사진이 붙어요. 그다음 전송.</p>');
+  setTimeout(()=>{location.href=`sms:${ph}${ios?'&':'?'}body=${encodeURIComponent(body)}`},350);
+}
 if($('smsModal')){
   $('empDocTiles')?.addEventListener('click',ev=>{const b=ev.target.closest('[data-tile-sms]');if(b){ev.stopPropagation();smsOpenOne(b.dataset.tileSms)}});
   $('smsKinds').addEventListener('click',ev=>{const b=ev.target.closest('[data-smskind]');if(!b)return;smsKind=b.dataset.smskind;$('smsText').value=smsTpl(smsKind);smsDrawModal()});
   $('smsText').addEventListener('input',()=>{const t=smsLoad(SMS_TPL_KEY);t[smsKind]=$('smsText').value;smsSave(SMS_TPL_KEY,t)});
   $('smsReset').onclick=()=>{const t=smsLoad(SMS_TPL_KEY);delete t[smsKind];smsSave(SMS_TPL_KEY,t);$('smsText').value=SMS_DEFAULT[smsKind]};
-  $('smsList').addEventListener('click',ev=>{const l=ev.target.closest('[data-smslink]');if(l){smsSendLink(l.dataset.smslink,l);return}const s=ev.target.closest('[data-smsshare]');if(s)smsShare(s.dataset.smsshare,s)});
+  $('smsList').addEventListener('click',ev=>{const l=ev.target.closest('[data-smslink]');if(l){smsSendLink(l.dataset.smslink,l);return}const s=ev.target.closest('[data-smsphoto]');if(s)smsPhotoDirect(s.dataset.smsphoto,s)});
   const close=()=>{$('smsModal').classList.add('hidden');smsOne=null};
   $('smsClose').onclick=close;
   $('smsModal').addEventListener('click',ev=>{if(ev.target.id==='smsModal')close()});
