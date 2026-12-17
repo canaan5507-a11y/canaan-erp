@@ -11,7 +11,7 @@ class SitePickActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
-        val month = intent.getBooleanExtra("month", true)
+        val mode = intent.getIntExtra("mode", 0)
         if (id < 0) { finish(); return }
         val p = getSharedPreferences("cal", MODE_PRIVATE)
         val cur = CalWidget.SITES.indexOf(p.getString("site_$id", "전체")).coerceAtLeast(0)
@@ -20,7 +20,7 @@ class SitePickActivity : Activity() {
             .setTitle("어느 회사 달력을 볼까요?")
             .setSingleChoiceItems(names, cur) { d, which ->
                 p.edit().putString("site_$id", CalWidget.SITES[which]).apply()
-                sendBroadcast(Intent(this, if (month) MonthWidget::class.java else WeekWidget::class.java)
+                sendBroadcast(Intent(this, when (mode) { 0 -> MonthWidget::class.java; 1 -> WeekWidget::class.java; else -> DayWidget::class.java })
                     .setAction(CalWidget.A_REF).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                 d.dismiss(); finish()
             }

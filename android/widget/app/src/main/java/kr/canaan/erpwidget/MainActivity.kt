@@ -40,6 +40,7 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.pinBtn).setOnClickListener { pin(TodayWidget::class.java) }
         findViewById<Button>(R.id.pinMonth).setOnClickListener { pin(MonthWidget::class.java) }
         findViewById<Button>(R.id.pinWeek).setOnClickListener { pin(WeekWidget::class.java) }
+        findViewById<Button>(R.id.pinDays).setOnClickListener { pin(DayWidget::class.java) }
         findViewById<Button>(R.id.refreshBtn).setOnClickListener { b ->
             b.isEnabled = false; msg.text = "불러오는 중…"
             CalWidget.refreshAll(this)

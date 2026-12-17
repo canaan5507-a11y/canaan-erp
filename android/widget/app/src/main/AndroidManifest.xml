@@ -26,6 +26,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/week_widget_info" />
         </receiver>
+        <receiver android:name=".DayWidget" android:exported="false" android:label="공유달력 어제·오늘·내일">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/days_widget_info" />
+        </receiver>
         <activity android:name=".SitePickActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="kr.canaan.erpwidget.pick" />
         <service android:name=".NetJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".TodayService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />

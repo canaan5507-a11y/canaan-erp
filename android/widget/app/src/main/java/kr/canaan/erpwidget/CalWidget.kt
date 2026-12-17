@@ -21,7 +21,9 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /** 공유달력 위젯 공통 (월간·주간). 위젯마다 회사·보는 달(주)을 따로 기억. */
-abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
+abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한 달, 1 이번 주, 2 어제·오늘·내일
+    private val month = mode == 0
+    private val three = mode == 2
     companion object {
         val SITES = listOf("전체", "세원", "대한전선", "삼우1공장", "삼우2공장", "충주", "석문")
         val SHORT = mapOf("전체" to "전체", "세원" to "세원", "대한전선" to "대한", "삼우1공장" to "삼우1", "삼우2공장" to "삼우2", "충주" to "충주", "석문" to "석문")
@@ -33,7 +35,7 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
             k == "퇴사" -> "#64748B"; k == "특근" || k == "조출" || k == "잔업" -> "#0EA5E9"; k == "기타" -> "#475569"; else -> "#2563EB" })
         /** 모든 달력 위젯 새로 받기 (15분 알람에서 부름) */
         fun refreshAll(c: Context) {
-            for (cls in listOf(MonthWidget::class.java, WeekWidget::class.java)) {
+            for (cls in listOf(MonthWidget::class.java, WeekWidget::class.java, DayWidget::class.java)) {
                 val ids = AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, cls))
                 if (ids.isNotEmpty()) c.sendBroadcast(Intent(c, cls).setAction(A_REF).putExtra("all", true))
             }
@@ -51,11 +53,15 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
             // 월요일부터 (일요일 칸 없음). 1일이 일요일이면 2일(월)부터
             val start = if (first.dayOfWeek == DayOfWeek.SUNDAY) first.plusDays(1) else first.minusDays((first.dayOfWeek.value - 1).toLong())
             Pair(start, start.plusDays(40))
-        } else {
+        } else if (three) { val d = days3(c, id); Pair(d.first(), d.last()) } else {
             val mon = today.minusDays((today.dayOfWeek.value - 1).toLong()).plusWeeks(off(c, id).toLong())
             Pair(mon, mon.plusDays(5)) // 월~토
         }
     }
+
+    /** 3일 위젯: 전날·그날·다음날 (일요일은 건너뜀). ‹ › 는 하루씩 */
+    private fun step(d: LocalDate, n: Int): LocalDate { var x = d; repeat(Math.abs(n)) { do { x = x.plusDays(if (n > 0) 1 else -1) } while (x.dayOfWeek == DayOfWeek.SUNDAY) }; return x }
+    private fun days3(c: Context, id: Int): List<LocalDate> { val mid = step(LocalDate.now(KST), off(c, id)); return listOf(step(mid, -1), mid, step(mid, 1)) }
 
     private fun load(c: Context, id: Int) {
         val (a, b) = range(c, id)
@@ -70,11 +76,11 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         }
     }
 
-    private fun pi(c: Context, id: Int, act: String, n: Int) = PendingIntent.getBroadcast(c, id * 10 + n + (if (month) 0 else 5),
+    private fun pi(c: Context, id: Int, act: String, n: Int) = PendingIntent.getBroadcast(c, id * 20 + n + mode * 5,
         Intent(c, this::class.java).setAction(act).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun draw(c: Context, id: Int, busy: Boolean = false) {
-        val v = RemoteViews(c.packageName, if (month) R.layout.widget_month else R.layout.widget_week)
+        val v = RemoteViews(c.packageName, when (mode) { 0 -> R.layout.widget_month; 1 -> R.layout.widget_week; else -> R.layout.widget_days })
         val pre = if (month) "m" else "w"
         fun vid(n: String) = c.resources.getIdentifier(n, "id", c.packageName)
         val (a, b) = range(c, id)
@@ -90,10 +96,11 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
             val t = if (siteShown == "전체" && e.optString("s").isNotEmpty() && e.optString("s") != "전체" && !month) "[${SHORT[e.optString("s")] ?: e.optString("s")}] ${e.optString("t")}" else e.optString("t")
             byDay.getOrPut(e.optString("d")) { mutableListOf() }.add(Pair(t, e.optString("k"))) } }
         v.setTextViewText(vid("${pre}Title"), if (month) { val m = today.withDayOfMonth(1).plusMonths(off(c, id).toLong()); "${if (m.year != today.year) "${m.year}년 " else ""}${m.monthValue}월 공유달력" }
+            else if (three) { if (off(c, id) == 0) "어제 · 오늘 · 내일" else "${a.monthValue}/${a.dayOfMonth} ~ ${b.monthValue}/${b.dayOfMonth}" }
             else "${if (off(c, id) == 0) "이번 주" else if (off(c, id) == 1) "다음 주" else if (off(c, id) == -1) "지난주" else "주간"} · ${a.monthValue}/${a.dayOfMonth}~${b.monthValue}/${b.dayOfMonth}")
         v.setTextViewText(vid("${pre}Site"), (SHORT[siteShown] ?: siteShown) + if (locked) "" else " ▾")
-        if (!locked) v.setOnClickPendingIntent(vid("${pre}Site"), PendingIntent.getActivity(c, id * 10 + 1 + (if (month) 0 else 5),
-            Intent(c, SitePickActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("month", month)
+        if (!locked) v.setOnClickPendingIntent(vid("${pre}Site"), PendingIntent.getActivity(c, id * 20 + 1 + mode * 5,
+            Intent(c, SitePickActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("mode", mode)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) // 회사 목록 창
         v.setOnClickPendingIntent(vid("${pre}Prev"), pi(c, id, A_PREV, 2))
         v.setOnClickPendingIntent(vid("${pre}Next"), pi(c, id, A_NEXT, 3))
@@ -131,12 +138,13 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
                 }
             }
         } else {
-            for (i in 0 until 6) { // 월~토
-                val d = a.plusDays(i.toLong()); val evs = byDay[d.toString()].orEmpty()
+            val dl = if (three) days3(c, id) else (0 until 6).map { a.plusDays(it.toLong()) } // 3일 또는 월~토
+            for (i in dl.indices) {
+                val d = dl[i]; val evs = byDay[d.toString()].orEmpty()
                 val past = d < today; val isToday = d == today
                 v.setInt(vid("w$i"), "setBackgroundResource", if (isToday) R.drawable.day_today else R.drawable.day_bg)
                 v.setTextViewText(vid("wd$i"), d.dayOfMonth.toString())
-                v.setTextViewText(vid("ww$i"), if (isToday) "오늘" else d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN))
+                v.setTextViewText(vid("ww$i"), if (isToday) "오늘" else if (three && d == today.minusDays(1)) "어제" else if (three && d == today.plusDays(1)) "내일" else d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN))
                 val dc = when { past -> grey; d.dayOfWeek == DayOfWeek.SUNDAY -> Color.parseColor("#DC2626"); d.dayOfWeek == DayOfWeek.SATURDAY -> Color.parseColor("#2563EB"); else -> Color.parseColor("#111827") }
                 v.setTextColor(vid("wd$i"), dc); v.setTextColor(vid("ww$i"), if (isToday) Color.parseColor("#2563EB") else if (past) grey else Color.parseColor("#6B7280"))
                 v.setTextViewText(vid("we$i"), if (evs.isEmpty()) (if (data == null) "" else "일정 없음") else evs.joinToString("\n") { it.first })
@@ -177,5 +185,6 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         ids.forEach { id -> e.remove("site_$id").remove("off_$id").remove("data_$id").remove("err_$id"); keys.filter { it.startsWith("keep_${id}_") }.forEach { e.remove(it) } }; e.apply() }
 }
 
-class MonthWidget : CalWidget(true)
-class WeekWidget : CalWidget(false)
+class MonthWidget : CalWidget(0)
+class WeekWidget : CalWidget(1)
+class DayWidget : CalWidget(2)
