@@ -5,7 +5,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /** 위젯 한 줄 */
-data class Row(val kind: String, val id: String, val done: Boolean, val main: String, val sub: String, val amt: String = "", val late: Boolean = false)
+data class Row(val kind: String, val id: String, val done: Boolean, val main: String, val sub: String, val amt: String = "", val late: Boolean = false, val acct: String = "", val acctShow: String = "")
 
 object Rows {
     private val nf = NumberFormat.getInstance(Locale.KOREA)
@@ -35,7 +35,9 @@ object Rows {
                 val d = a.optString("d"); val late = d < today && at == null
                 val ym = a.optString("ym").let { if (it.length >= 7) "${it.substring(5).toInt()}월 공제" else "" }
                 val sub = if (at != null) "✓ ${a.optString("by")} ${hm(at)}" else listOf(if (late) "${md(d)} 지난 것" else null, a.optString("co"), ym, "확인 전").filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ")
-                out.add(Row("adv", a.optString("id"), at != null, a.optString("nm"), sub, nf.format(a.optLong("a")) + "원", late))
+                val acct = a.optString("acct").trim().takeIf { it != "null" } ?: ""
+                val show = if (acct.isEmpty()) "" else listOf(a.optString("bank"), acct, a.optString("acm")).map { it.trim() }.filter { it.isNotEmpty() && it != "null" }.joinToString(" ")
+                out.add(Row("adv", a.optString("id"), at != null, a.optString("nm"), sub, nf.format(a.optLong("a")) + "원", late, acct, show))
             }
         }
         val todo = o.optJSONArray("todo")

@@ -11,6 +11,15 @@
             android:textColor="#111827" android:textSize="15sp" android:textStyle="bold" android:maxLines="2" android:ellipsize="end" />
         <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:textColor="#6B7280" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+        <LinearLayout android:id="@+id/acctRow" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="4dp" android:visibility="gone">
+            <TextView android:id="@+id/acct" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="#1E3A8A" android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:textIsSelectable="false" />
+            <TextView android:id="@+id/copy" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="56dp"
+                android:layout_marginStart="6dp" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp"
+                android:background="@drawable/copy_bg" android:text="복사" android:textColor="#0C3565" android:textSize="13sp" android:textStyle="bold"
+                android:contentDescription="계좌번호 복사" />
+        </LinearLayout>
     </LinearLayout>
     <TextView android:id="@+id/amt" android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:layout_marginStart="8dp" android:textColor="#111827" android:textSize="15sp" android:textStyle="bold" />
