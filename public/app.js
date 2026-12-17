@@ -5293,7 +5293,7 @@ let gbPick='',gbDjF='전체',gbCo='',gbAdvCo='전체',gbYm='',gbMem={},gbBusy={}
 const gbSite=co=>'공제·'+co,gbKey=(co,ym)=>co+'|'+ym,gbId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function gbIsTab(t){return t==='가불'||t==='기숙사비'}
 function gbPrevYm(ym){const Y=+ym.slice(0,4),M=+ym.slice(5);return M===1?`${Y-1}-12`:`${Y}-${String(M-1).padStart(2,'0')}`}
-function gbDefYm(){const d=today();return gbPrevYm(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
+function gbDefYm(){const d=today();if(currentTab==='가불')return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return gbPrevYm(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
 function gbNorm(d){d=d||{};d.adv=d.adv||[];d.rooms=d.rooms||[];d.pp=d.pp||{};d.rr=d.rr||{};return d}
 function gbReady(co,ym){return !!gbMem[gbKey(co,ym)]&&(!GB_DJ.includes(co)||!!gbMem[gbKey(GB_DJK,ym)])}
 function gbData(co,ym){return gbMem[gbKey(co,ym)]||gbNorm({})}
@@ -5361,15 +5361,15 @@ function gbAdvRows(cos){const ym=gbYm,list=[];(gbAdvCo==='전체'?cos:[gbAdvCo])
 function gbAdvHtml(cos){const ym=gbYm,M=+ym.slice(5),rows=gbAdvRows(cos),tot=rows.reduce((t,x)=>t+(+x.a||0),0),N=gbNew;
   const nl=new Map();cos.forEach(co=>gbPeople(co,ym).forEach(p=>nl.set(p.nm,co)));
   const coOpt=c=>[...cos].map(x=>`<option value="${esc(x)}"${x===c?' selected':''}>${esc(GB_SHORT[x]||x)}</option>`).join('');
-  const ymOpt=v=>{const Y=+ym.slice(0,4),o=[];for(let m=1;m<=12;m++){const y=`${Y}-${String(m).padStart(2,'0')}`;o.push(`<option value="${y}"${y===v?' selected':''}>${String(m).padStart(2,'0')}월 급여</option>`)}return o.join('')};
+  const ymOpt=v=>{const Y=+(v||ym).slice(0,4),o=[];for(let m=1;m<=12;m++){const y=`${Y}-${String(m).padStart(2,'0')}`;o.push(`<option value="${y}"${y===v?' selected':''}>${String(m).padStart(2,'0')}월 급여</option>`)}return o.join('')};
   const by=new Map();rows.forEach(x=>{const o=by.get(x.co)||{n:0,a:0};o.n++;o.a+=+x.a||0;by.set(x.co,o)});
   const ein=(x,f,cls='')=>`<input class="gb-e ${cls}" data-co="${esc(x.co)}" data-id="${x.id}" data-f="${f}" value="${esc(f==='a'?slN(+x.a||0):(x[f]||''))}"${f==='a'?' inputmode="decimal"':''}>`;
   return`<div class="sws-card gb-led"><div class="sws-scroll"><table class="sws-ded gb-t"><thead><tr><th>성명</th><th>업체</th><th>지급일</th><th>가불금</th><th colspan="3">급여계좌번호</th><th>구분</th><th>공제월</th><th>비고</th><th></th></tr></thead><tbody>
     <tr class="gb-new"><td class="in"><input id="gbNnm" list="gbNL" value="${esc(N.nm)}" placeholder="이름"><datalist id="gbNL">${[...nl.keys()].map(n=>`<option value="${esc(n)}">${esc(GB_SHORT[nl.get(n)]||nl.get(n))}</option>`).join('')}</datalist></td>
-      <td class="in"><select id="gbNco"><option value="">업체</option>${coOpt(N.co||(gbAdvCo!=='전체'?gbAdvCo:''))}</select></td><td class="in"><input type="date" id="gbNd" value="${esc(N.d||today().toISOString().slice(0,10))}"></td>
+      <td class="in"><select id="gbNco"><option value="">업체</option>${coOpt(N.co||(gbAdvCo!=='전체'?gbAdvCo:''))}</select></td><td class="in"><input type="date" id="gbNd" value="${esc(N.d||localDateKey(today()))}"></td>
       <td class="in"><input id="gbNa" inputmode="decimal" value="${esc(N.a)}" placeholder="금액" class="r"></td>
       <td class="in${N.auto?' auto':''}"><input id="gbNbank" value="${esc(N.bank)}" placeholder="은행"></td><td class="in${N.auto?' auto':''}"><input id="gbNacct" value="${esc(N.acct)}" placeholder="계좌번호"></td><td class="in${N.auto&&N.acm?' auto':''}"><input id="gbNacm" value="${esc(N.acm)}" placeholder="예: 누구 계좌"></td>
-      <td></td><td class="in"><select id="gbNym">${ymOpt(N.ym||ym)}</select></td><td class="in"><input id="gbNm" value="${esc(N.m)}"></td><td><button type="button" class="primary sm" id="gbAdd">넣기</button></td></tr>
+      <td></td><td class="in"><select id="gbNym">${ymOpt(N.ym||(N.d||localDateKey(today())).slice(0,7))}</select></td><td class="in"><input id="gbNm" value="${esc(N.m)}"></td><td><button type="button" class="primary sm" id="gbAdd">넣기</button></td></tr>
     ${rows.map(x=>`<tr${(GB_ADV_CO.includes(x.co)?gbEmpOf(x.nm,ym,[x.co]):1)?'':' class="miss" title="이 회사 직원 목록에 없는 이름 — 명세서 이름과 같은지 확인"'}><td class="l">${ein(x,'nm')}</td><td>${esc(GB_SHORT[x.co]||x.co)}</td><td>${ein(x,'d')}</td><td class="r red">${ein(x,'a','r')}</td><td>${ein(x,'bank')}</td><td>${ein(x,'acct')}</td><td>${ein(x,'acm')}</td>
       <td><button type="button" class="gb-ded${x.ded?' on':''}" data-co="${esc(x.co)}" data-id="${x.id}" title="급여에서 뺐으면 눌러서 「공제」 표시">${x.ded?'공제':''}</button></td><td>${String(M).padStart(2,'0')}월 급여</td><td>${ein(x,'m')}</td><td><button type="button" class="swa-del" data-co="${esc(x.co)}" data-id="${x.id}">지우기</button></td></tr>`).join('')||`<tr><td colspan="11">${M}월 급여에서 뺄 가불이 아직 없습니다.</td></tr>`}</tbody>
     <tfoot><tr><td class="l" colspan="3">${M}월 급여 합계 ${rows.length}건${by.size>1?' · '+[...by].map(([c,o])=>`${esc(GB_SHORT[c]||c)} ${slN(o.a)}`).join(' · '):''}</td><td class="r red">${slN(tot)}</td><td colspan="7"></td></tr></tfoot></table></div>
@@ -5504,7 +5504,9 @@ $('gbView').addEventListener('change',e=>{const t=e.target,co=gbCo,ym=gbYm;
   if(t.id==='gbAddP'){gbPick=t.value;renderGbView();if(gbPick)$('gbAddR')?.focus();return}
   if(t.id==='gbAddR'){if(!t.value||!gbPick)return;const v=gbPick,i=v.indexOf('|'),mc=v.slice(0,i),nm=v.slice(i+1),rid=t.value;gbPick='';gbSave(co,ym,d=>{d.rooms.forEach(r=>{r.m=r.m.filter(x=>swNorm(x.nm)!==swNorm(nm))});const r=d.rooms.find(x=>x.id===rid);if(r)r.m.push(co===GB_DJK?{nm,co:mc}:{nm})});renderGbView();return}
   if(t.classList.contains('swd-add')){const v=t.value,i=v.indexOf('|');if(i<0)return;const mc=v.slice(0,i),nm=v.slice(i+1);gbSave(co,ym,d=>{d.rooms.forEach(r=>{r.m=r.m.filter(x=>swNorm(x.nm)!==swNorm(nm))});const r=d.rooms.find(x=>x.id===t.dataset.r);if(r)r.m.push(co===GB_DJK?{nm,co:mc}:{nm})});renderGbView();return}
-  if(t.id&&t.id.startsWith('gbN'))gbNew[{gbNco:'co',gbNd:'d',gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNym:'ym',gbNm:'m'}[t.id]]=t.value});
+  if(t.id&&t.id.startsWith('gbN'))gbNew[{gbNco:'co',gbNd:'d',gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNym:'ym',gbNm:'m'}[t.id]]=t.value;
+  if(t.id==='gbNd'&&t.value&&!gbNew.ymPicked){gbNew.ym=t.value.slice(0,7);const sel=$('gbNym');if(sel&&[...sel.options].some(o=>o.value===gbNew.ym))sel.value=gbNew.ym;else renderGbView()}
+  if(t.id==='gbNym')gbNew.ymPicked=true;});
 $('gbView').addEventListener('input',e=>{const t=e.target;if(t.id==='gbNnm'){gbNew.nm=t.value;const nm=t.value.trim();if(nm&&[...document.querySelectorAll('#gbNL option')].some(o=>o.value===nm))gbFillAcct();return}
   const f={gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNm:'m'}[t.id];if(f){gbNew[f]=t.value;if(f!=='a'&&f!=='m'){t.parentElement.classList.remove('auto')}}});
 $('gbView').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id&&/^gbN(a|m|acct|acm|bank)$/.test(e.target.id)){e.preventDefault();gbAdd()}});
@@ -5728,7 +5730,7 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
 })();
 // ----- v213: 대표님(총괄 「가나안」) 대시보드 「오늘 가불 확인」 + 휴대폰 위젯에 가불 (worker /api/advcheck/*) -----
 (()=>{
-  const isBoss=()=>myAccount&&myAccount.role==='관리자'&&String(myAccount.name||'').trim()===TOP_NAME;
+  const isBoss=()=>!!myAccount; /* 사용자 12-17: 대표님 아니어도 체크 가능 → 로그인한 사람 모두 */
   const W='일월화수목금토',won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
   const dayTxt=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()} (${W[x.getDay()]})`};
   const hm=s=>{const d=new Date(s);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
@@ -5740,7 +5742,7 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
     if(err){box.innerHTML=`<div class="adv-hd"><b>💰 오늘 가불 확인</b><button type="button" class="ghost" data-adv-re>↻</button></div><div class="adv-err">${esc(err)}</div>`;return}
     if(!rows){box.innerHTML='<div class="adv-hd"><b>💰 오늘 가불 확인</b></div><div class="adv-sub">불러오는 중…</div>';return}
     const t=localDateKey(today()),td=rows.filter(r=>r.d===t),old=rows.filter(r=>r.d<t&&!r.checked_at),left=td.filter(r=>!r.checked_at).length+old.length;
-    const row=r=>`<label class="adv-row${r.checked_at?' done':''}"><input type="checkbox" data-adv="${esc(r.id)}"${r.checked_at?' checked':''}><span class="adv-who"><b>${esc(r.nm)}</b><small>${r.d<t?esc(dayTxt(r.d))+' · ':''}${esc(r.co)} · ${+String(r.ym).slice(5)}월 공제</small></span><span class="adv-amt">${won(r.a)}</span><span class="adv-st${r.checked_at?' ok':r.d<t?' late':''}">${r.checked_at?'✓ 확인 '+esc(hm(r.checked_at)):'확인 전'}</span></label>`;
+    const row=r=>`<label class="adv-row${r.checked_at?' done':''}"><input type="checkbox" data-adv="${esc(r.id)}"${r.checked_at?' checked':''}><span class="adv-who"><b>${esc(r.nm)}</b><small>${r.d<t?esc(dayTxt(r.d))+' · ':''}${esc(r.co)} · ${+String(r.ym).slice(5)}월 공제</small></span><span class="adv-amt">${won(r.a)}</span><span class="adv-st${r.checked_at?' ok':r.d<t?' late':''}">${r.checked_at?'✓ '+esc(r.checked_by||'')+' '+esc(hm(r.checked_at)):'확인 전'}</span></label>`;
     box.innerHTML=`<div class="adv-hd"><b>💰 오늘 가불 확인 · ${esc(dayTxt(t))}</b><span class="adv-cnt${left?'':' zero'}">${left?'확인 안 한 것 '+left+'건':'다 확인함'}</span><button type="button" class="ghost" data-adv-re title="새로 불러오기">↻</button></div>
       ${td.length?td.map(row).join('')+`<div class="adv-sum"><span>오늘 합계 ${td.length}건</span><span>${won(td.reduce((s,r)=>s+r.a,0))}</span></div>`:'<div class="adv-sub">오늘 들어온 가불이 없어요.</div>'}
       ${old.length?`<div class="adv-sec">⚠ 지난날 확인 안 한 가불 ${old.length}건</div>`+old.map(row).join(''):''}`;
@@ -5808,7 +5810,31 @@ async function bkPcFile(){const b=$('bkPc'),o=b.textContent;b.disabled=true;b.te
     const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
     const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names);
     const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n매일 10시 40분에 바탕화면 「3. 근로자 급여\\ERP백업」 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
+    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n실행하면 백업 폴더를 고르는 창이 뜹니다. 고른 폴더에 매일 10시 40분 엑셀을 덮어씁니다.\n(폴더를 바꾸려면 이 파일을 다시 실행)\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
 if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc').onclick=bkPcFile}
+// ----- v219: 가불 장부 아래 「대표님 확인 체크리스트」 — 직접 적으면 대표님 휴대폰 위젯(가불 보이기 링크)에 ☐, 대표님이 체크하면 ✓ 완료 -----
+(()=>{
+  let rows=null,err='',info={},busy=false;
+  const hm=s=>{const d=new Date(s);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  function draw(){
+    const box=$('todoBox');if(!box)return;
+    if(currentTab!=='가불'){show(box,false);return}show(box,true);
+    const open=(rows||[]).filter(t=>!t.done_at),done=(rows||[]).filter(t=>t.done_at).sort((a,b)=>b.done_at.localeCompare(a.done_at));
+    const row=t=>`<div class="todo-row${t.done_at?' done':''}"><label><input type="checkbox" data-todo="${t.id}"${t.done_at?' checked':''}><span class="todo-t">${esc(t.text)}</span></label><small>${esc(t.created_by||'')} ${esc(hm(t.created_at))}${t.done_at?` · <b class="ok">✓ ${esc(t.done_by||'')} ${esc(hm(t.done_at))} 완료</b>`:' · <b class="wait">확인 전</b>'}</small>${(info.boss||info.admin||t.created_by===info.me)?`<button type="button" class="ghost todo-del" data-todo-del="${t.id}" title="지우기">×</button>`:''}</div>`;
+    box.innerHTML=`<div class="todo-hd"><b>✅ 대표님 확인 체크리스트</b><span class="todo-cnt${open.length?'':' zero'}">${open.length?'확인 전 '+open.length+'건':'모두 완료'}</span><button type="button" class="ghost" data-todo-re title="새로 불러오기">↻</button></div>
+      <p class="py-help">여기에 적으면 대표님 휴대폰 위젯에 ☐로 떠요. 체크하면 누가 언제 했는지 남고 ✓ 완료로 바뀌어요.</p>
+      <form class="todo-add" id="todoAdd"><input id="todoText" maxlength="200" placeholder="예: 홍길동 가불 30만 입금 확인 부탁드려요" autocomplete="off"><button type="submit" class="primary">추가</button></form>
+      ${err?`<div class="adv-err">${esc(err)}</div>`:!rows?'<div class="adv-sub">불러오는 중…</div>':''}
+      ${open.map(row).join('')}${done.length?`<div class="todo-sec">완료 (최근 30일)</div>`+done.map(row).join(''):''}`;
+    $('todoAdd').onsubmit=async ev=>{ev.preventDefault();const i=$('todoText'),v=i.value.trim();if(!v)return;i.disabled=true;try{const t=await api('/api/todo/add',{text:v});(rows=rows||[]).push(t);i.value='';err=''}catch(e){alert(e.message||'추가하지 못했습니다.')}i.disabled=false;draw();$('todoText')?.focus()};
+  }
+  async function load(){if(busy)return;busy=true;try{const d=await api('/api/todo/list',{});rows=d.rows||[];info=d;err=''}catch(e){err=e.message||'불러오지 못했습니다.';rows=rows||[]}busy=false;draw()}
+  const rg=renderGbView;renderGbView=function(){rg.apply(this,arguments);if(currentTab==='가불'){if(!rows)load();else draw()}else show($('todoBox'),false)};
+  $('todoBox').addEventListener('click',async e=>{
+    if(e.target.closest('[data-todo-re]')){load();return}
+    const d=e.target.closest('[data-todo-del]');if(d){const t=(rows||[]).find(x=>String(x.id)===d.dataset.todoDel);if(!t||!confirm(`「${t.text}」 지울까요?`))return;try{await api('/api/todo/del',{id:t.id});rows=rows.filter(x=>x!==t)}catch(er){alert(er.message)}draw()}});
+  $('todoBox').addEventListener('change',async e=>{const c=e.target.closest('[data-todo]');if(!c)return;const t=(rows||[]).find(x=>String(x.id)===c.dataset.todo);if(!t)return;c.disabled=true;
+    try{const u=await api('/api/todo/check',{id:t.id,on:c.checked});Object.assign(t,u)}catch(er){alert(er.message||'저장하지 못했습니다.')}draw()});
+})();
 })();
