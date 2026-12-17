@@ -81,7 +81,7 @@ class TodayWidget : AppWidgetProvider() {
         }
 
         /** 15분마다 새로 받기 (휴대폰이 알아서 조금 늦출 수 있음) */
-        /** 확인 안 한 가불 전부 체크 (ConfirmActivity 에서 부름) */
+        /** 확인 안 한 가불 전부 체크 (맨 위 「전체 완료」 칸) */
         fun checkAll(c: Context, ids: List<String>, on: Boolean, done: (String?) -> Unit) {
             val o = Api.cached(c)
             o?.optJSONArray("adv")?.let { arr -> val now = java.time.OffsetDateTime.now().toString()

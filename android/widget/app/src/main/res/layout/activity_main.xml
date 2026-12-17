@@ -30,7 +30,7 @@
             <Button android:id="@+id/refreshBtn" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp"
                 android:background="@drawable/in_bg" android:text="위젯 새로 불러오기" android:textColor="#0C3565" android:textSize="16sp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:textSize="14sp" android:textColor="#4B5563" android:lineSpacingExtra="4dp"
-                android:text="• 위젯의 줄을 누르면 바로 ✓ (누가·몇 시에 했는지 ERP에 남아요)\n• 다시 누르면 체크 취소\n• 가불이 2건 이상이면 맨 위 「전체 완료」 칸을 누르면 모두 ✓\n• 달력 위젯: 회사 버튼(▾)을 누를 때마다 회사가 바뀌고, ‹ › 로 달·주 넘기기, 제목 누르면 오늘로\n• 15분마다 자동으로 새로 받아 와요. ⟳ 를 누르면 바로\n• 위젯 놓기가 안 되면: 바탕화면 빈 곳 꾹 → 위젯 → 가나안ERP 위젯" />
+                android:text="• 위젯의 줄을 누르면 바로 ✓ (누가·몇 시에 했는지 ERP에 남아요)\n• 다시 누르면 체크 취소\n• 가불이 2건 이상이면 맨 위 「전체 완료」 칸을 누르면 모두 ✓\n• 달력 위젯: 회사 버튼(▾)을 누르면 회사 목록에서 고르고, ‹ › 로 달·주 넘기기, 제목 누르면 오늘로\n• 15분마다 자동으로 새로 받아 와요. ⟳ 를 누르면 바로\n• 위젯 놓기가 안 되면: 바탕화면 빈 곳 꾹 → 위젯 → 가나안ERP 위젯" />
             <TextView android:id="@+id/logout" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center_vertical"
                 android:layout_marginTop="16dp" android:text="로그아웃" android:textColor="#B91C1C" android:textSize="15sp" />
         </LinearLayout>

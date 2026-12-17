@@ -87,7 +87,9 @@ abstract class CalWidget(private val month: Boolean) : AppWidgetProvider() {
         v.setTextViewText(vid("${pre}Title"), if (month) { val m = today.withDayOfMonth(1).plusMonths(off(c, id).toLong()); "${if (m.year != today.year) "${m.year}년 " else ""}${m.monthValue}월 공유달력" }
             else "${if (off(c, id) == 0) "이번 주" else if (off(c, id) == 1) "다음 주" else if (off(c, id) == -1) "지난주" else "주간"} · ${a.monthValue}/${a.dayOfMonth}~${b.monthValue}/${b.dayOfMonth}")
         v.setTextViewText(vid("${pre}Site"), (SHORT[siteShown] ?: siteShown) + if (locked) "" else " ▾")
-        if (!locked) v.setOnClickPendingIntent(vid("${pre}Site"), pi(c, id, A_SITE, 1))
+        if (!locked) v.setOnClickPendingIntent(vid("${pre}Site"), PendingIntent.getActivity(c, id * 10 + 1 + (if (month) 0 else 5),
+            Intent(c, SitePickActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra("month", month)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) // 회사 목록 창
         v.setOnClickPendingIntent(vid("${pre}Prev"), pi(c, id, A_PREV, 2))
         v.setOnClickPendingIntent(vid("${pre}Next"), pi(c, id, A_NEXT, 3))
         v.setOnClickPendingIntent(vid("${pre}Ref"), pi(c, id, A_REF, 4))
