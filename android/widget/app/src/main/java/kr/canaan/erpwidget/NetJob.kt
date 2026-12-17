@@ -19,8 +19,8 @@ class NetJob : JobService() {
         }
     }
     override fun onStartJob(p: JobParameters): Boolean {
-        CalWidget.refreshAll(this)
-        TodayWidget.refresh(this) { jobFinished(p, false) }
+        LoadJob.run(applicationContext)
+        jobFinished(p, false)
         return true
     }
     override fun onStopJob(p: JobParameters) = true

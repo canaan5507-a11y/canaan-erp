@@ -213,23 +213,19 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         AppWidgetManager.getInstance(c).updateAppWidget(id, v)
     }
 
+    /** 지금 보이는 것(저장된 것)을 바로 그리고 ⟳를 …로, 받기는 LoadJob이 함 */
     private fun refresh(c: Context, ids: IntArray, done: () -> Unit) {
-        thread { // 그리기·읽기 모두 뒤에서 (화면 멈춤 없음)
+        thread {
             cleanOld(c)
-            ids.forEach { draw(c, it, busy = true) }
-            val changed = ids.map { load(c, it) }
-            run {
-                ids.forEachIndexed { k, id ->
-                    if (changed[k]) draw(c, id) // 달라졌을 때만 전체 다시 그리기
-                    else { // 같으면 ⟳ 표시만 되돌림 (가볍게)
-                        val v = RemoteViews(c.packageName, when (mode) { 0 -> R.layout.widget_month; 1 -> R.layout.widget_week; else -> R.layout.widget_days })
-                        v.setTextViewText(c.resources.getIdentifier((if (month) "m" else "w") + "Ref", "id", c.packageName), "⟳")
-                        AppWidgetManager.getInstance(c).partiallyUpdateAppWidget(id, v)
-                    }
-                }
-                done()
-            }
+            ids.forEach { runCatching { draw(c, it, busy = true) } }
+            LoadJob.run(c)
+            done()
         }
+    }
+
+    /** LoadJob에서 부름: 이 종류 위젯 모두 받고 그리기 */
+    fun syncAll(c: Context) {
+        AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, this::class.java)).forEach { load(c, it); draw(c, it) }
     }
 
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { TodayWidget.schedule(c); val pr = goAsync(); refresh(c, ids) { pr.finish() } }
