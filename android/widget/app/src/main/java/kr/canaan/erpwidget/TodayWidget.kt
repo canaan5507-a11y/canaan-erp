@@ -110,17 +110,17 @@ class TodayWidget : AppWidgetProvider() {
             ACT_REFRESH -> { if (i.getBooleanExtra("alarm", false)) CalWidget.refreshAll(c); if (ids(c).isEmpty()) return; val p = goAsync(); refresh(c) { p.finish() } }
             ACT_TAP -> {
                 val kind = i.getStringExtra("kind") ?: return
+                val on = i.getBooleanExtra("on", true)
                 if (kind == "advall") { // 전체 완료 체크칸: 켜면 확인 안 한 것 모두 ✓, 끄면 모두 취소
                     val arr = Api.cached(c)?.optJSONArray("adv") ?: return
                     val all = (0 until arr.length()).map { arr.getJSONObject(it) }
-                    val ids = (if (on) all.filter { val a = it.optString("at"); a.isEmpty() || a == "null" } else all).map { it.optString("id") }
-                    if (ids.isEmpty()) return
+                    val pick = (if (on) all.filter { val a = it.optString("at"); a.isEmpty() || a == "null" } else all).map { it.optString("id") }
+                    if (pick.isEmpty()) return
                     val p = goAsync()
-                    checkAll(c, ids, on) { err -> err?.let { Toast.makeText(c, it, Toast.LENGTH_LONG).show() }; p.finish() }
+                    checkAll(c, pick, on) { err -> err?.let { Toast.makeText(c, it, Toast.LENGTH_LONG).show() }; p.finish() }
                     return
                 }
                 val id = i.getStringExtra("id") ?: return
-                val on = i.getBooleanExtra("on", true)
                 // 1) 화면에 먼저 바로 ✓ 표시
                 mark(c, kind, id, on)
                 redraw(c, busy = true)
