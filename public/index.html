@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0C3565">
 <title>가나안ERP</title>
-<link rel="manifest" href="manifest.webmanifest?v=erp079">
+<link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp208">
+<link rel="stylesheet" href="styles.css?v=erp214">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -72,6 +72,7 @@
   </section>
 
   <section id="dashboardView" class="dashboard-view hidden">
+    <div id="advCheckBox" class="adv-box hidden"></div><!-- v213: 대표님(총괄) 오늘 가불 확인 -->
     <div class="dash-stats">
       <button type="button" class="stat" data-goto="직원"><strong id="dashActive">0</strong><span>재직자 ›</span></button>
       <button type="button" class="stat good" data-goto="직원" data-filter="hireMonth"><strong id="dashHireMonth">0</strong><span>이번 달 입사 ›</span></button>
@@ -342,7 +343,7 @@
             <option value="기타">기타</option>
           </select>
         </label>
-        <button type="button" id="calendarPrintBtn" class="ghost" title="이 달 달력을 A4 가로 한 장으로 인쇄">🖨 인쇄</button><button type="button" id="calendarAddBtn" class="primary">+ 일정 등록</button>
+        <button type="button" id="calFeedBtn" class="ghost" title="휴대폰 바탕화면 달력 위젯에 공유달력 일정 보이게 하기">📱 휴대폰 위젯</button><button type="button" id="calendarPrintBtn" class="ghost" title="이 달 달력을 A4 가로 한 장으로 인쇄">🖨 인쇄</button><button type="button" id="calendarAddBtn" class="primary">+ 일정 등록</button>
       </div>
     </div>
     <div id="calendarPrintHead" class="calendar-print-head"></div>
@@ -608,6 +609,28 @@
   </div>
 </div>
 
+<div id="calFeedModal" class="modal hidden"><div class="modal-card cf-card"><!-- v212: 공유달력 → 휴대폰 달력(위젯) 연결 -->
+  <div class="modal-head"><h2>📱 휴대폰 바탕화면 위젯</h2><button type="button" id="calFeedClose" class="iconbtn" aria-label="닫기">×</button></div>
+  <p class="cf-help">휴대폰 달력 앱에 공유달력 일정을 연결하면, 바탕화면 달력 위젯에 오늘·내일 일정이 계속 보여요. 보기만 되고, 1시간마다 새로 받아 와요 (지난 1달 ~ 앞으로 3달).</p>
+  <div class="cf-new"><label>회사<select id="calFeedSite"></select></label><label>누구 휴대폰<input id="calFeedLabel" maxlength="30" placeholder="예: 홍길동 휴대폰"></label><label id="calFeedAdvL" class="cf-adv hidden"><span><input type="checkbox" id="calFeedAdv"> 💰 그날 가불도 보이기 (대표님 휴대폰용)</span></label><button type="button" id="calFeedCreate" class="primary">연결 링크 만들기</button></div>
+  <div id="calFeedMsg" class="cf-msg"></div>
+  <h3 class="cf-h">연결된 휴대폰</h3>
+  <div id="calFeedList" class="cf-list"></div>
+  <p class="cf-warn">⚠ 링크를 아는 사람은 누구나 그 회사 일정(이름·연차·결근)을 볼 수 있어요. 휴대폰을 잃어버리거나 담당자가 바뀌면 바로 「끊기」를 눌러 주세요.</p>
+  <h3 class="cf-h">휴대폰 설치 체크리스트 <small>(한 사람에 한 번)</small></h3>
+  <ol id="calFeedSteps" class="cf-steps">
+    <li><label><input type="checkbox"> ERP 공유달력 → 📱 휴대폰 위젯 → 「연결 링크 만들기」 → 「링크 복사」 (그 사람 휴대폰으로 보내기)</label></li>
+    <li><label><input type="checkbox"> 휴대폰 Play 스토어에서 <b>ICSx⁵</b> 설치 (무료로는 F-Droid에도 있음)</label></li>
+    <li><label><input type="checkbox"> ICSx⁵ 열기 → <b>＋</b> → 「링크 구독」에 링크 붙여넣기 → 다음</label></li>
+    <li><label><input type="checkbox"> 이름 「가나안ERP 공유달력」 확인 → 색 고르기 → 추가</label></li>
+    <li><label><input type="checkbox"> ICSx⁵ 설정(⋮) → 「동기화 간격」 <b>1시간</b>, 배터리 최적화 「제외」 허용</label></li>
+    <li><label><input type="checkbox"> 휴대폰 「캘린더」 앱(구글 캘린더·삼성 캘린더) 열기 → 메뉴에서 「가나안ERP 공유달력」 켜져 있는지 확인</label></li>
+    <li><label><input type="checkbox"> 바탕화면 빈 곳 꾹 → 위젯 → 「캘린더」(일정 목록 위젯) 끌어다 놓기</label></li>
+    <li><label><input type="checkbox"> 이 창 「연결된 휴대폰」 목록에 <b>✓ 받아 감</b>이 뜨면 끝</label></li>
+  </ol>
+  <p class="cf-help">덤: 바탕화면 가나안ERP 아이콘을 꾹 누르면 「공유달력」 바로가기가 나와요 (아이콘을 지우고 다시 「홈 화면에 추가」해야 보일 수 있어요).</p>
+  <div class="modal-actions"><button type="button" id="calFeedPrint" class="ghost">🖨 체크리스트 인쇄</button><button type="button" id="calFeedClose2" class="ghost">닫기</button></div>
+</div></div>
 <div id="calendarEventModal" class="modal hidden">
   <div class="modal-card calendar-event-card">
     <div class="modal-head">
@@ -720,6 +743,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp211"></script>
+<script src="app.js?v=erp214"></script>
 
 </body></html>
