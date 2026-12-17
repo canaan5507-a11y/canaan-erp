@@ -49,6 +49,12 @@ class MainActivity : Activity() {
         show()
     }
 
+    /** 앱을 열 때마다 위젯도 새로 받기 (앱이 앞에 있으면 인터넷이 항상 됨) */
+    override fun onResume() {
+        super.onResume()
+        if (Api.loggedIn(this)) { CalWidget.refreshAll(this); TodayWidget.refresh(this) }
+    }
+
     private fun show() {
         val inn = Api.loggedIn(this)
         findViewById<View>(R.id.loginBox).visibility = if (inn) View.GONE else View.VISIBLE
