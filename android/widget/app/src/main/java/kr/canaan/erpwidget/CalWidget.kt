@@ -146,6 +146,7 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
                     }
                     val xv = vid("x$r$col")
                     if (evs.size > shown) { v.setViewVisibility(xv, View.VISIBLE); v.setTextViewText(xv, "+${evs.size - shown}") } else v.setViewVisibility(xv, View.GONE)
+                    v.setInt(vid("c$r$col"), "setBackgroundResource", if (d == today) R.drawable.today_cell else R.drawable.cell_line) // 오늘 칸 테두리
                     v.setOnClickPendingIntent(vid("c$r$col"), open)
                 }
             }
