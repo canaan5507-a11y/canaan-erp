@@ -5728,7 +5728,7 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
 })();
 // ----- v213: 대표님(총괄 「가나안」) 대시보드 「오늘 가불 확인」 + 휴대폰 위젯에 가불 (worker /api/advcheck/*) -----
 (()=>{
-  const isBoss=()=>myAccount&&myAccount.role==='관리자'&&String(myAccount.name||'').trim()===TOP_NAME;
+  const isBoss=()=>!!myAccount; /* 사용자 12-17: 대표님 아니어도 체크 가능 → 로그인한 사람 모두 */
   const W='일월화수목금토',won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
   const dayTxt=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()} (${W[x.getDay()]})`};
   const hm=s=>{const d=new Date(s);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
@@ -5740,7 +5740,7 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
     if(err){box.innerHTML=`<div class="adv-hd"><b>💰 오늘 가불 확인</b><button type="button" class="ghost" data-adv-re>↻</button></div><div class="adv-err">${esc(err)}</div>`;return}
     if(!rows){box.innerHTML='<div class="adv-hd"><b>💰 오늘 가불 확인</b></div><div class="adv-sub">불러오는 중…</div>';return}
     const t=localDateKey(today()),td=rows.filter(r=>r.d===t),old=rows.filter(r=>r.d<t&&!r.checked_at),left=td.filter(r=>!r.checked_at).length+old.length;
-    const row=r=>`<label class="adv-row${r.checked_at?' done':''}"><input type="checkbox" data-adv="${esc(r.id)}"${r.checked_at?' checked':''}><span class="adv-who"><b>${esc(r.nm)}</b><small>${r.d<t?esc(dayTxt(r.d))+' · ':''}${esc(r.co)} · ${+String(r.ym).slice(5)}월 공제</small></span><span class="adv-amt">${won(r.a)}</span><span class="adv-st${r.checked_at?' ok':r.d<t?' late':''}">${r.checked_at?'✓ 확인 '+esc(hm(r.checked_at)):'확인 전'}</span></label>`;
+    const row=r=>`<label class="adv-row${r.checked_at?' done':''}"><input type="checkbox" data-adv="${esc(r.id)}"${r.checked_at?' checked':''}><span class="adv-who"><b>${esc(r.nm)}</b><small>${r.d<t?esc(dayTxt(r.d))+' · ':''}${esc(r.co)} · ${+String(r.ym).slice(5)}월 공제</small></span><span class="adv-amt">${won(r.a)}</span><span class="adv-st${r.checked_at?' ok':r.d<t?' late':''}">${r.checked_at?'✓ '+esc(r.checked_by||'')+' '+esc(hm(r.checked_at)):'확인 전'}</span></label>`;
     box.innerHTML=`<div class="adv-hd"><b>💰 오늘 가불 확인 · ${esc(dayTxt(t))}</b><span class="adv-cnt${left?'':' zero'}">${left?'확인 안 한 것 '+left+'건':'다 확인함'}</span><button type="button" class="ghost" data-adv-re title="새로 불러오기">↻</button></div>
       ${td.length?td.map(row).join('')+`<div class="adv-sum"><span>오늘 합계 ${td.length}건</span><span>${won(td.reduce((s,r)=>s+r.a,0))}</span></div>`:'<div class="adv-sub">오늘 들어온 가불이 없어요.</div>'}
       ${old.length?`<div class="adv-sec">⚠ 지난날 확인 안 한 가불 ${old.length}건</div>`+old.map(row).join(''):''}`;

@@ -276,12 +276,11 @@ async function advEvents(env, kst, site) {
     title: (ck.has(r.id) ? '✓ ' : '💰 ') + '가불 ' + r.nm + ' ' + won(r.a), updated_at: ck.get(r.id)?.checked_at || null }));
 }
 async function handleAdvCheck(req, env, path) {
-  const me = await requireUser(req, env);
-  if (!isBoss(me)) throw new ApiError('총괄 계정만 할 수 있습니다.', 403);
+  const me = await requireUser(req, env); // 사용자 12-17: 대표님 아니어도 체크 가능
   const b = await readJson(req);
   if (path === '/api/advcheck/list') {
     const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-    const rows = await advRows(env, addDay(kst, -31), kst, '전체');
+    const rows = await advRows(env, addDay(kst, -31), kst, me.lockedSite || '전체');
     const t = await sb(env, '/rest/v1/erp_adv_checks?select=adv_id&limit=1');
     if (!t.ok) throw new ApiError('가불 확인 표가 아직 없습니다. v213 SQL(1_설치)을 먼저 실행해주세요.', 503);
     const ck = await advChecks(env, rows.map(r => r.id));
