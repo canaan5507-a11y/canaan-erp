@@ -320,7 +320,7 @@ async function todoEvents(env, kst) {
   const rows = await todoRows(env, new Date(Date.parse(addDay(kst, -7) + 'T00:00:00+09:00')).toISOString());
   return rows.map(t => {
     const day = t.done_at ? new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(0, 10) : kst; // 안 한 건 오늘에 계속
-    return { id: 'todo-' + t.id, event_type: '할일', start_date: day, end_date: day, title: (t.done_at ? '✓ ' : '☐ ') + t.text, updated_at: t.done_at || t.created_at };
+    return { id: 'todo-' + t.id, event_type: '할일', start_date: day, end_date: day, title: t.done_at ? '✓ ' + t.text + ' (' + (t.done_by || '') + ' ' + new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(11, 16) + ')' : '☐ ' + t.text, updated_at: t.done_at || t.created_at };
   });
 }
 async function handleTodo(req, env, path) {
