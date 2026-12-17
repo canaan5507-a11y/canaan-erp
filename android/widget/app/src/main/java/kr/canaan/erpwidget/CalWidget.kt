@@ -125,11 +125,22 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
             // 칸 높이에 들어가는 만큼 일정 줄 수 (위젯 크기·글자 크기로 계산, 넘치면 +N)
             val fs = c.resources.configuration.fontScale
             val opt = AppWidgetManager.getInstance(c).getAppWidgetOptions(id)
-            val h = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 100 } ?: 400
+            // 세로 화면 위젯 크기 (안드로이드 12+는 정확한 크기 목록, 아니면 최소폭·최대높이)
+            val sz = if (android.os.Build.VERSION.SDK_INT >= 31) runCatching { @Suppress("DEPRECATION") opt.getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES) }.getOrNull()?.maxByOrNull { it.height } else null
+            val h = sz?.height?.toInt()?.takeIf { it > 100 } ?: opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 100 } ?: 400
             val rowH = (h - 40 - 22 - 6 - (if (p(c).getString("err_$id", null) != null) 16 else 0)).toFloat() / rowsUsed
             val cap = ((rowH - 15f * fs - 1f) / (12.5f * fs + 1f)).toInt().coerceIn(1, 8)
-            val w = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 100 } ?: 330
-            val fit = ((w - 8f) / 6f - 4f).div(9.6f * fs).toInt().coerceIn(3, 12) // 한 줄에 들어가는 글자 수
+            val w = sz?.width?.toInt()?.takeIf { it > 100 } ?: opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 100 } ?: 330
+            // v234: 실제 글자 폭을 재서 칸에 들어가는 만큼만 자름
+            val dm = c.resources.displayMetrics
+            val cellPx = ((w - 8f) / 6f - 3f) * dm.density
+            val paint = android.graphics.Paint().apply { textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 9f, dm) }
+            fun fitLine(t0: String): String {
+                var t = t0
+                if (paint.measureText(t) > cellPx) { while (t.length > 1 && paint.measureText(t + "…") > cellPx) t = t.dropLast(1); t = t.trimEnd() + "…" }
+                val sbx = StringBuilder(t); while (paint.measureText(sbx.toString() + "\u3000") <= cellPx) sbx.append("\u3000")
+                return sbx.toString()
+            }
             for (r in 0 until 6) {
                 v.setViewVisibility(vid("r$r"), if (r < rowsUsed) View.VISIBLE else View.GONE)
                 for (col in 0 until 6) { // 월~토
@@ -145,8 +156,7 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
                     val sb = android.text.SpannableStringBuilder()
                     for (k in 0 until shown) {
                         val e = evs[k]
-                        val t = if (e.first.length > fit) e.first.take(fit - 1) + "…" else e.first
-                        val line = t + "\u3000".repeat((fit - t.length).coerceAtLeast(0))
+                        val line = fitLine(e.first)
                         if (sb.isNotEmpty()) sb.append("\n")
                         val st = sb.length; sb.append(line)
                         val bg = if (d < today) (color(e.second) and 0x00FFFFFF) or 0x99000000.toInt() else color(e.second)
