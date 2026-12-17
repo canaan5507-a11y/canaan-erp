@@ -1,4 +1,4 @@
-// 가나안ERP v212 · 이름 + 숫자 4자리 로그인 서버 + 가나안요청 연동 (Cloudflare Worker)
+// 가나안ERP v213 · 이름 + 숫자 4자리 로그인 서버 + 가나안요청 연동 (Cloudflare Worker)
 // 웹 파일(public/)은 그대로 보여주고, /api/* 만 여기서 처리합니다.
 //
 // Cloudflare 대시보드 > canaan-erp > Settings > Variables and Secrets 에 넣을 Secret 3개:
@@ -139,17 +139,16 @@ async function requireUser(req, env) {
   me.lockedSite = acc[0] && SITES.includes(acc[0].allowed_site) ? acc[0].allowed_site : null;
   return me;
 }
-const FEED_COLS = 'id,token,site,label,account_id,account_name,created_at,last_used_at,revoked_at';
 const noFeedTable = r => !r.ok && (r.status === 404 || /erp_cal_feeds/.test(JSON.stringify(r.data || '')));
 async function handleCalFeed(req, env, path) {
   const me = await requireUser(req, env), admin = me.role === '관리자';
   const b = await readJson(req);
   const mine = admin ? '' : '&account_id=eq.' + q(me.id);
   if (path === '/api/calfeed/list') {
-    const r = await sb(env, '/rest/v1/erp_cal_feeds?select=' + FEED_COLS + '&revoked_at=is.null&order=created_at' + mine);
+    const r = await sb(env, '/rest/v1/erp_cal_feeds?select=*&revoked_at=is.null&order=created_at' + mine);
     if (noFeedTable(r)) throw new ApiError('휴대폰 달력 연결 표가 아직 없습니다. v212 SQL(1_설치)을 먼저 실행해주세요.', 503);
     if (!r.ok) throw new ApiError('연결 목록 조회 실패 (' + r.status + ')', 502);
-    return json({ admin, lockedSite: me.lockedSite, feeds: r.data.map(f => ({ ...f, mine: f.account_id === me.id })) });
+    return json({ admin, boss: isBoss(me), lockedSite: me.lockedSite, feeds: r.data.map(f => ({ ...f, mine: f.account_id === me.id })) });
   }
   if (path === '/api/calfeed/create') {
     let site = b.site === '전체' ? '전체' : SITES.includes(b.site) ? b.site : null;
@@ -160,7 +159,10 @@ async function handleCalFeed(req, env, path) {
     if (cnt.length >= 30) throw new ApiError('연결 링크가 너무 많습니다. 안 쓰는 링크를 먼저 끊어주세요.');
     const raw = new Uint8Array(24); crypto.getRandomValues(raw);
     const token = btoa(String.fromCharCode(...raw)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    const r = await sb(env, '/rest/v1/erp_cal_feeds?select=' + FEED_COLS, { method: 'POST', headers: { prefer: 'return=representation' }, body: { token, site, label, account_id: me.id, account_name: me.name } });
+    const row = { token, site, label, account_id: me.id, account_name: me.name };
+    if (b.include_adv && isBoss(me)) row.include_adv = true; // v213: 그날 가불도 (총괄만)
+    const r = await sb(env, '/rest/v1/erp_cal_feeds?select=*', { method: 'POST', headers: { prefer: 'return=representation' }, body: row });
+    if (row.include_adv && !r.ok && /include_adv/.test(JSON.stringify(r.data || ''))) throw new ApiError('가불 보이기는 v213 SQL(1_설치)을 먼저 실행해야 합니다.', 503);
     if (noFeedTable(r)) throw new ApiError('휴대폰 달력 연결 표가 아직 없습니다. v212 SQL(1_설치)을 먼저 실행해주세요.', 503);
     if (!r.ok) throw new ApiError('연결 링크 만들기 실패 (' + r.status + ')', 502);
     return json({ ...r.data[0], mine: true });
@@ -197,6 +199,13 @@ export function buildIcs(events, site, nowIso) {
   };
   for (const e of events) {
     if (!e.start_date || !e.title) continue;
+    // v213: 가불은 하루 종일 일정이 아니라 밤 11:50~11:59 일정으로 → 위젯에서 공유달력 일정(하루 종일) 아래에 나옴
+    if (e.event_type === '가불') {
+      const d = icsDay(e.start_date);
+      L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + icsDay(addDay(e.start_date, 0)) + 'T145000Z', 'DTEND:' + d + 'T145900Z',
+        'SUMMARY:' + icsText(e.title + (e.site ? ' · ' + e.site : '')), 'CATEGORIES:' + icsText('가불'), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      continue;
+    }
     const s = String(e.start_date).slice(0, 10), en = String(e.end_date || e.start_date).slice(0, 10) < s ? s : String(e.end_date || e.start_date).slice(0, 10);
     const title = (site === '전체' && e.site && e.site !== '전체' ? '[' + e.site + '] ' : '') + e.title;
     // ERP 달력과 같게: '기타'와 3일 이상 결근은 시작일·끝날만 표시 (v092, v148)
@@ -208,11 +217,66 @@ export function buildIcs(events, site, nowIso) {
   L.push('END:VCALENDAR');
   return L.map(icsFold).join('\r\n') + '\r\n';
 }
+// ----- v213: 대표님(총괄) 휴대폰 위젯에 그날 가불 + 확인 체크 -----
+// 가불 = erp_pay_months site '공제·회사' data.adv[{id,d(지급일),nm,a,...}] (v182). 확인 기록 = erp_adv_checks (v213 SQL).
+// 위젯에는 이름·금액·회사만 (계좌는 안 보냄). 지급일 지난 2주 ~ 앞으로 1달.
+const isBoss = me => me && me.role === '관리자' && String(me.name || '').trim() === '가나안';
+const won = n => Number(n || 0).toLocaleString('ko-KR') + '원';
+async function advRows(env, fromDay, toDay, site) {
+  const ym0 = fromDay.slice(0, 7);
+  const r = await sb(env, '/rest/v1/erp_pay_months?select=site,ym,data&site=like.' + q('공제·*') + '&ym=gte.' + ym0);
+  if (!r.ok) throw new Error('가불 조회 실패 ' + r.status);
+  const out = [];
+  for (const row of r.data || []) {
+    const co = String(row.site || '').replace(/^공제·/, '');
+    if (site && site !== '전체' && co !== site) continue;
+    for (const x of (row.data?.adv || [])) {
+      const d = String(x?.d || '').slice(0, 10);
+      if (!x?.id || !x.nm || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d < fromDay || d > toDay) continue;
+      out.push({ id: String(x.id), d, nm: String(x.nm), a: Number(x.a) || 0, co, ym: row.ym });
+    }
+  }
+  return out.sort((a, b) => a.d.localeCompare(b.d) || a.co.localeCompare(b.co) || a.nm.localeCompare(b.nm));
+}
+async function advChecks(env, ids) {
+  if (!ids.length) return new Map();
+  const r = await sb(env, '/rest/v1/erp_adv_checks?select=adv_id,checked_by,checked_at&adv_id=in.(' + ids.map(i => '"' + i.replace(/"/g, '') + '"').join(',') + ')');
+  if (!r.ok) return new Map();
+  return new Map(r.data.map(c => [c.adv_id, c]));
+}
+async function advEvents(env, kst, site) {
+  const rows = await advRows(env, addDay(kst, -14), addDay(kst, 31), site);
+  const ck = await advChecks(env, rows.map(r => r.id));
+  return rows.map(r => ({ id: 'adv-' + r.id, event_type: '가불', start_date: r.d, end_date: r.d, site: r.co,
+    title: (ck.has(r.id) ? '✓ ' : '💰 ') + '가불 ' + r.nm + ' ' + won(r.a), updated_at: ck.get(r.id)?.checked_at || null }));
+}
+async function handleAdvCheck(req, env, path) {
+  const me = await requireUser(req, env);
+  if (!isBoss(me)) throw new ApiError('총괄 계정만 할 수 있습니다.', 403);
+  const b = await readJson(req);
+  if (path === '/api/advcheck/list') {
+    const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+    const rows = await advRows(env, addDay(kst, -31), kst, '전체');
+    const t = await sb(env, '/rest/v1/erp_adv_checks?select=adv_id&limit=1');
+    if (!t.ok) throw new ApiError('가불 확인 표가 아직 없습니다. v213 SQL(1_설치)을 먼저 실행해주세요.', 503);
+    const ck = await advChecks(env, rows.map(r => r.id));
+    return json({ today: kst, rows: rows.map(r => ({ ...r, checked_by: ck.get(r.id)?.checked_by || null, checked_at: ck.get(r.id)?.checked_at || null })) });
+  }
+  if (path === '/api/advcheck/set') {
+    const id = String(b.id || '');
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new ApiError('가불 번호가 잘못되었습니다.');
+    if (b.on) await must(sb(env, '/rest/v1/erp_adv_checks', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates' }, body: { adv_id: id, checked_by: me.name, checked_at: new Date().toISOString() } }), '확인 저장 실패');
+    else await must(sb(env, '/rest/v1/erp_adv_checks?adv_id=eq.' + q(id), { method: 'DELETE' }), '확인 취소 실패');
+    return json({ ok: true });
+  }
+  throw new ApiError('없는 요청입니다.', 404);
+}
 async function serveCalFeed(env, ctx, token) {
   const notFound = () => new Response('없는 링크이거나 끊긴 링크입니다.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return notFound();
   configured(env);
-  const f = await sb(env, '/rest/v1/erp_cal_feeds?select=id,site&revoked_at=is.null&token=eq.' + q(token));
+  let f = await sb(env, '/rest/v1/erp_cal_feeds?select=id,site,include_adv&revoked_at=is.null&token=eq.' + q(token));
+  if (!f.ok) f = await sb(env, '/rest/v1/erp_cal_feeds?select=id,site&revoked_at=is.null&token=eq.' + q(token)); // v213 SQL 전
   if (!f.ok || !f.data?.[0]) return notFound();
   const feed = f.data[0];
   const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -220,6 +284,7 @@ async function serveCalFeed(env, ctx, token) {
   const ev = await sb(env, '/rest/v1/sewon_calendar_events?select=id,site,event_type,title,start_date,end_date,created_at,updated_at&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',and(end_date.is.null,start_date.gte.' + from + '))&order=start_date&limit=3000');
   if (!ev.ok) return new Response('일정을 불러오지 못했습니다.', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   const list = ev.data.filter(e => feed.site === '전체' || !e.site || e.site === '전체' || e.site === feed.site);
+  if (feed.include_adv) list.push(...await advEvents(env, kst, feed.site).catch(e => { console.error('가불 일정 실패', e); return []; }));
   const p = sb(env, '/rest/v1/erp_cal_feeds?id=eq.' + feed.id, { method: 'PATCH', body: { last_used_at: new Date().toISOString() } }).catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(p); else await p;
   return new Response(buildIcs(list, feed.site, new Date().toISOString()), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-disposition': 'inline; filename="canaan-erp.ics"' } });
@@ -241,6 +306,7 @@ export async function handleApi(req, env, path) {
   }
 
   if (path.startsWith('/api/calfeed/')) return await handleCalFeed(req, env, path); // v212
+  if (path.startsWith('/api/advcheck/')) return await handleAdvCheck(req, env, path); // v213
   const me = await requireAdmin(req, env);
   if (path === '/api/accounts' && req.method === 'GET') {
     const accs = await must(sb(env, '/rest/v1/erp_accounts?select=id,name,role,active,locked_until,last_login_at,created_at&order=created_at'), '계정 목록 실패');

@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp212">
+<link rel="stylesheet" href="styles.css?v=erp213">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -72,6 +72,7 @@
   </section>
 
   <section id="dashboardView" class="dashboard-view hidden">
+    <div id="advCheckBox" class="adv-box hidden"></div><!-- v213: 대표님(총괄) 오늘 가불 확인 -->
     <div class="dash-stats">
       <button type="button" class="stat" data-goto="직원"><strong id="dashActive">0</strong><span>재직자 ›</span></button>
       <button type="button" class="stat good" data-goto="직원" data-filter="hireMonth"><strong id="dashHireMonth">0</strong><span>이번 달 입사 ›</span></button>
@@ -609,7 +610,7 @@
 <div id="calFeedModal" class="modal hidden"><div class="modal-card cf-card"><!-- v212: 공유달력 → 휴대폰 달력(위젯) 연결 -->
   <div class="modal-head"><h2>📱 휴대폰 바탕화면 위젯</h2><button type="button" id="calFeedClose" class="iconbtn" aria-label="닫기">×</button></div>
   <p class="cf-help">휴대폰 달력 앱에 공유달력 일정을 연결하면, 바탕화면 달력 위젯에 오늘·내일 일정이 계속 보여요. 보기만 되고, 1시간마다 새로 받아 와요 (지난 1달 ~ 앞으로 3달).</p>
-  <div class="cf-new"><label>회사<select id="calFeedSite"></select></label><label>누구 휴대폰<input id="calFeedLabel" maxlength="30" placeholder="예: 홍길동 휴대폰"></label><button type="button" id="calFeedCreate" class="primary">연결 링크 만들기</button></div>
+  <div class="cf-new"><label>회사<select id="calFeedSite"></select></label><label>누구 휴대폰<input id="calFeedLabel" maxlength="30" placeholder="예: 홍길동 휴대폰"></label><label id="calFeedAdvL" class="cf-adv hidden"><span><input type="checkbox" id="calFeedAdv"> 💰 그날 가불도 보이기 (대표님 휴대폰용)</span></label><button type="button" id="calFeedCreate" class="primary">연결 링크 만들기</button></div>
   <div id="calFeedMsg" class="cf-msg"></div>
   <h3 class="cf-h">연결된 휴대폰</h3>
   <div id="calFeedList" class="cf-list"></div>
@@ -740,6 +741,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp212"></script>
+<script src="app.js?v=erp213"></script>
 
 </body></html>

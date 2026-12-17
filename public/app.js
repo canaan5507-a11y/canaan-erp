@@ -5690,11 +5690,11 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
   function drawList(){
     const box=$('calFeedList');
     if(!cfFeeds.length){box.innerHTML='<div class="cf-empty">아직 연결된 휴대폰이 없어요.</div>';return}
-    box.innerHTML=cfFeeds.map(f=>`<div class="cf-row"><div class="cf-who"><b>${esc(f.label||f.account_name||'')}</b><small>${esc(f.site==='전체'?'전체 회사':f.site)} · 만든 사람 ${esc(f.account_name||'')} · ${esc(cfWhen(f.created_at))}</small></div><span class="cf-state ${f.last_used_at?'ok':''}">${f.last_used_at?'✓ 받아 감 '+esc(cfWhen(f.last_used_at)):'○ 아직 안 받아 감'}</span><div class="cf-btns"><button type="button" class="ghost" data-cf-copy="${f.id}">링크 복사</button><button type="button" class="ghost" data-cf-print="${f.id}">체크리스트</button><button type="button" class="danger-outline" data-cf-cut="${f.id}">끊기</button></div></div>`).join('');
+    box.innerHTML=cfFeeds.map(f=>`<div class="cf-row"><div class="cf-who"><b>${esc(f.label||f.account_name||'')}</b><small>${f.include_adv?'<b class="cf-advtag">💰 가불 포함</b> · ':''}${esc(f.site==='전체'?'전체 회사':f.site)} · 만든 사람 ${esc(f.account_name||'')} · ${esc(cfWhen(f.created_at))}</small></div><span class="cf-state ${f.last_used_at?'ok':''}">${f.last_used_at?'✓ 받아 감 '+esc(cfWhen(f.last_used_at)):'○ 아직 안 받아 감'}</span><div class="cf-btns"><button type="button" class="ghost" data-cf-copy="${f.id}">링크 복사</button><button type="button" class="ghost" data-cf-print="${f.id}">체크리스트</button><button type="button" class="danger-outline" data-cf-cut="${f.id}">끊기</button></div></div>`).join('');
   }
   async function load(){
     msg('불러오는 중…');
-    try{const d=await api('/api/calfeed/list',{});cfInfo=d;cfFeeds=d.feeds||[];msg('');}catch(e){cfFeeds=[];msg(e.message||'불러오지 못했습니다.',true)}
+    try{const d=await api('/api/calfeed/list',{});cfInfo=d;cfFeeds=d.feeds||[];msg('');show($('calFeedAdvL'),!!d.boss)}catch(e){cfFeeds=[];msg(e.message||'불러오지 못했습니다.',true)}
     drawSites();drawList();
   }
   async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){prompt('아래 링크를 길게 눌러 복사하세요.',t);return false}}
@@ -5704,14 +5704,14 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
     w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>공유달력 휴대폰 위젯 설치 체크리스트</title><style>body{font-family:Arial,"Noto Sans KR",sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0 0 6px}p{margin:4px 0;font-size:14px}.who{display:flex;gap:24px;margin:14px 0;font-size:15px}.who span{border-bottom:1px solid #333;min-width:160px;display:inline-block}.lk{font-family:monospace;font-size:13px;border:1px solid #999;border-radius:6px;padding:8px;word-break:break-all;margin:8px 0}ol{padding-left:0;list-style:none;font-size:15px}li{padding:9px 0;border-bottom:1px solid #ddd}li:before{content:"☐  ";font-size:18px}small{color:#555}</style></head><body><h1>📱 공유달력 휴대폰 위젯 설치 체크리스트</h1><p>가나안ERP 공유달력 일정을 휴대폰 바탕화면 달력 위젯에 보이게 합니다. 보기만 되고 1시간마다 새로 받아 와요.</p><div class="who"><div>이름: <span>${esc(f?.label||'')}</span></div><div>회사: <span>${esc(f?(f.site==='전체'?'전체 회사':f.site):'')}</span></div><div>날짜: <span>${esc(localDateKey(new Date()))}</span></div></div>${f?`<p>연결 링크 (남에게 보여 주지 마세요):</p><div class="lk">${esc(cfUrl(f))}</div>`:''}<ol>${steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol><p><small>⚠ 링크를 아는 사람은 누구나 그 회사 일정을 볼 수 있어요. 휴대폰을 잃어버리거나 담당자가 바뀌면 ERP 공유달력 → 📱 휴대폰 위젯 → 「끊기」. 앱 글자는 휴대폰마다 조금 다를 수 있어요.</small></p></body></html>`);
     w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(e){}},300);
   }
-  const open=()=>{$('calFeedLabel').value='';drawSites();show($('calFeedModal'));load()};
+  const open=()=>{$('calFeedLabel').value='';$('calFeedAdv').checked=false;show($('calFeedAdvL'),false);drawSites();show($('calFeedModal'));load()};
   const close=()=>show($('calFeedModal'),false);
   $('calFeedBtn').onclick=open;$('calFeedClose').onclick=close;$('calFeedClose2').onclick=close;
   $('calFeedModal').addEventListener('click',e=>{if(e.target===$('calFeedModal'))close()});
   $('calFeedPrint').onclick=()=>printSheet(null);
   $('calFeedCreate').onclick=async()=>{
     const b=$('calFeedCreate');b.disabled=true;msg('만드는 중…');
-    try{const f=await api('/api/calfeed/create',{site:$('calFeedSite').value,label:$('calFeedLabel').value});cfFeeds.push(f);drawList();$('calFeedLabel').value='';const ok=await copy(cfUrl(f));msg(ok?'링크를 만들고 복사했어요. 휴대폰 ICSx⁵에 붙여넣으세요 (아래 체크리스트).':'링크를 만들었어요.')}
+    try{const f=await api('/api/calfeed/create',{site:$('calFeedSite').value,label:$('calFeedLabel').value,include_adv:!!$('calFeedAdv')?.checked});cfFeeds.push(f);drawList();$('calFeedLabel').value='';const ok=await copy(cfUrl(f));msg(ok?'링크를 만들고 복사했어요. 휴대폰 ICSx⁵에 붙여넣으세요 (아래 체크리스트).':'링크를 만들었어요.')}
     catch(e){msg(e.message||'만들지 못했습니다.',true)}finally{b.disabled=false}
   };
   $('calFeedList').onclick=async e=>{
@@ -5724,5 +5724,39 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
   };
   // 바탕화면 아이콘 꾹 → 「공유달력」 바로가기 (manifest shortcuts: ./?tab=달력)
   try{if(new URLSearchParams(location.search).get('tab')==='달력'){currentTab='달력';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.site==='달력'))}}catch(e){}
+})();
+// ----- v213: 대표님(총괄 「가나안」) 대시보드 「오늘 가불 확인」 + 휴대폰 위젯에 가불 (worker /api/advcheck/*) -----
+(()=>{
+  const isBoss=()=>myAccount&&myAccount.role==='관리자'&&String(myAccount.name||'').trim()===TOP_NAME;
+  const W='일월화수목금토',won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
+  const dayTxt=d=>{const x=new Date(d+'T00:00:00');return `${x.getMonth()+1}/${x.getDate()} (${W[x.getDay()]})`};
+  const hm=s=>{const d=new Date(s);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+  let rows=null,err='',at=0,busy=false;
+  function draw(){
+    const box=$('advCheckBox');if(!box)return;
+    if(!isBoss()||currentTab!=='대시보드'){show(box,false);return}
+    show(box,true);
+    if(err){box.innerHTML=`<div class="adv-hd"><b>💰 오늘 가불 확인</b><button type="button" class="ghost" data-adv-re>↻</button></div><div class="adv-err">${esc(err)}</div>`;return}
+    if(!rows){box.innerHTML='<div class="adv-hd"><b>💰 오늘 가불 확인</b></div><div class="adv-sub">불러오는 중…</div>';return}
+    const t=localDateKey(today()),td=rows.filter(r=>r.d===t),old=rows.filter(r=>r.d<t&&!r.checked_at),left=td.filter(r=>!r.checked_at).length+old.length;
+    const row=r=>`<label class="adv-row${r.checked_at?' done':''}"><input type="checkbox" data-adv="${esc(r.id)}"${r.checked_at?' checked':''}><span class="adv-who"><b>${esc(r.nm)}</b><small>${r.d<t?esc(dayTxt(r.d))+' · ':''}${esc(r.co)} · ${+String(r.ym).slice(5)}월 공제</small></span><span class="adv-amt">${won(r.a)}</span><span class="adv-st${r.checked_at?' ok':r.d<t?' late':''}">${r.checked_at?'✓ 확인 '+esc(hm(r.checked_at)):'확인 전'}</span></label>`;
+    box.innerHTML=`<div class="adv-hd"><b>💰 오늘 가불 확인 · ${esc(dayTxt(t))}</b><span class="adv-cnt${left?'':' zero'}">${left?'확인 안 한 것 '+left+'건':'다 확인함'}</span><button type="button" class="ghost" data-adv-re title="새로 불러오기">↻</button></div>
+      ${td.length?td.map(row).join('')+`<div class="adv-sum"><span>오늘 합계 ${td.length}건</span><span>${won(td.reduce((s,r)=>s+r.a,0))}</span></div>`:'<div class="adv-sub">오늘 들어온 가불이 없어요.</div>'}
+      ${old.length?`<div class="adv-sec">⚠ 지난날 확인 안 한 가불 ${old.length}건</div>`+old.map(row).join(''):''}`;
+  }
+  async function load(force){
+    if(!isBoss()||busy)return;if(!force&&rows&&Date.now()-at<5000){draw();return}
+    busy=true;draw();
+    try{const d=await api('/api/advcheck/list',{});rows=d.rows||[];err='';at=Date.now()}catch(e){err=e.message||'불러오지 못했습니다.';rows=null}
+    busy=false;draw();
+  }
+  const rd=renderDashboard;renderDashboard=function(){rd.apply(this,arguments);if(isBoss()&&currentTab==='대시보드')load(false);else show($('advCheckBox'),false)};
+  $('advCheckBox').addEventListener('click',e=>{if(e.target.closest('[data-adv-re]'))load(true)});
+  $('advCheckBox').addEventListener('change',async e=>{const c=e.target.closest('[data-adv]');if(!c)return;const r=(rows||[]).find(x=>x.id===c.dataset.adv);if(!r)return;
+    const on=c.checked;c.disabled=true;
+    try{await api('/api/advcheck/set',{id:r.id,on});r.checked_at=on?new Date().toISOString():null;r.checked_by=on?myAccount?.name:null}catch(er){alert(er.message||'저장하지 못했습니다.');c.checked=!on}
+    draw()});
+  // 가불 탭에서 오늘 가불을 넣고 대시보드로 오면 바로 보이게: 탭 바뀔 때 다시 불러옴
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentTab==='대시보드')load(true)});
 })();
 })();
