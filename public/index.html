@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp226">
+<link rel="stylesheet" href="styles.css?v=erp232">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -283,7 +283,7 @@
   <section id="employeeSection">
     <div class="list-head"><div id="listTitle" class="list-title"></div>
       <div class="list-tools"><button type="button" id="sumToggle" class="sum-toggle hidden">요약 보기 ▾</button><select id="exitMonth" class="hidden" aria-label="퇴사 월"></select><select id="listSort" aria-label="정렬"><option value="dept">부서별</option><option value="hire">입사순</option><option value="name">이름순</option></select>
-        <div class="view-toggle" id="viewToggle"><button type="button" data-view="card" class="on">카드</button><button type="button" data-view="table">표</button></div></div></div>
+        <button type="button" id="smsBulkBtn" class="ghost sms-bulk-btn">📩 계약서 문자 여러 명</button><div class="view-toggle" id="viewToggle"><button type="button" data-view="card" class="on">카드</button><button type="button" data-view="table">표</button></div></div></div>
     <div id="rosterSum" class="roster-sum hidden"></div>
     <div id="employeeList" class="employee-grid"></div>
     <div id="rosterArea" class="hidden">
@@ -577,6 +577,19 @@
     <div class="modal-actions"><span id="bulkIdMsg" class="bulk-msg"></span><button type="button" class="ghost" id="bulkIdCancel">닫기</button><button type="button" class="primary" id="bulkIdGo" disabled>올리기</button></div>
   </div>
 </div>
+<div id="smsBulkModal" class="modal hidden"><!-- v232: 계약서 문자 여러 명 차례로 보내기 -->
+  <div class="modal-card bulk-card sms-bulk-card">
+    <div class="modal-head"><h2 id="sbTitle">📩 계약서 문자 여러 명</h2><button type="button" id="sbClose" class="iconbtn" aria-label="닫기">×</button></div>
+    <div id="sbPick">
+      <div class="sms-kinds" id="sbKinds"><button type="button" data-sbkind="계약" class="on">근로계약서</button><button type="button" data-sbkind="기숙">기숙사 계약서</button></div>
+      <div class="apf-bar"><input id="sbSearch" placeholder="이름 찾기"><label class="inline-check"><input type="checkbox" id="sbPhoto"> 사진으로 (붙여넣기)</label></div>
+      <div id="sbList" class="bulk-list apf-list"></div>
+      <p class="sms-help">지금 직원 목록에 보이는 사람 중 계약서 사진이 있는 사람만 나옵니다. 근로계약서는 지금 차수 사진(없으면 마지막 사진)을 보냅니다. 문구는 한 명 보내기 창에서 고친 문구를 그대로 씁니다.</p>
+      <div class="modal-actions"><span id="sbMsg" class="bulk-msg"></span><button type="button" class="ghost" id="sbCancel">닫기</button><button type="button" class="primary" id="sbGo" disabled>차례로 보내기</button></div>
+    </div>
+    <div id="sbRun" class="hidden"></div>
+  </div>
+</div>
 <div id="apfModal" class="modal hidden"><!-- v203: 입사지원서 양식(가나안산업·시온산업)으로 내려받기 -->
   <div class="modal-card bulk-card">
     <div class="modal-head"><h2>입사지원서 내려받기</h2><button type="button" id="apfClose" class="iconbtn" aria-label="닫기">×</button></div>
@@ -751,6 +764,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp226"></script>
+<script src="app.js?v=erp232"></script>
 
 </body></html>

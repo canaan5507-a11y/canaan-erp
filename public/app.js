@@ -6000,4 +6000,59 @@ if($('smsModal')){
   };
   setTimeout(go,300);
 })();
+// ===== v232: 직원 목록 「📩 계약서 문자 여러 명」 — 체크한 사람에게 차례로(한 명씩 문자앱 열고, 전송 뒤 돌아오면 다음 사람). 무료 =====
+var sbKind='계약',sbSel=new Set(),sbQueue=null; // sbQueue={items:[{id,name,ph,path,seq,label,url?}],i,mode,away}
+function sbPool(){const q=($('sbSearch')?.value||'').trim();
+  return filtered().filter(e=>!q||String(e.name||'').includes(q)).map(e=>{const p=sbKind==='계약'?smsContractPhoto(e):smsDormPhoto(e);return p?{e,p}:null}).filter(Boolean)}
+function sbDrawPick(){
+  document.querySelectorAll('[data-sbkind]').forEach(b=>b.classList.toggle('on',b.dataset.sbkind===sbKind));
+  const pool=sbPool(),ids=new Set(pool.map(x=>x.e.id));[...sbSel].forEach(id=>{if(!ids.has(id))sbSel.delete(id)});
+  const sent=smsLoad(SMS_SENT_KEY),all=pool.length&&pool.every(x=>sbSel.has(x.e.id));
+  $('sbList').innerHTML=pool.length?`<label class="apf-all"><input type="checkbox" data-sb-all ${all?'checked':''}> 모두 고르기 (${pool.length}명)</label>`+pool.map(({e,p})=>{const ph=smsPhone(e),r=sent[e.id];return `<label${ph?'':' class="sb-nophone"'}><input type="checkbox" data-sb="${esc(e.id)}" ${sbSel.has(e.id)?'checked':''} ${ph?'':'disabled'}> ${esc(e.name||'')} <small>${esc(siteOf(e))}${e.department?' · '+esc(e.department):''} · ${ph?esc(fmtPhone(ph)):'번호 없음'}${p.seq?' · '+esc(p.seq)+'차':''}${r?' · <span class="sms-done">📩 '+esc(smsWhen(r.at))+'</span>':''}</small></label>`}).join(''):'<p class="bulk-help">계약서 사진이 있는 사람이 없습니다. (직원 목록에 보이는 사람 기준)</p>';
+  $('sbGo').disabled=!sbSel.size;$('sbGo').textContent=sbSel.size?`${sbSel.size}명 차례로 보내기`:'차례로 보내기';
+}
+function sbOpen(){sbQueue=null;sbSel.clear();show($('sbPick'),true);show($('sbRun'),false);$('sbTitle').textContent='📩 계약서 문자 여러 명';$('sbMsg').textContent='';smsPhotoMap=null;smsLoadPhotos().then(()=>sbDrawPick());sbDrawPick();$('smsBulkModal').classList.remove('hidden')}
+async function sbStart(){
+  const pool=sbPool().filter(x=>sbSel.has(x.e.id)&&smsPhone(x.e));if(!pool.length)return;
+  const photo=$('sbPhoto').checked&&smsMobile()&&!!window.ClipboardItem;
+  const items=pool.map(({e,p})=>({id:e.id,name:e.name,ph:smsPhone(e),path:p.path,seq:p.seq||null,label:sbKind==='계약'?'근로계약서':'기숙사 계약서',key:sbKind==='계약'?'계약':'dorm'}));
+  $('sbGo').disabled=true;$('sbMsg').textContent=photo?'사진 준비하는 중…':'링크 만드는 중…';
+  try{if(photo){for(const it of items)smsPngOf(it.path).catch(()=>{})}
+    else{const {data,error}=await sb.storage.from(PRIVATE_BUCKET).createSignedUrls(items.map(x=>x.path),SMS_LINK_SEC);if(error)throw error;items.forEach((it,k)=>{it.url=data[k]?.signedUrl||''});const bad=items.filter(x=>!x.url);if(bad.length)throw new Error(bad.map(x=>x.name).join(', ')+' 링크 못 만듦')}}
+  catch(err){$('sbMsg').textContent='';$('sbGo').disabled=false;alert('준비하지 못했습니다: '+(err.message||err));return}
+  sbQueue={items,i:0,mode:photo?'사진':'링크',away:false,done:[]};show($('sbPick'),false);show($('sbRun'),true);sbDrawRun();
+}
+function sbBody(it){const e=smsEmp(it.id)||{name:it.name};const k=sbKind;let t=smsTpl(k).replace(/\{이름\}/g,it.name||'').replace(/\{회사\}/g,smsCoName(e));
+  const ln=sbQueue.mode==='링크'?it.url:'';if(/\{사진링크\}/.test(t))t=t.replace(/\{사진링크\}/g,ln);else if(ln)t+='\n'+ln;return t.replace(/\n+$/,'')}
+function sbDrawRun(){
+  const q=sbQueue,n=q.items.length;$('sbTitle').textContent=`📩 차례로 보내기 ${Math.min(q.i+1,n)}/${n}`;
+  if(q.i>=n){$('sbRun').innerHTML=`<div class="sb-done-box">✅ 다 보냈어요 (${q.done.length}명${n-q.done.length?` · 건너뜀 ${n-q.done.length}명`:''})</div><div class="modal-actions"><button type="button" class="primary" data-sbrun="close">닫기</button></div>`;return}
+  const it=q.items[q.i],prev=q.done.length?q.items.find(x=>x.id===q.done[q.done.length-1]):null;
+  $('sbRun').innerHTML=`${prev?`<p class="sb-prev">✓ ${esc(prev.name)} 보냄</p>`:''}<div class="sb-cur"><b>${esc(it.name)}</b> <small>${esc(fmtPhone(it.ph))} · ${esc(it.label)}${it.seq?' '+esc(it.seq)+'차':''}</small></div>
+    <button type="button" class="primary sb-send" data-sbrun="send">📩 ${esc(it.name)}에게 ${q.mode==='사진'?'사진으로 ':''}보내기</button>
+    ${q.mode==='사진'?'<p class="sms-paste-tip">문자창이 열리면 입력칸을 <b>꾹 눌러 「붙여넣기」</b> → 전송 → 이 화면으로 돌아오세요.</p>':'<p class="sms-help">문자앱에서 전송한 뒤 이 화면으로 돌아오면 다음 사람이 나옵니다.</p>'}
+    <div class="sb-queue">${q.items.map((x,k)=>`<span class="${k<q.i?(q.done.includes(x.id)?'ok':'skip'):k===q.i?'cur':''}">${esc(x.name)}</span>`).join('')}</div>
+    <div class="modal-actions"><button type="button" class="ghost" data-sbrun="skip">건너뛰기</button><button type="button" class="ghost" data-sbrun="stop">그만하기</button></div>`;
+}
+async function sbSendCur(){
+  const q=sbQueue,it=q.items[q.i];if(!it)return;const body=sbBody(it),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if(q.mode==='사진'){try{await navigator.clipboard.write([new ClipboardItem({'image/png':smsPngOf(it.path)})])}catch(err){alert('사진을 복사하지 못했습니다. 링크로 보내 주세요.');return}}
+  const e=smsEmp(it.id);if(e){const s=smsLoad(SMS_SENT_KEY),at=new Date().toISOString(),keys=(s[e.id]&&s[e.id].keys)||{};s[e.id]={kind:sbKind,how:q.mode,at,keys};smsSave(SMS_SENT_KEY,s)}
+  q.done.push(it.id);q.i++;q.away=true;
+  if(smsMobile())setTimeout(()=>{location.href=`sms:${it.ph}${ios?'&':'?'}body=${encodeURIComponent(body)}`},q.mode==='사진'?300:0);
+  else{await smsCopyText(body);alert(`${it.name}님 문구를 복사했습니다. ${fmtPhone(it.ph)} 로 보내세요.`)}
+  sbDrawRun();
+}
+if($('smsBulkModal')){
+  $('smsBulkBtn').onclick=sbOpen;
+  const close=()=>{$('smsBulkModal').classList.add('hidden');sbQueue=null};
+  $('sbClose').onclick=close;$('sbCancel').onclick=close;
+  $('sbKinds').addEventListener('click',ev=>{const b=ev.target.closest('[data-sbkind]');if(!b)return;sbKind=b.dataset.sbkind;sbSel.clear();sbDrawPick()});
+  $('sbSearch').addEventListener('input',sbDrawPick);
+  $('sbList').addEventListener('change',ev=>{const a=ev.target.closest('[data-sb-all]');if(a){sbPool().forEach(x=>{if(!smsPhone(x.e))return;a.checked?sbSel.add(x.e.id):sbSel.delete(x.e.id)});sbDrawPick();return}const c=ev.target.closest('[data-sb]');if(!c)return;c.checked?sbSel.add(c.dataset.sb):sbSel.delete(c.dataset.sb);sbDrawPick()});
+  $('sbGo').onclick=sbStart;
+  $('sbRun').addEventListener('click',ev=>{const b=ev.target.closest('[data-sbrun]');if(!b)return;const a=b.dataset.sbrun;
+    if(a==='send')sbSendCur();else if(a==='skip'){sbQueue.i++;sbDrawRun()}else if(a==='stop'){sbQueue.i=sbQueue.items.length;sbDrawRun()}else if(a==='close')close()});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sbQueue&&sbQueue.away){sbQueue.away=false;sbDrawRun()}});
+}
 })();
