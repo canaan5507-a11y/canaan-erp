@@ -291,6 +291,20 @@ async function handleAdvCheck(req, env, path) {
   }
   throw new ApiError('없는 요청입니다.', 404);
 }
+// v218: ERP 달력처럼 직원 정보의 입사일·퇴사일도 위젯에 (이름·입사/퇴사만. 생일은 주민번호라 안 보냄)
+async function hireExitEvents(env, from, to, site) {
+  const r = await sb(env, '/rest/v1/sewon_employees?select=id,name,site,hire_date,termination_date&or=(and(hire_date.gte.' + from + ',hire_date.lte.' + to + '),and(termination_date.gte.' + from + ',termination_date.lte.' + to + '))&limit=2000');
+  if (!r.ok) throw new Error('직원 조회 실패 ' + r.status);
+  const out = [];
+  for (const e of r.data || []) {
+    const co = e.site || '세원';
+    if (site && site !== '전체' && co !== site) continue;
+    const h = String(e.hire_date || '').slice(0, 10), t = String(e.termination_date || '').slice(0, 10);
+    if (h >= from && h <= to) out.push({ id: 'hire-' + e.id, site: co, event_type: '입사', title: e.name + ' 입사', start_date: h, end_date: h });
+    if (t >= from && t <= to) out.push({ id: 'exit-' + e.id, site: co, event_type: '퇴사', title: e.name + ' 퇴사', start_date: t, end_date: t });
+  }
+  return out;
+}
 async function serveCalFeed(env, ctx, token) {
   const notFound = () => new Response('없는 링크이거나 끊긴 링크입니다.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return notFound();
@@ -304,6 +318,7 @@ async function serveCalFeed(env, ctx, token) {
   const ev = await sb(env, '/rest/v1/sewon_calendar_events?select=id,site,event_type,title,start_date,end_date,created_at,updated_at&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',and(end_date.is.null,start_date.gte.' + from + '))&order=start_date&limit=3000');
   if (!ev.ok) return new Response('일정을 불러오지 못했습니다.', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   const list = ev.data.filter(e => feed.site === '전체' || !e.site || e.site === '전체' || e.site === feed.site);
+  list.push(...await hireExitEvents(env, from, to, feed.site).catch(e => { console.error('입퇴사 일정 실패', e); return []; }));
   if (feed.include_adv) list.push(...await advEvents(env, kst, feed.site).catch(e => { console.error('가불 일정 실패', e); return []; }));
   const p = sb(env, '/rest/v1/erp_cal_feeds?id=eq.' + feed.id, { method: 'PATCH', body: { last_used_at: new Date().toISOString() } }).catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(p); else await p;
