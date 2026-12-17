@@ -5637,7 +5637,7 @@ async function apfBuild(list,coPick){await pyZipLib();const now=new Date();
   for(const co of Object.keys(byCo)){
     const res=await fetch(`tpl/${co==='시온'?'apply-zion':'apply-canaan'}.xlsx?v=erp206`);if(!res.ok)throw new Error('입사지원서 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
     const zip=await JSZip.loadAsync(await res.arrayBuffer());
-    {const st=await zip.file('xl/styles.xml').async('string');zip.file('xl/styles.xml',st.replace(/FF99CCFF/g,'FFBBDBFB'))} // v208: 칸 제목 파란색을 더 연하게
+    {const st=await zip.file('xl/styles.xml').async('string');zip.file('xl/styles.xml',st.replace(/FF99CCFF/g,'FFD4E8FD'))} // v208: 칸 제목 파란색을 더 연하게, v215: 조금 더 연하게(#BBDBFB → #D4E8FD)
     const sheet0=await zip.file('xl/worksheets/sheet1.xml').async('string'),draw0=await zip.file('xl/drawings/drawing1.xml').async('string'),drel0=await zip.file('xl/drawings/_rels/drawing1.xml.rels').async('string');
     let wb=await zip.file('xl/workbook.xml').async('string'),wbRels=await zip.file('xl/_rels/workbook.xml.rels').async('string'),ct=await zip.file('[Content_Types].xml').async('string');
     const used=new Set(),sheets=[],rels=[],names=[];let n=0;
