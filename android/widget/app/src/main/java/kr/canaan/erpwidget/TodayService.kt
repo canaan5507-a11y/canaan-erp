@@ -21,7 +21,10 @@ class TodayService : RemoteViewsService() {
         override fun getLoadingView(): RemoteViews? = null
         override fun getViewAt(i: Int): RemoteViews {
             val r = rows.getOrNull(i) ?: return RemoteViews(c.packageName, R.layout.widget_sec)
-            if (r.kind == "sec") return RemoteViews(c.packageName, R.layout.widget_sec).apply { setTextViewText(R.id.sec, r.main) }
+            if (r.kind == "sec") return RemoteViews(c.packageName, R.layout.widget_sec).apply {
+                setTextViewText(R.id.sec, r.main)
+                setViewVisibility(R.id.secBtn, android.view.View.GONE)
+            }
             val v = RemoteViews(c.packageName, R.layout.widget_row)
             v.setTextViewText(R.id.main, r.main)
             v.setTextViewText(R.id.sub, r.sub)

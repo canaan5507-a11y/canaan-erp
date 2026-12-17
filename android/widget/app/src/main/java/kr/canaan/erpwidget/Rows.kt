@@ -25,6 +25,10 @@ object Rows {
         val adv = o.optJSONArray("adv")
         if (adv != null && adv.length() > 0) {
             out.add(Row("sec", "s1", false, "💰 가불", ""))
+            if (adv.length() >= 2) { // v228: 맨 위 「전체 완료」 체크칸 (사용자 12-17)
+                var left = 0; for (i in 0 until adv.length()) { val at = adv.getJSONObject(i).optString("at"); if (at.isEmpty() || at == "null") left++ }
+                out.add(Row("advall", "all", left == 0, "전체 완료", if (left == 0) "✓ ${adv.length()}건 모두 확인함" else "${adv.length()}건 중 ${left}건 확인 전 · 누르면 모두 ✓"))
+            }
             for (i in 0 until adv.length()) {
                 val a = adv.getJSONObject(i)
                 val at = a.optString("at").takeIf { it.isNotEmpty() && it != "null" }

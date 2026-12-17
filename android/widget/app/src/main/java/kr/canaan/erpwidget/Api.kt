@@ -66,5 +66,6 @@ object Api {
     }
 
     fun setAdv(c: Context, id: String, on: Boolean) { authed(c, "/api/advcheck/set", JSONObject().put("id", id).put("on", on)) }
+    fun setAdvMany(c: Context, ids: List<String>, on: Boolean) { authed(c, "/api/advcheck/setmany", JSONObject().put("ids", org.json.JSONArray(ids)).put("on", on)) }
     fun setTodo(c: Context, id: Long, on: Boolean) { authed(c, "/api/todo/check", JSONObject().put("id", id).put("on", on)) }
 }

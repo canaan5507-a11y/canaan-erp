@@ -28,17 +28,21 @@ class MainActivity : Activity() {
                 ui.post {
                     b.isEnabled = true
                     msg.text = err ?: ""
-                    if (err == null) { TodayWidget.refresh(this); show() }
+                    if (err == null) { TodayWidget.refresh(this); CalWidget.refreshAll(this); show() }
                 }
             }
         }
-        findViewById<Button>(R.id.pinBtn).setOnClickListener {
+        fun pin(cls: Class<*>) {
             val m = AppWidgetManager.getInstance(this)
-            if (m.isRequestPinAppWidgetSupported) m.requestPinAppWidget(ComponentName(this, TodayWidget::class.java), null, null)
+            if (m.isRequestPinAppWidgetSupported) m.requestPinAppWidget(ComponentName(this, cls), null, null)
             else msg.text = "바탕화면 빈 곳을 꾹 누르고 → 위젯 → 가나안ERP 위젯을 골라 주세요."
         }
+        findViewById<Button>(R.id.pinBtn).setOnClickListener { pin(TodayWidget::class.java) }
+        findViewById<Button>(R.id.pinMonth).setOnClickListener { pin(MonthWidget::class.java) }
+        findViewById<Button>(R.id.pinWeek).setOnClickListener { pin(WeekWidget::class.java) }
         findViewById<Button>(R.id.refreshBtn).setOnClickListener { b ->
             b.isEnabled = false; msg.text = "불러오는 중…"
+            CalWidget.refreshAll(this)
             TodayWidget.refresh(this) { b.isEnabled = true; msg.text = Api.lastErr(this) ?: "새로 불러왔어요." ; msg.setTextColor(if (Api.lastErr(this) == null) 0xFF15803D.toInt() else 0xFFB91C1C.toInt()) }
         }
         findViewById<TextView>(R.id.logout).setOnClickListener { Api.logout(this); TodayWidget.redraw(this); show() }
