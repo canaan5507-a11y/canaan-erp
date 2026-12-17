@@ -220,6 +220,11 @@ export function buildIcs(events, site, nowIso) {
   for (const e of events) {
     if (!e.start_date || !e.title) continue;
     // v213: 가불은 하루 종일 일정이 아니라 밤 11:50~11:59 일정으로 → 위젯에서 공유달력 일정(하루 종일) 아래에 나옴
+    if (e.event_type === '할일') { // v219: 체크리스트는 밤 11:40 (가불보다 위, 공유달력 아래)
+      const d = icsDay(e.start_date);
+      L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + d + 'T144000Z', 'DTEND:' + d + 'T144900Z', 'SUMMARY:' + icsText(e.title), 'CATEGORIES:' + icsText('체크리스트'), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      continue;
+    }
     if (e.event_type === '가불') {
       const d = icsDay(e.start_date);
       L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + icsDay(addDay(e.start_date, 0)) + 'T145000Z', 'DTEND:' + d + 'T145900Z',
@@ -305,6 +310,50 @@ async function hireExitEvents(env, from, to, site) {
   }
   return out;
 }
+// ----- v219: 가불 장부 아래 「대표님 확인 체크리스트」 (직접 적기 → 대표님 체크). 표 erp_todo (v219 SQL) -----
+async function todoRows(env, sinceIso) {
+  const r = await sb(env, '/rest/v1/erp_todo?select=id,text,created_by,created_at,done_by,done_at&deleted_at=is.null&or=(done_at.is.null,done_at.gte.' + q(sinceIso) + ')&order=created_at&limit=300');
+  if (!r.ok) throw new ApiError('체크리스트 표가 아직 없습니다. v219 SQL(1_설치)을 먼저 실행해주세요.', 503);
+  return r.data || [];
+}
+async function todoEvents(env, kst) {
+  const rows = await todoRows(env, new Date(Date.parse(addDay(kst, -7) + 'T00:00:00+09:00')).toISOString());
+  return rows.map(t => {
+    const day = t.done_at ? new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(0, 10) : kst; // 안 한 건 오늘에 계속
+    return { id: 'todo-' + t.id, event_type: '할일', start_date: day, end_date: day, title: (t.done_at ? '✓ ' : '☐ ') + t.text, updated_at: t.done_at || t.created_at };
+  });
+}
+async function handleTodo(req, env, path) {
+  const me = await requireUser(req, env), boss = isBoss(me);
+  const b = await readJson(req);
+  if (path === '/api/todo/list') {
+    const rows = await todoRows(env, new Date(Date.now() - 30 * 864e5).toISOString());
+    return json({ boss, me: me.name, admin: me.role === '관리자', rows });
+  }
+  if (path === '/api/todo/add') {
+    const text = (typeof b.text === 'string' ? b.text.normalize('NFC').replace(/\s+/g, ' ').trim() : '').slice(0, 200);
+    if (!text) throw new ApiError('내용을 적어주세요.');
+    const r = await sb(env, '/rest/v1/erp_todo?select=id,text,created_by,created_at,done_by,done_at', { method: 'POST', headers: { prefer: 'return=representation' }, body: { text, created_by: me.name } });
+    if (!r.ok) throw new ApiError('체크리스트 표가 아직 없습니다. v219 SQL(1_설치)을 먼저 실행해주세요.', 503);
+    return json(r.data[0]);
+  }
+  const id = String(b.id || '');
+  if (!/^\d+$/.test(id)) throw new ApiError('번호가 잘못되었습니다.');
+  if (path === '/api/todo/check') {
+    if (!boss) throw new ApiError('대표님(총괄) 계정만 체크할 수 있습니다.', 403);
+    const body = b.on ? { done_by: me.name, done_at: new Date().toISOString() } : { done_by: null, done_at: null };
+    const r = await must(sb(env, '/rest/v1/erp_todo?id=eq.' + id + '&select=id,text,created_by,created_at,done_by,done_at', { method: 'PATCH', headers: { prefer: 'return=representation' }, body }), '체크 저장 실패');
+    return json(r[0] || {});
+  }
+  if (path === '/api/todo/del') {
+    const rows = await must(sb(env, '/rest/v1/erp_todo?select=id,created_by,done_at&id=eq.' + id), '조회 실패');
+    const t = rows[0]; if (!t) throw new ApiError('없는 항목입니다.', 404);
+    if (!(boss || me.role === '관리자' || t.created_by === me.name)) throw new ApiError('지울 수 없습니다.', 403);
+    await must(sb(env, '/rest/v1/erp_todo?id=eq.' + id, { method: 'PATCH', body: { deleted_at: new Date().toISOString() } }), '지우기 실패');
+    return json({ ok: true });
+  }
+  throw new ApiError('없는 요청입니다.', 404);
+}
 async function serveCalFeed(env, ctx, token) {
   const notFound = () => new Response('없는 링크이거나 끊긴 링크입니다.', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex' } });
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return notFound();
@@ -320,6 +369,7 @@ async function serveCalFeed(env, ctx, token) {
   const list = ev.data.filter(e => feed.site === '전체' || !e.site || e.site === '전체' || e.site === feed.site);
   list.push(...await hireExitEvents(env, from, to, feed.site).catch(e => { console.error('입퇴사 일정 실패', e); return []; }));
   if (feed.include_adv) list.push(...await advEvents(env, kst, feed.site).catch(e => { console.error('가불 일정 실패', e); return []; }));
+  if (feed.include_adv) list.push(...await todoEvents(env, kst).catch(e => { console.error('체크리스트 일정 실패', e); return []; }));
   const p = sb(env, '/rest/v1/erp_cal_feeds?id=eq.' + feed.id, { method: 'PATCH', body: { last_used_at: new Date().toISOString() } }).catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(p); else await p;
   return new Response(buildIcs(list, feed.site, new Date().toISOString()), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-disposition': 'inline; filename="canaan-erp.ics"' } });
@@ -349,6 +399,7 @@ export async function handleApi(req, env, path) {
 
   if (path.startsWith('/api/calfeed/')) return await handleCalFeed(req, env, path); // v212
   if (path.startsWith('/api/advcheck/')) return await handleAdvCheck(req, env, path); // v213
+  if (path.startsWith('/api/todo/')) return await handleTodo(req, env, path); // v219
   const me = await requireAdmin(req, env);
   if (path === '/api/accounts' && req.method === 'GET') {
     const accs = await must(sb(env, '/rest/v1/erp_accounts?select=id,name,role,active,locked_until,last_login_at,created_at&order=created_at'), '계정 목록 실패');

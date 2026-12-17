@@ -5811,4 +5811,28 @@ async function bkPcFile(){const b=$('bkPc'),o=b.textContent;b.disabled=true;b.te
     alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n실행하면 백업 폴더를 고르는 창이 뜹니다. 고른 폴더에 매일 10시 40분 엑셀을 덮어씁니다.\n(폴더를 바꾸려면 이 파일을 다시 실행)\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
 if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc').onclick=bkPcFile}
+// ----- v219: 가불 장부 아래 「대표님 확인 체크리스트」 — 직접 적으면 대표님 휴대폰 위젯(가불 보이기 링크)에 ☐, 대표님이 체크하면 ✓ 완료 -----
+(()=>{
+  let rows=null,err='',info={},busy=false;
+  const hm=s=>{const d=new Date(s);return isNaN(d)?'':`${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  function draw(){
+    const box=$('todoBox');if(!box)return;
+    if(currentTab!=='가불'){show(box,false);return}show(box,true);
+    const open=(rows||[]).filter(t=>!t.done_at),done=(rows||[]).filter(t=>t.done_at).sort((a,b)=>b.done_at.localeCompare(a.done_at));
+    const row=t=>`<div class="todo-row${t.done_at?' done':''}"><label><input type="checkbox" data-todo="${t.id}"${t.done_at?' checked':''}${info.boss?'':' disabled'}><span class="todo-t">${esc(t.text)}</span></label><small>${esc(t.created_by||'')} ${esc(hm(t.created_at))}${t.done_at?` · <b class="ok">✓ ${esc(t.done_by||'')} ${esc(hm(t.done_at))} 완료</b>`:' · <b class="wait">확인 전</b>'}</small>${(info.boss||info.admin||t.created_by===info.me)?`<button type="button" class="ghost todo-del" data-todo-del="${t.id}" title="지우기">×</button>`:''}</div>`;
+    box.innerHTML=`<div class="todo-hd"><b>✅ 대표님 확인 체크리스트</b><span class="todo-cnt${open.length?'':' zero'}">${open.length?'확인 전 '+open.length+'건':'모두 완료'}</span><button type="button" class="ghost" data-todo-re title="새로 불러오기">↻</button></div>
+      <p class="py-help">여기에 적으면 대표님 휴대폰 위젯에 ☐로 떠요. 대표님이 체크하면 ✓ 완료로 바뀌어요.${info.boss?'':' (체크는 대표님 계정만)'}</p>
+      <form class="todo-add" id="todoAdd"><input id="todoText" maxlength="200" placeholder="예: 홍길동 가불 30만 입금 확인 부탁드려요" autocomplete="off"><button type="submit" class="primary">추가</button></form>
+      ${err?`<div class="adv-err">${esc(err)}</div>`:!rows?'<div class="adv-sub">불러오는 중…</div>':''}
+      ${open.map(row).join('')}${done.length?`<div class="todo-sec">완료 (최근 30일)</div>`+done.map(row).join(''):''}`;
+    $('todoAdd').onsubmit=async ev=>{ev.preventDefault();const i=$('todoText'),v=i.value.trim();if(!v)return;i.disabled=true;try{const t=await api('/api/todo/add',{text:v});(rows=rows||[]).push(t);i.value='';err=''}catch(e){alert(e.message||'추가하지 못했습니다.')}i.disabled=false;draw();$('todoText')?.focus()};
+  }
+  async function load(){if(busy)return;busy=true;try{const d=await api('/api/todo/list',{});rows=d.rows||[];info=d;err=''}catch(e){err=e.message||'불러오지 못했습니다.';rows=rows||[]}busy=false;draw()}
+  const rg=renderGbView;renderGbView=function(){rg.apply(this,arguments);if(currentTab==='가불'){if(!rows)load();else draw()}else show($('todoBox'),false)};
+  $('todoBox').addEventListener('click',async e=>{
+    if(e.target.closest('[data-todo-re]')){load();return}
+    const d=e.target.closest('[data-todo-del]');if(d){const t=(rows||[]).find(x=>String(x.id)===d.dataset.todoDel);if(!t||!confirm(`「${t.text}」 지울까요?`))return;try{await api('/api/todo/del',{id:t.id});rows=rows.filter(x=>x!==t)}catch(er){alert(er.message)}draw()}});
+  $('todoBox').addEventListener('change',async e=>{const c=e.target.closest('[data-todo]');if(!c)return;const t=(rows||[]).find(x=>String(x.id)===c.dataset.todo);if(!t)return;c.disabled=true;
+    try{const u=await api('/api/todo/check',{id:t.id,on:c.checked});Object.assign(t,u)}catch(er){alert(er.message||'저장하지 못했습니다.')}draw()});
+})();
 })();
