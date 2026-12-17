@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp222">
+<link rel="stylesheet" href="styles.css?v=erp224">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -98,8 +98,7 @@
     <div class="view-head"><div><h2>서류 체크</h2><p>근로계약서는 직원 상세의 근로계약서 이력에서 현재 차수가 '작성완료'면 완료로 봅니다. 신분증·통장사본은 카메라 버튼을 눌러 촬영하거나 사진을 고르면 있음이 됩니다. 사진은 로그인한 사람만 볼 수 있게 따로 보관합니다. 종이로만 받았으면 '받음'에 체크하세요. 기숙사 계약서는 기숙사 쓰는 사람만 봅니다. 없는 서류는 빨간색입니다.</p></div>
       <div class="docs-tools"><button type="button" class="ghost" id="bulkIdBtn">사진 여러 장 넣기</button><label class="inline-check"><input type="checkbox" id="docsOnlyMissing" checked> 미비만 보기</label></div></div>
     <div id="docsSetupNotice" class="calendar-setup-notice hidden">신분증·통장사본·기숙사 체크는 Supabase SQL(가나안ERP_v008_1_설치.sql)을 실행한 뒤 사용할 수 있습니다.</div>
-    <div id="smsBar" class="sms-bar"></div>
-    <div class="table-wrap"><table class="erp-table"><thead><tr><th class="sms-th"><input type="checkbox" id="smsAll" title="보이는 사람 모두 고르기"></th><th>성명</th><th>소속</th><th>부서</th><th>입사일</th><th>근로계약서</th><th>신분증</th><th>통장사본</th><th>기숙사</th><th>기숙사 계약서</th><th>소개비</th></tr></thead><tbody id="docsTable"></tbody></table></div>
+    <div class="table-wrap"><table class="erp-table"><thead><tr><th>성명</th><th>소속</th><th>부서</th><th>입사일</th><th>근로계약서</th><th>신분증</th><th>통장사본</th><th>기숙사</th><th>기숙사 계약서</th><th>소개비</th></tr></thead><tbody id="docsTable"></tbody></table></div>
   </section>
 
   <section id="accountsView" class="accounts-view hidden">
@@ -752,6 +751,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp222"></script>
+<script src="app.js?v=erp224"></script>
 
 </body></html>

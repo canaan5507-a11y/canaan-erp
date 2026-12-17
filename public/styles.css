@@ -2257,10 +2257,6 @@ body.site-locked .iv-nav{display:none!important}
 .bk-bad{color:#b91c1c;font-style:normal;font-weight:700}
 @media(max-width:700px){.bk-box{flex-direction:column}.bk-btns{width:100%;min-width:0}.bk-btns button{width:100%}.bk-runs{width:100%;min-width:0}}
 /* v216: 서류 안내 문자 보내기 */
-.sms-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#eef5ff;border:1px solid #b9d4fb;border-radius:10px;padding:8px 12px;margin:0 0 10px}
-.sms-bar b{color:#1e5fc4}.sms-bar .sms-gap{flex:1}
-.sms-th,.sms-td{width:34px;text-align:center}.sms-th input,.sms-td input{width:18px;height:18px}
-tr.sms-on td{background:#f3f8ff}
 .sms-sent-tag{display:block;color:#18794e;font-size:11px;font-weight:700}
 .sms-card{max-width:480px;width:calc(100vw - 24px);box-sizing:border-box;margin-left:auto;margin-right:auto}
 .sms-kinds{display:flex;gap:6px;margin:4px 0 8px}.sms-kinds button{flex:1;padding:7px 4px;border:1px solid #c9d2dc;border-radius:8px;background:#fff;font:inherit;cursor:pointer}
@@ -2276,3 +2272,5 @@ tr.sms-on td{background:#f3f8ff}
 @media (max-width:640px){.sms-row{flex-wrap:wrap}.sms-btns{width:100%;justify-content:flex-end}}
 /* v219: 대표님 확인 체크리스트 (가불 장부 아래) */
 .todo-box{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:14px 16px;margin-top:14px}.todo-hd{display:flex;align-items:center;gap:8px}.todo-hd b{font-size:17px;flex:1}.todo-hd .ghost{padding:6px 10px}.todo-cnt{background:#fee2e2;color:#991b1b;border-radius:99px;padding:3px 10px;font-weight:700;font-size:13px}.todo-cnt.zero{background:#dcfce7;color:#166534}.todo-add{display:flex;gap:8px;margin:8px 0}.todo-add input{flex:1;border:1px solid #cbd5e1;border-radius:10px;padding:10px;min-width:0}.todo-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid #e2e8f0;border-radius:12px;padding:8px 10px;margin:6px 0}.todo-row label{display:flex;align-items:center;gap:8px;flex:1;min-width:200px;cursor:pointer}.todo-row input{width:22px;height:22px;flex:none}.todo-row small{color:#64748b;font-size:12px}.todo-row .ok{color:#047857}.todo-row .wait{color:#b45309}.todo-row.done .todo-t{color:#94a3b8;text-decoration:line-through}.todo-del{padding:4px 9px}.todo-sec{font-size:13px;font-weight:700;color:#64748b;margin:12px 0 2px}
+/* v224: 직원 서류·사진 탭 계약서 칸 📩 문자 */
+#modal .sms-tile-btn{white-space:nowrap;grid-column:1/-1}.sms-tile-sent{display:block;color:#18794e;font-weight:700;font-size:12px;margin-top:4px}
