@@ -19,8 +19,13 @@ class NetJob : JobService() {
         }
     }
     override fun onStartJob(p: JobParameters): Boolean {
-        LoadJob.run(applicationContext)
-        jobFinished(p, false)
+        // 인터넷이 다시 된 순간: 이 작업 안에서 바로 받기 (작업 안에서는 절전 중에도 인터넷 허용)
+        val c = applicationContext
+        kotlin.concurrent.thread {
+            if (Api.loggedIn(c) && TodayWidget.ids(c).isNotEmpty()) { runCatching { Api.loadToday(c) }.onFailure { Api.setErr(c, Api.friendly(it)) }; runCatching { TodayWidget.redraw(c) } }
+            for (w in listOf(MonthWidget(), WeekWidget(), DayWidget())) runCatching { w.syncAll(c) }
+            jobFinished(p, false)
+        }
         return true
     }
     override fun onStopJob(p: JobParameters) = true

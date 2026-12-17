@@ -215,11 +215,12 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
 
     /** 지금 보이는 것(저장된 것)을 바로 그리고 ⟳를 …로, 받기는 LoadJob이 함 */
     private fun refresh(c: Context, ids: IntArray, done: () -> Unit) {
+        done() // 리시버 시간 제한(10초)에 안 걸리게 바로 끝내고, 받기는 뒤에서
         thread {
             cleanOld(c)
             ids.forEach { runCatching { draw(c, it, busy = true) } }
-            LoadJob.run(c)
-            done()
+            // v238: 먼저 바로 받아 보고(사용자가 누른 직후엔 대개 됨), 막히면 load()가 인터넷 될 때 다시 받기 예약
+            ids.forEach { runCatching { load(c, it) }; runCatching { draw(c, it) } } // 성공이든 실패든 ⟳로 되돌림
         }
     }
 

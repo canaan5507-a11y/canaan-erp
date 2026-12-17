@@ -29,7 +29,7 @@ object Api {
     /** 휴대폰이 막 깨어나 인터넷이 아직 안 붙었을 때를 위해 2번 더 시도 (2초·5초 뒤) */
     private fun call(path: String, body: JSONObject, token: String?): JSONObject {
         var last: java.io.IOException? = null
-        for (wait in longArrayOf(0, 2000, 5000)) {
+        for (wait in longArrayOf(0, 1500)) {
             if (wait > 0) Thread.sleep(wait)
             try { return call1(path, body, token) } catch (e: java.io.IOException) { last = e }
         }
@@ -38,7 +38,7 @@ object Api {
 
     private fun call1(path: String, body: JSONObject, token: String?): JSONObject {
         val con = URL(HOST + path).openConnection() as HttpURLConnection
-        con.requestMethod = "POST"; con.connectTimeout = 10000; con.readTimeout = 15000; con.doOutput = true
+        con.requestMethod = "POST"; con.connectTimeout = 7000; con.readTimeout = 12000; con.doOutput = true
         con.setRequestProperty("content-type", "application/json")
         if (token != null) con.setRequestProperty("authorization", "Bearer $token")
         con.outputStream.use { it.write(body.toString().toByteArray()) }
