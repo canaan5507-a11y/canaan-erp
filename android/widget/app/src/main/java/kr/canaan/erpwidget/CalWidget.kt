@@ -54,17 +54,17 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         val today = LocalDate.now(KST)
         return if (month) {
             val first = today.withDayOfMonth(1).plusMonths(off(c, id).toLong())
-            // 월요일부터 (일요일 칸 없음). 1일이 일요일이면 2일(월)부터
-            val start = if (first.dayOfWeek == DayOfWeek.SUNDAY) first.plusDays(1) else first.minusDays((first.dayOfWeek.value - 1).toLong())
-            Pair(start, start.plusDays(40))
+            // v234: 월요일부터 일요일까지 (일요일은 맨 뒤, 조금 좁게)
+            val start = first.minusDays((first.dayOfWeek.value - 1).toLong())
+            Pair(start, start.plusDays(41))
         } else if (three) { val d = days3(c, id); Pair(d.first(), d.last()) } else {
             val mon = today.minusDays((today.dayOfWeek.value - 1).toLong()).plusWeeks(off(c, id).toLong())
-            Pair(mon, mon.plusDays(5)) // 월~토
+            Pair(mon, mon.plusDays(6)) // 월~일
         }
     }
 
-    /** 3일 위젯: 전날·그날·다음날 (일요일은 건너뜀). ‹ › 는 하루씩 */
-    private fun step(d: LocalDate, n: Int): LocalDate { var x = d; repeat(Math.abs(n)) { do { x = x.plusDays(if (n > 0) 1 else -1) } while (x.dayOfWeek == DayOfWeek.SUNDAY) }; return x }
+    /** 3일 위젯: 전날·그날·다음날. ‹ › 는 하루씩 */
+    private fun step(d: LocalDate, n: Int): LocalDate = d.plusDays(n.toLong())
     private fun days3(c: Context, id: Int): List<LocalDate> { val mid = step(LocalDate.now(KST), off(c, id)); return listOf(step(mid, -1), mid, step(mid, 1)) }
 
     private fun load(c: Context, id: Int) {
@@ -121,7 +121,7 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         val grey = Color.parseColor("#9CA3AF")
         if (month) {
             val mon = today.withDayOfMonth(1).plusMonths(off(c, id).toLong()).monthValue
-            val rowsUsed = (0 until 6).count { r -> (0 until 6).any { a.plusDays((r * 7 + it).toLong()).monthValue == mon } }
+            val rowsUsed = (0 until 6).count { r -> (0 until 7).any { a.plusDays((r * 7 + it).toLong()).monthValue == mon } }
             // 칸 높이에 들어가는 만큼 일정 줄 수 (위젯 크기·글자 크기로 계산, 넘치면 +N)
             val fs = c.resources.configuration.fontScale
             val opt = AppWidgetManager.getInstance(c).getAppWidgetOptions(id)
@@ -133,9 +133,9 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
             val w = sz?.width?.toInt()?.takeIf { it > 100 } ?: opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 100 } ?: 330
             // v234: 실제 글자 폭을 재서 칸에 들어가는 만큼만 자름
             val dm = c.resources.displayMetrics
-            val cellPx = ((w - 8f) / 6f - 3f) * dm.density
+            fun cellPx(col: Int) = ((w - 8f) * (if (col == 6) 0.6f else 1f) / 6.6f - 3f) * dm.density // 일요일 칸은 0.6
             val paint = android.graphics.Paint().apply { textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 9f, dm) }
-            fun fitLine(t0: String): String {
+            fun fitLine(t0: String, col: Int): String { val cellPx = cellPx(col)
                 var t = t0
                 if (paint.measureText(t) > cellPx) { while (t.length > 1 && paint.measureText(t + "…") > cellPx) t = t.dropLast(1); t = t.trimEnd() + "…" }
                 val sbx = StringBuilder(t); while (paint.measureText(sbx.toString() + "\u3000") <= cellPx) sbx.append("\u3000")
@@ -143,12 +143,12 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
             }
             for (r in 0 until 6) {
                 v.setViewVisibility(vid("r$r"), if (r < rowsUsed) View.VISIBLE else View.GONE)
-                for (col in 0 until 6) { // 월~토
+                for (col in 0 until 7) { // 월~일
                     val d = a.plusDays((r * 7 + col).toLong()); val ds = d.toString()
                     val dv = vid("d$r$col")
                     v.setTextViewText(dv, d.dayOfMonth.toString())
                     val inMonth = d.monthValue == mon
-                    v.setTextColor(dv, when { d == today -> Color.WHITE; !inMonth -> Color.parseColor("#CBD5E1"); col == 5 -> Color.parseColor("#2563EB"); else -> Color.parseColor("#111827") })
+                    v.setTextColor(dv, when { d == today -> Color.WHITE; !inMonth -> Color.parseColor("#CBD5E1"); col == 5 -> Color.parseColor("#2563EB"); col == 6 -> Color.parseColor("#DC2626"); else -> Color.parseColor("#111827") })
                     v.setInt(dv, "setBackgroundResource", if (d == today) R.drawable.today_num else 0)
                     val evs = byDay[ds].orEmpty()
                     // v233: 칸마다 글 상자 하나에 색 줄로 (전엔 칸마다 8개 → 무거워서 느림)
@@ -156,7 +156,7 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
                     val sb = android.text.SpannableStringBuilder()
                     for (k in 0 until shown) {
                         val e = evs[k]
-                        val line = fitLine(e.first)
+                        val line = fitLine(e.first, col)
                         if (sb.isNotEmpty()) sb.append("\n")
                         val st = sb.length; sb.append(line)
                         val bg = if (d < today) (color(e.second) and 0x00FFFFFF) or 0x99000000.toInt() else color(e.second)
@@ -173,7 +173,7 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
                 }
             }
         } else {
-            val dl = if (three) days3(c, id) else (0 until 6).map { a.plusDays(it.toLong()) } // 3일 또는 월~토
+            val dl = if (three) days3(c, id) else (0 until 7).map { a.plusDays(it.toLong()) } // 3일 또는 월~일
             for (i in dl.indices) {
                 val d = dl[i]; val evs = byDay[d.toString()].orEmpty()
                 val past = d < today; val isToday = d == today
