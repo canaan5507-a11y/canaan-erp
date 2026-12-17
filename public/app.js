@@ -5819,13 +5819,13 @@ if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc')
 var smsSel=new Set(),smsKind='계약',smsPhotoMap=null,smsFileCache=new Map();
 const SMS_TPL_KEY='erp_sms_tpl_v216',SMS_SENT_KEY='erp_sms_sent_v216',SMS_LINK_SEC=7*24*3600;
 const SMS_DEFAULT={
-  '계약':'[{회사}] {이름}님, 작성하신 근로계약서 보내드립니다.\n{사진링크}',
-  '기숙':'[{회사}] {이름}님, 작성하신 기숙사 계약서 보내드립니다.\n{사진링크}',
-  '둘':'[{회사}] {이름}님, 작성하신 근로계약서와 기숙사 계약서 보내드립니다.\n{사진링크}'};
+  '계약':'[{회사}] {이름}님, 작성하신 근로계약서 보내드립니다.',
+  '기숙':'[{회사}] {이름}님, 작성하신 기숙사 계약서 보내드립니다.',
+  '둘':'[{회사}] {이름}님, 작성하신 근로계약서와 기숙사 계약서 보내드립니다.'};
 const SMS_KIND_LABEL={'계약':'근로계약서','기숙':'기숙사 계약서','둘':'근로계약서·기숙사 계약서'};
 function smsLoad(k){try{return JSON.parse(localStorage.getItem(k)||'{}')||{}}catch(e){return {}}}
 function smsSave(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-function smsTpl(kind){const t=smsLoad(SMS_TPL_KEY);return t[kind]||SMS_DEFAULT[kind]}
+function smsTpl(kind){const t=smsLoad(SMS_TPL_KEY);return String(t[kind]||SMS_DEFAULT[kind]).replace(/\n?\{사진링크\}/g,'')} // v233: 링크 없앰(사진만)
 // 계약서 사진 경로(doc_path)는 처음 목록에 안 실려 있어서 서류 화면을 열 때 한 번 더 불러와 계약 이력에 붙임
 async function smsLoadPhotos(){
   if(smsPhotoMap===contractRowsByEmployee)return;const map=contractRowsByEmployee;smsPhotoMap=map; // 직원 목록을 다시 불러오면 계약 이력도 새로 만들어지므로 그때 다시 붙임
@@ -5872,7 +5872,7 @@ function smsDrawModal(){
   $('smsList').innerHTML=picked.map(e=>{const ph=smsPhone(e),r=sent[e.id],ps=smsPhotosFor(e,smsKind);
     const need=smsKind==='둘'?['근로계약서','기숙사 계약서']:[SMS_KIND_LABEL[smsKind]];const miss=need.filter(n=>!ps.some(p=>p.label===n)).filter(n=>n!=='기숙사 계약서'||e.uses_dorm||smsKind==='기숙');
     const info=ps.length?ps.map(p=>`📷 ${esc(p.label)}${p.seq?' '+esc(p.seq)+'차':''}`).join(' · '):'';
-    return `<div class="sms-row"><div class="sms-who"><b>${esc(e.name)}</b> <small>${ph?esc(fmtPhone(ph)):'<span class="b no">번호 없음</span>'} · ${esc(siteOf(e))}</small><small class="sms-need">${info}${miss.length?`${info?' · ':''}<span class="sms-miss">${esc(miss.join(', '))} 사진 없음</span>`:''}${r?` · <span class="sms-done">✓ 보냄 ${esc(smsWhen(r.at))}</span>`:''}</small></div><div class="sms-btns">${ps.length&&ph?`<button type="button" class="primary" data-smslink="${esc(e.id)}">🔗 링크로</button>`:''}${ps.length?`<button type="button" class="ghost" data-smsphoto="${esc(e.id)}">🖼 사진으로</button>`:''}</div></div>`}).join('')||'<p class="muted">고른 사람이 없습니다.</p>';
+    return `<div class="sms-row"><div class="sms-who"><b>${esc(e.name)}</b> <small>${ph?esc(fmtPhone(ph)):'<span class="b no">번호 없음</span>'} · ${esc(siteOf(e))}</small><small class="sms-need">${info}${miss.length?`${info?' · ':''}<span class="sms-miss">${esc(miss.join(', '))} 사진 없음</span>`:''}${r?` · <span class="sms-done">✓ 보냄 ${esc(smsWhen(r.at))}</span>`:''}</small></div><div class="sms-btns">${ps.length?`<button type="button" class="primary" data-smsphoto="${esc(e.id)}">🖼 사진 보내기</button>`:''}</div></div>`}).join('')||'<p class="muted">고른 사람이 없습니다.</p>';
 }
 function smsMark(e,how){const s=smsLoad(SMS_SENT_KEY),at=new Date().toISOString(),keys=(s[e.id]&&s[e.id].keys)||{};if(smsOne&&smsOne.id===e.id)keys[smsOne.key]=at;s[e.id]={kind:smsEffKind(e),how,at,keys};smsSave(SMS_SENT_KEY,s)}
 async function smsCopyText(t){try{await navigator.clipboard.writeText(t);return true}catch(err){const x=document.createElement('textarea');x.value=t;document.body.appendChild(x);x.select();let ok=false;try{ok=document.execCommand('copy')}catch(y){}x.remove();return ok}}
@@ -6014,7 +6014,7 @@ function sbDrawPick(){
 function sbOpen(){sbQueue=null;sbSel.clear();show($('sbPick'),true);show($('sbRun'),false);$('sbTitle').textContent='📩 계약서 문자 여러 명';$('sbMsg').textContent='';smsPhotoMap=null;smsLoadPhotos().then(()=>sbDrawPick());sbDrawPick();$('smsBulkModal').classList.remove('hidden')}
 async function sbStart(){
   const pool=sbPool().filter(x=>sbSel.has(x.e.id)&&smsPhone(x.e));if(!pool.length)return;
-  const photo=$('sbPhoto').checked&&smsMobile()&&!!window.ClipboardItem;
+  const photo=true; // v233: 링크 없앰, 사진만
   const items=pool.map(({e,p})=>({id:e.id,name:e.name,ph:smsPhone(e),path:p.path,seq:p.seq||null,label:sbKind==='계약'?'근로계약서':'기숙사 계약서',key:sbKind==='계약'?'계약':'dorm'}));
   $('sbGo').disabled=true;$('sbMsg').textContent=photo?'사진 준비하는 중…':'링크 만드는 중…';
   try{if(photo){for(const it of items)smsPngOf(it.path).catch(()=>{})}
@@ -6036,11 +6036,11 @@ function sbDrawRun(){
 }
 async function sbSendCur(){
   const q=sbQueue,it=q.items[q.i];if(!it)return;const body=sbBody(it),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent);
-  if(q.mode==='사진'){try{await navigator.clipboard.write([new ClipboardItem({'image/png':smsPngOf(it.path)})])}catch(err){alert('사진을 복사하지 못했습니다. 링크로 보내 주세요.');return}}
+  if(q.mode==='사진'){try{await navigator.clipboard.write([new ClipboardItem({'image/png':smsPngOf(it.path)})])}catch(err){alert('사진을 복사하지 못했습니다. 이 휴대폰에서는 직원 상세 「서류·사진」 탭의 「📩 문자」로 한 명씩 보내 주세요.');return}}
   const e=smsEmp(it.id);if(e){const s=smsLoad(SMS_SENT_KEY),at=new Date().toISOString(),keys=(s[e.id]&&s[e.id].keys)||{};s[e.id]={kind:sbKind,how:q.mode,at,keys};smsSave(SMS_SENT_KEY,s)}
   q.done.push(it.id);q.i++;q.away=true;
   if(smsMobile())setTimeout(()=>{location.href=`sms:${it.ph}${ios?'&':'?'}body=${encodeURIComponent(body)}`},q.mode==='사진'?300:0);
-  else{await smsCopyText(body);alert(`${it.name}님 문구를 복사했습니다. ${fmtPhone(it.ph)} 로 보내세요.`)}
+  else{try{const b=await smsPngOf(it.path),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`${it.name} ${it.label}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}catch(x){}await smsCopyText(body);alert(`${it.name}님 계약서 사진을 내려받고 문구를 복사했습니다. ${fmtPhone(it.ph)} 로 보내세요.`)}
   sbDrawRun();
 }
 if($('smsBulkModal')){
