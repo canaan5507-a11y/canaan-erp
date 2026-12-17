@@ -81,9 +81,22 @@ class TodayWidget : AppWidgetProvider() {
         }
 
         /** 15분마다 새로 받기 (휴대폰이 알아서 조금 늦출 수 있음) */
+        /** 확인 안 한 가불 전부 체크 (ConfirmActivity 에서 부름) */
+        fun checkAll(c: Context, ids: List<String>, done: (String?) -> Unit) {
+            val o = Api.cached(c)
+            o?.optJSONArray("adv")?.let { arr -> val now = java.time.OffsetDateTime.now().toString()
+                for (k in 0 until arr.length()) { val x = arr.getJSONObject(k); if (x.optString("id") in ids) { x.put("at", now); x.put("by", Api.name(c) ?: "") } }
+                Api.saveCache(c, o) }
+            redraw(c, busy = true)
+            thread {
+                val err = try { Api.setAdvMany(c, ids, true); runCatching { Api.loadToday(c) }; null } catch (e: Exception) { runCatching { Api.loadToday(c) }; "저장 못 함: " + (e.message ?: "인터넷 연결을 확인해 주세요") }
+                Handler(Looper.getMainLooper()).post { redraw(c); done(err) }
+            }
+        }
+
         fun schedule(c: Context) {
             val am = c.getSystemService(AlarmManager::class.java)
-            val pi = PendingIntent.getBroadcast(c, 9, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val pi = PendingIntent.getBroadcast(c, 9, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH).putExtra("alarm", true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmManager.INTERVAL_FIFTEEN_MINUTES, pi)
         }
     }
@@ -94,9 +107,12 @@ class TodayWidget : AppWidgetProvider() {
     override fun onReceive(c: Context, i: Intent) {
         super.onReceive(c, i)
         when (i.action) {
-            ACT_REFRESH -> { val p = goAsync(); refresh(c) { p.finish() } }
+            ACT_REFRESH -> { if (i.getBooleanExtra("alarm", false)) CalWidget.refreshAll(c); if (ids(c).isEmpty()) return; val p = goAsync(); refresh(c) { p.finish() } }
             ACT_TAP -> {
                 val kind = i.getStringExtra("kind") ?: return
+                if (kind == "advall") { // 전체 완료는 한 번 더 물어봄 (잘못 누름 방지)
+                    c.startActivity(Intent(c, ConfirmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return
+                }
                 val id = i.getStringExtra("id") ?: return
                 val on = i.getBooleanExtra("on", true)
                 // 1) 화면에 먼저 바로 ✓ 표시

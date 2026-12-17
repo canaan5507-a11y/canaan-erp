@@ -300,6 +300,7 @@ async function handleAdvCheck(req, env, path) {
     const ck = await advChecks(env, rows.map(r => r.id));
     return json({ today: kst, rows: rows.map(r => ({ ...r, checked_by: ck.get(r.id)?.checked_by || null, checked_at: ck.get(r.id)?.checked_at || null })) });
   }
+  if (path === '/api/advcheck/setmany') return json({ ok: true, n: await advSetMany(env, me, b.ids, !!b.on) }); // v228
   if (path === '/api/advcheck/set') {
     const id = String(b.id || '');
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new ApiError('가불 번호가 잘못되었습니다.');
@@ -308,6 +309,41 @@ async function handleAdvCheck(req, env, path) {
     return json({ ok: true });
   }
   throw new ApiError('없는 요청입니다.', 404);
+}
+// v228: 위젯 앱 공유달력 (월간·주간). 하루마다 한 줄씩 풀어서 보냄. ERP 달력처럼 '기타'·3일 이상 결근은 시작·끝날만
+async function widgetCal(req, env) {
+  const me = await requireUser(req, env);
+  const b = await readJson(req);
+  const okDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  if (!okDay(b.from) || !okDay(b.to) || b.to < b.from || dayCount(b.from, b.to) > 62) throw new ApiError('기간이 잘못되었습니다.');
+  let site = b.site === '전체' || !b.site ? '전체' : SITES.includes(b.site) ? b.site : '전체';
+  if (me.lockedSite) site = me.lockedSite;
+  const { from, to } = b;
+  const ev = await must(sb(env, '/rest/v1/sewon_calendar_events?select=id,site,event_type,title,start_date,end_date&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',and(end_date.is.null,start_date.gte.' + from + '))&order=start_date&limit=3000'), '일정 조회 실패');
+  const list = ev.filter(e => site === '전체' || !e.site || e.site === '전체' || e.site === site);
+  list.push(...await hireExitEvents(env, from, to, site).catch(() => []));
+  const out = [];
+  for (const e of list) {
+    if (!e.start_date || !e.title) continue;
+    const s0 = String(e.start_date).slice(0, 10), en0 = String(e.end_date || e.start_date).slice(0, 10), en = en0 < s0 ? s0 : en0;
+    const row = d => ({ d, t: e.title, k: e.event_type || '', s: e.site || '' });
+    if (en !== s0 && (e.event_type === '기타' || (e.event_type === '결근' && dayCount(s0, en) >= 3))) {
+      if (s0 >= from && s0 <= to) out.push({ ...row(s0), t: e.title + ' (시작)' });
+      if (en >= from && en <= to) out.push({ ...row(en), t: e.title + ' (끝)' });
+      continue;
+    }
+    for (let d = s0 < from ? from : s0; d <= en && d <= to; d = addDay(d, 1)) out.push(row(d));
+  }
+  out.sort((a, b2) => a.d.localeCompare(b2.d) || a.s.localeCompare(b2.s) || a.t.localeCompare(b2.t));
+  return json({ site, locked: !!me.lockedSite, sites: SITES, ev: out.slice(0, 2500) });
+}
+// v228: 가불 전체 완료 (위젯 「전체 완료」)
+async function advSetMany(env, me, ids, on) {
+  const ok = (Array.isArray(ids) ? ids : []).map(String).filter(i => /^[A-Za-z0-9_-]{1,40}$/.test(i)).slice(0, 200);
+  if (!ok.length) throw new ApiError('체크할 가불이 없습니다.');
+  if (on) await must(sb(env, '/rest/v1/erp_adv_checks', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates' }, body: ok.map(id => ({ adv_id: id, checked_by: me.name, checked_at: new Date().toISOString() })) }), '확인 저장 실패');
+  else await must(sb(env, '/rest/v1/erp_adv_checks?adv_id=in.(' + ok.map(i => '"' + i + '"').join(',') + ')', { method: 'DELETE' }), '확인 취소 실패');
+  return ok.length;
 }
 // v227: 전용 위젯 앱(안드로이드) — 오늘 가불 + 지난날 확인 안 한 가불 + 체크리스트를 한 번에
 async function widgetToday(req, env) {
@@ -436,6 +472,7 @@ export async function handleApi(req, env, path) {
   if (path.startsWith('/api/advcheck/')) return await handleAdvCheck(req, env, path); // v213
   if (path.startsWith('/api/todo/')) return await handleTodo(req, env, path); // v219
   if (path === '/api/widget/today') return await widgetToday(req, env); // v227 전용 위젯 앱
+  if (path === '/api/widget/cal') return await widgetCal(req, env); // v228 공유달력 위젯
   const me = await requireAdmin(req, env);
   if (path === '/api/accounts' && req.method === 'GET') {
     const accs = await must(sb(env, '/rest/v1/erp_accounts?select=id,name,role,active,locked_until,last_login_at,created_at&order=created_at'), '계정 목록 실패');

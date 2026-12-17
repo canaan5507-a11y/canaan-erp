@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_desc">오늘 가불·체크리스트를 바로 체크</string>
+    <string name="month_desc">공유달력 한 달 (회사 고르기)</string>
+    <string name="week_desc">공유달력 이번 주 (오늘 강조)</string>
 </resources>

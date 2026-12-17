@@ -15,22 +15,33 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
-      - name: 서명 키 풀기
-        env: { KS: '${{ secrets.ERP_WIDGET_KEYSTORE }}' }
+      # 서명 키: 저장소 비밀값이 있으면 그것. 없으면 GitHub 캐시에 둔 같은 키를 계속 씀 (새 버전을 지우지 않고 덮어 설치하려면 키가 같아야 함)
+      - name: 서명 키 캐시
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+        uses: actions/cache@v4
+        with: { path: ~/.erp-widget-key, key: erp-widget-signing-key-v1 }
+      - name: 서명 키 준비
+        env: { KS: '${{ secrets.ERP_WIDGET_KEYSTORE }}', KSP: '${{ secrets.ERP_WIDGET_KEYSTORE_PASS }}' }
         run: |
-          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/erp.jks"; echo "ERP_KEYSTORE_FILE=$RUNNER_TEMP/erp.jks" >> "$GITHUB_ENV"; fi
+          if [ -n "$KS" ]; then echo "::add-mask::$KSP"; echo "$KS" | base64 -d > "$RUNNER_TEMP/erp.jks"; echo "ERP_KEYSTORE_FILE=$RUNNER_TEMP/erp.jks" >> "$GITHUB_ENV"; echo "ERP_KEYSTORE_PASS=$KSP" >> "$GITHUB_ENV"; exit 0; fi
+          mkdir -p ~/.erp-widget-key
+          if [ ! -f ~/.erp-widget-key/erp.jks ]; then
+            head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > ~/.erp-widget-key/pass
+            keytool -genkeypair -keystore ~/.erp-widget-key/erp.jks -storetype PKCS12 -alias erp -keyalg RSA -keysize 2048 -validity 10000 -storepass "$(cat ~/.erp-widget-key/pass)" -keypass "$(cat ~/.erp-widget-key/pass)" -dname "CN=Canaan ERP Widget"
+          fi
+          echo "::add-mask::$(cat ~/.erp-widget-key/pass)"
+          echo "ERP_KEYSTORE_FILE=$HOME/.erp-widget-key/erp.jks" >> "$GITHUB_ENV"
+          echo "ERP_KEYSTORE_PASS=$(cat ~/.erp-widget-key/pass)" >> "$GITHUB_ENV"
       - name: APK 만들기
         working-directory: android/widget
-        env:
-          ERP_KEYSTORE_PASS: '${{ secrets.ERP_WIDGET_KEYSTORE_PASS }}'
-          ERP_KEY_ALIAS: erp
         run: |
           set -o pipefail
           gradle --no-daemon assembleRelease 2>&1 | tee ../../build.log
           cp app/build/outputs/apk/release/app-release.apk ../../canaan-erp-widget.apk
       - uses: actions/upload-artifact@v4
         with: { name: canaan-erp-widget, path: canaan-erp-widget.apk }
-      - name: 릴리스에 올리기
+      - name: 릴리스에 올리기 (main 에 배포됐을 때만)
+        if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           TAG="erp-widget-1.0.${GITHUB_RUN_NUMBER}"
