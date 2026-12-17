@@ -33,6 +33,10 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         fun color(k: String): Int = Color.parseColor(when {
             k == "연차" -> "#16A34A"; k.contains("반차") -> "#F59E0B"; k == "결근" -> "#EF4444"; k == "입사" -> "#7C3AED"
             k == "퇴사" -> "#64748B"; k == "특근" || k == "조출" || k == "잔업" -> "#0EA5E9"; k == "기타" -> "#475569"; else -> "#2563EB" })
+        /** 보이는 순서 (사용자 12-17): 기타 → 퇴사 → 입사 → 연차(반차) → 특근(조출·잔업) → 나머지 */
+        fun rank(k: String): Int = when {
+            k == "기타" -> 0; k == "퇴사" -> 1; k == "입사" -> 2; k == "연차" || k.contains("반차") -> 3
+            k == "특근" || k == "조출" || k == "잔업" -> 4; else -> 5 }
         /** 모든 달력 위젯 새로 받기 (15분 알람에서 부름) */
         fun refreshAll(c: Context) {
             for (cls in listOf(MonthWidget::class.java, WeekWidget::class.java, DayWidget::class.java)) {
@@ -66,10 +70,10 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
     private fun load(c: Context, id: Int) {
         val (a, b) = range(c, id)
         try {
-            val o = Api.authed(c, "/api/widget/cal", JSONObject().put("from", a.toString()).put("to", b.toString()).put("site", site(c, id)))
+            val o = Api.authed(c, "/api/widget/cal", JSONObject().put("from", a.toString()).put("to", b.toString()).put("site", "전체")) // 회사는 휴대폰에서 거름 → 회사 바꿀 때 기다림 없음
             o.put("from", a.toString())
             // 받은 기간·회사별로 따로 보관 → 인터넷이 끊겨도 마지막으로 받은 달력을 보여 줌
-            p(c).edit().putString("data_$id", o.toString()).putString("keep_${id}_${a}_${site(c, id)}", o.toString()).remove("err_$id").apply()
+            p(c).edit().putString("data_$id", o.toString()).putString("keep_${id}_$a", o.toString()).remove("err_$id").apply()
         } catch (e: Exception) {
             p(c).edit().putString("err_$id", Api.friendly(e)).apply()
             if (Api.isNet(e)) NetJob.later(c) // 인터넷이 다시 되면 알아서 새로 받기
@@ -86,15 +90,18 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         val (a, b) = range(c, id)
         val today = LocalDate.now(KST)
         val s = site(c, id)
-        val raw = (p(c).getString("keep_${id}_${a}_$s", null) ?: p(c).getString("data_$id", null))?.let { runCatching { JSONObject(it) }.getOrNull() }
-        val data = raw?.takeIf { it.optString("from") == a.toString() && it.optString("site") == (if (it.optBoolean("locked")) it.optString("site") else s) }
+        val raw = (p(c).getString("keep_${id}_$a", null) ?: p(c).getString("data_$id", null))?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val data = raw?.takeIf { it.optString("from") == a.toString() }
         val locked = raw?.optBoolean("locked") == true
         val siteShown = if (locked) raw!!.optString("site") else s
         // 날짜별 일정
         val byDay = HashMap<String, MutableList<Pair<String, String>>>()
         data?.optJSONArray("ev")?.let { arr -> for (i in 0 until arr.length()) { val e = arr.getJSONObject(i)
+            val es = e.optString("s")
+            if (siteShown != "전체" && es.isNotEmpty() && es != "전체" && es != siteShown) continue
             val t = if (siteShown == "전체" && e.optString("s").isNotEmpty() && e.optString("s") != "전체" && !month) "[${SHORT[e.optString("s")] ?: e.optString("s")}] ${e.optString("t")}" else e.optString("t")
             byDay.getOrPut(e.optString("d")) { mutableListOf() }.add(Pair(t, e.optString("k"))) } }
+        byDay.values.forEach { l -> l.sortBy { rank(it.second) } } // 순서대로 (같은 종류는 받은 순서 그대로)
         v.setTextViewText(vid("${pre}Title"), if (month) { val m = today.withDayOfMonth(1).plusMonths(off(c, id).toLong()); "${if (m.year != today.year) "${m.year}년 " else ""}${m.monthValue}월 공유달력" }
             else if (three) { if (off(c, id) == 0) "어제 · 오늘 · 내일" else "${a.monthValue}/${a.dayOfMonth} ~ ${b.monthValue}/${b.dayOfMonth}" }
             else "${if (off(c, id) == 0) "이번 주" else if (off(c, id) == 1) "다음 주" else if (off(c, id) == -1) "지난주" else "주간"} · ${a.monthValue}/${a.dayOfMonth}~${b.monthValue}/${b.dayOfMonth}")
@@ -115,6 +122,12 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         if (month) {
             val mon = today.withDayOfMonth(1).plusMonths(off(c, id).toLong()).monthValue
             val rowsUsed = (0 until 6).count { r -> (0 until 6).any { a.plusDays((r * 7 + it).toLong()).monthValue == mon } }
+            // 칸 높이에 들어가는 만큼 일정 줄 수 (위젯 크기·글자 크기로 계산, 넘치면 +N)
+            val fs = c.resources.configuration.fontScale
+            val opt = AppWidgetManager.getInstance(c).getAppWidgetOptions(id)
+            val h = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 100 } ?: 400
+            val rowH = (h - 40 - 22 - 6 - (if (p(c).getString("err_$id", null) != null) 16 else 0)).toFloat() / rowsUsed
+            val cap = ((rowH - 15f * fs - 1f) / (12.5f * fs + 1f)).toInt().coerceIn(1, 8)
             for (r in 0 until 6) {
                 v.setViewVisibility(vid("r$r"), if (r < rowsUsed) View.VISIBLE else View.GONE)
                 for (col in 0 until 6) { // 월~토
@@ -125,15 +138,17 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
                     v.setTextColor(dv, when { d == today -> Color.WHITE; !inMonth -> Color.parseColor("#CBD5E1"); col == 5 -> Color.parseColor("#2563EB"); else -> Color.parseColor("#111827") })
                     v.setInt(dv, "setBackgroundResource", if (d == today) R.drawable.today_num else 0)
                     val evs = byDay[ds].orEmpty()
-                    listOf("a", "b").forEachIndexed { k, n ->
-                        val tv = vid("$n$r$col"); val e = evs.getOrNull(k)
+                    val shown = if (evs.size <= cap) evs.size else (cap - 1).coerceAtLeast(1)
+                    for (k in 0 until 8) {
+                        val tv = vid("e$k$r$col"); val e = if (k < shown) evs[k] else null
                         if (e == null) v.setViewVisibility(tv, View.GONE) else {
                             v.setViewVisibility(tv, View.VISIBLE); v.setTextViewText(tv, e.first)
                             v.setInt(tv, "setBackgroundColor", if (d < today) (color(e.second) and 0x00FFFFFF) or 0x99000000.toInt() else color(e.second))
                         }
                     }
                     val xv = vid("x$r$col")
-                    if (evs.size > 2) { v.setViewVisibility(xv, View.VISIBLE); v.setTextViewText(xv, "+${evs.size - 2}") } else v.setViewVisibility(xv, View.GONE)
+                    if (evs.size > shown) { v.setViewVisibility(xv, View.VISIBLE); v.setTextViewText(xv, "+${evs.size - shown}") } else v.setViewVisibility(xv, View.GONE)
+                    v.setInt(vid("c$r$col"), "setBackgroundResource", if (d == today) R.drawable.today_cell else R.drawable.cell_line) // 오늘 칸 테두리
                     v.setOnClickPendingIntent(vid("c$r$col"), open)
                 }
             }
@@ -180,6 +195,9 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
         }
         val pr = goAsync(); refresh(c, ids) { pr.finish() }
     }
+
+    /** 위젯 크기를 바꾸면 들어가는 줄 수 다시 계산 */
+    override fun onAppWidgetOptionsChanged(c: Context, m: AppWidgetManager, id: Int, o: android.os.Bundle) { if (month) draw(c, id) }
 
     override fun onDeleted(c: Context, ids: IntArray) { val e = p(c).edit(); val keys = p(c).all.keys
         ids.forEach { id -> e.remove("site_$id").remove("off_$id").remove("data_$id").remove("err_$id"); keys.filter { it.startsWith("keep_${id}_") }.forEach { e.remove(it) } }; e.apply() }
