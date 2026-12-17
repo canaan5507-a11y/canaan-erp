@@ -340,7 +340,7 @@ async function handleTodo(req, env, path) {
   const id = String(b.id || '');
   if (!/^\d+$/.test(id)) throw new ApiError('번호가 잘못되었습니다.');
   if (path === '/api/todo/check') {
-    if (!boss) throw new ApiError('대표님(총괄) 계정만 체크할 수 있습니다.', 403);
+    // 사용자 12-17: 대표님 아니어도 체크 가능 (누가 체크했는지 이름이 남음)
     const body = b.on ? { done_by: me.name, done_at: new Date().toISOString() } : { done_by: null, done_at: null };
     const r = await must(sb(env, '/rest/v1/erp_todo?id=eq.' + id + '&select=id,text,created_by,created_at,done_by,done_at', { method: 'PATCH', headers: { prefer: 'return=representation' }, body }), '체크 저장 실패');
     return json(r[0] || {});

@@ -5819,9 +5819,9 @@ if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc')
     const box=$('todoBox');if(!box)return;
     if(currentTab!=='가불'){show(box,false);return}show(box,true);
     const open=(rows||[]).filter(t=>!t.done_at),done=(rows||[]).filter(t=>t.done_at).sort((a,b)=>b.done_at.localeCompare(a.done_at));
-    const row=t=>`<div class="todo-row${t.done_at?' done':''}"><label><input type="checkbox" data-todo="${t.id}"${t.done_at?' checked':''}${info.boss?'':' disabled'}><span class="todo-t">${esc(t.text)}</span></label><small>${esc(t.created_by||'')} ${esc(hm(t.created_at))}${t.done_at?` · <b class="ok">✓ ${esc(t.done_by||'')} ${esc(hm(t.done_at))} 완료</b>`:' · <b class="wait">확인 전</b>'}</small>${(info.boss||info.admin||t.created_by===info.me)?`<button type="button" class="ghost todo-del" data-todo-del="${t.id}" title="지우기">×</button>`:''}</div>`;
+    const row=t=>`<div class="todo-row${t.done_at?' done':''}"><label><input type="checkbox" data-todo="${t.id}"${t.done_at?' checked':''}><span class="todo-t">${esc(t.text)}</span></label><small>${esc(t.created_by||'')} ${esc(hm(t.created_at))}${t.done_at?` · <b class="ok">✓ ${esc(t.done_by||'')} ${esc(hm(t.done_at))} 완료</b>`:' · <b class="wait">확인 전</b>'}</small>${(info.boss||info.admin||t.created_by===info.me)?`<button type="button" class="ghost todo-del" data-todo-del="${t.id}" title="지우기">×</button>`:''}</div>`;
     box.innerHTML=`<div class="todo-hd"><b>✅ 대표님 확인 체크리스트</b><span class="todo-cnt${open.length?'':' zero'}">${open.length?'확인 전 '+open.length+'건':'모두 완료'}</span><button type="button" class="ghost" data-todo-re title="새로 불러오기">↻</button></div>
-      <p class="py-help">여기에 적으면 대표님 휴대폰 위젯에 ☐로 떠요. 대표님이 체크하면 ✓ 완료로 바뀌어요.${info.boss?'':' (체크는 대표님 계정만)'}</p>
+      <p class="py-help">여기에 적으면 대표님 휴대폰 위젯에 ☐로 떠요. 체크하면 누가 언제 했는지 남고 ✓ 완료로 바뀌어요.</p>
       <form class="todo-add" id="todoAdd"><input id="todoText" maxlength="200" placeholder="예: 홍길동 가불 30만 입금 확인 부탁드려요" autocomplete="off"><button type="submit" class="primary">추가</button></form>
       ${err?`<div class="adv-err">${esc(err)}</div>`:!rows?'<div class="adv-sub">불러오는 중…</div>':''}
       ${open.map(row).join('')}${done.length?`<div class="todo-sec">완료 (최근 30일)</div>`+done.map(row).join(''):''}`;
