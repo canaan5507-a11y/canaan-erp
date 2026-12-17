@@ -128,6 +128,8 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
             val h = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 100 } ?: 400
             val rowH = (h - 40 - 22 - 6 - (if (p(c).getString("err_$id", null) != null) 16 else 0)).toFloat() / rowsUsed
             val cap = ((rowH - 15f * fs - 1f) / (12.5f * fs + 1f)).toInt().coerceIn(1, 8)
+            val w = opt.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0).takeIf { it > 100 } ?: 330
+            val fit = ((w - 8f) / 6f - 4f).div(9.6f * fs).toInt().coerceIn(3, 12) // 한 줄에 들어가는 글자 수
             for (r in 0 until 6) {
                 v.setViewVisibility(vid("r$r"), if (r < rowsUsed) View.VISIBLE else View.GONE)
                 for (col in 0 until 6) { // 월~토
@@ -138,16 +140,24 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
                     v.setTextColor(dv, when { d == today -> Color.WHITE; !inMonth -> Color.parseColor("#CBD5E1"); col == 5 -> Color.parseColor("#2563EB"); else -> Color.parseColor("#111827") })
                     v.setInt(dv, "setBackgroundResource", if (d == today) R.drawable.today_num else 0)
                     val evs = byDay[ds].orEmpty()
+                    // v233: 칸마다 글 상자 하나에 색 줄로 (전엔 칸마다 8개 → 무거워서 느림)
                     val shown = if (evs.size <= cap) evs.size else (cap - 1).coerceAtLeast(1)
-                    for (k in 0 until 8) {
-                        val tv = vid("e$k$r$col"); val e = if (k < shown) evs[k] else null
-                        if (e == null) v.setViewVisibility(tv, View.GONE) else {
-                            v.setViewVisibility(tv, View.VISIBLE); v.setTextViewText(tv, e.first)
-                            v.setInt(tv, "setBackgroundColor", if (d < today) (color(e.second) and 0x00FFFFFF) or 0x99000000.toInt() else color(e.second))
-                        }
+                    val sb = android.text.SpannableStringBuilder()
+                    for (k in 0 until shown) {
+                        val e = evs[k]
+                        val t = if (e.first.length > fit) e.first.take(fit - 1) + "…" else e.first
+                        val line = t + "\u3000".repeat((fit - t.length).coerceAtLeast(0))
+                        if (sb.isNotEmpty()) sb.append("\n")
+                        val st = sb.length; sb.append(line)
+                        val bg = if (d < today) (color(e.second) and 0x00FFFFFF) or 0x99000000.toInt() else color(e.second)
+                        sb.setSpan(android.text.style.BackgroundColorSpan(bg), st, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
-                    val xv = vid("x$r$col")
-                    if (evs.size > shown) { v.setViewVisibility(xv, View.VISIBLE); v.setTextViewText(xv, "+${evs.size - shown}") } else v.setViewVisibility(xv, View.GONE)
+                    if (evs.size > shown) {
+                        if (sb.isNotEmpty()) sb.append("\n")
+                        val st = sb.length; sb.append("+${evs.size - shown}")
+                        sb.setSpan(android.text.style.ForegroundColorSpan(Color.parseColor("#6B7280")), st, sb.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    v.setTextViewText(vid("t$r$col"), sb)
                     v.setInt(vid("c$r$col"), "setBackgroundResource", if (d == today) R.drawable.today_cell else R.drawable.cell_line) // 오늘 칸 테두리
                     v.setOnClickPendingIntent(vid("c$r$col"), open)
                 }
