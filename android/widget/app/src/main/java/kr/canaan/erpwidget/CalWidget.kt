@@ -100,7 +100,7 @@ abstract class CalWidget(private val mode: Int) : AppWidgetProvider() { // 0 한
     }
 
     private fun pi(c: Context, id: Int, act: String, n: Int) = PendingIntent.getBroadcast(c, id * 20 + n + mode * 5,
-        Intent(c, this::class.java).setAction(act).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        Intent(c, this::class.java).setAction(act).addFlags(Intent.FLAG_RECEIVER_FOREGROUND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun draw(c: Context, id: Int, busy: Boolean = false) {
         val v = RemoteViews(c.packageName, when (mode) { 0 -> R.layout.widget_month; 1 -> R.layout.widget_week; else -> R.layout.widget_days })
