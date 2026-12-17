@@ -5293,7 +5293,7 @@ let gbPick='',gbDjF='전체',gbCo='',gbAdvCo='전체',gbYm='',gbMem={},gbBusy={}
 const gbSite=co=>'공제·'+co,gbKey=(co,ym)=>co+'|'+ym,gbId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function gbIsTab(t){return t==='가불'||t==='기숙사비'}
 function gbPrevYm(ym){const Y=+ym.slice(0,4),M=+ym.slice(5);return M===1?`${Y-1}-12`:`${Y}-${String(M-1).padStart(2,'0')}`}
-function gbDefYm(){const d=today();return gbPrevYm(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
+function gbDefYm(){const d=today();if(currentTab==='가불')return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return gbPrevYm(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
 function gbNorm(d){d=d||{};d.adv=d.adv||[];d.rooms=d.rooms||[];d.pp=d.pp||{};d.rr=d.rr||{};return d}
 function gbReady(co,ym){return !!gbMem[gbKey(co,ym)]&&(!GB_DJ.includes(co)||!!gbMem[gbKey(GB_DJK,ym)])}
 function gbData(co,ym){return gbMem[gbKey(co,ym)]||gbNorm({})}
@@ -5361,15 +5361,15 @@ function gbAdvRows(cos){const ym=gbYm,list=[];(gbAdvCo==='전체'?cos:[gbAdvCo])
 function gbAdvHtml(cos){const ym=gbYm,M=+ym.slice(5),rows=gbAdvRows(cos),tot=rows.reduce((t,x)=>t+(+x.a||0),0),N=gbNew;
   const nl=new Map();cos.forEach(co=>gbPeople(co,ym).forEach(p=>nl.set(p.nm,co)));
   const coOpt=c=>[...cos].map(x=>`<option value="${esc(x)}"${x===c?' selected':''}>${esc(GB_SHORT[x]||x)}</option>`).join('');
-  const ymOpt=v=>{const Y=+ym.slice(0,4),o=[];for(let m=1;m<=12;m++){const y=`${Y}-${String(m).padStart(2,'0')}`;o.push(`<option value="${y}"${y===v?' selected':''}>${String(m).padStart(2,'0')}월 급여</option>`)}return o.join('')};
+  const ymOpt=v=>{const Y=+(v||ym).slice(0,4),o=[];for(let m=1;m<=12;m++){const y=`${Y}-${String(m).padStart(2,'0')}`;o.push(`<option value="${y}"${y===v?' selected':''}>${String(m).padStart(2,'0')}월 급여</option>`)}return o.join('')};
   const by=new Map();rows.forEach(x=>{const o=by.get(x.co)||{n:0,a:0};o.n++;o.a+=+x.a||0;by.set(x.co,o)});
   const ein=(x,f,cls='')=>`<input class="gb-e ${cls}" data-co="${esc(x.co)}" data-id="${x.id}" data-f="${f}" value="${esc(f==='a'?slN(+x.a||0):(x[f]||''))}"${f==='a'?' inputmode="decimal"':''}>`;
   return`<div class="sws-card gb-led"><div class="sws-scroll"><table class="sws-ded gb-t"><thead><tr><th>성명</th><th>업체</th><th>지급일</th><th>가불금</th><th colspan="3">급여계좌번호</th><th>구분</th><th>공제월</th><th>비고</th><th></th></tr></thead><tbody>
     <tr class="gb-new"><td class="in"><input id="gbNnm" list="gbNL" value="${esc(N.nm)}" placeholder="이름"><datalist id="gbNL">${[...nl.keys()].map(n=>`<option value="${esc(n)}">${esc(GB_SHORT[nl.get(n)]||nl.get(n))}</option>`).join('')}</datalist></td>
-      <td class="in"><select id="gbNco"><option value="">업체</option>${coOpt(N.co||(gbAdvCo!=='전체'?gbAdvCo:''))}</select></td><td class="in"><input type="date" id="gbNd" value="${esc(N.d||today().toISOString().slice(0,10))}"></td>
+      <td class="in"><select id="gbNco"><option value="">업체</option>${coOpt(N.co||(gbAdvCo!=='전체'?gbAdvCo:''))}</select></td><td class="in"><input type="date" id="gbNd" value="${esc(N.d||localDateKey(today()))}"></td>
       <td class="in"><input id="gbNa" inputmode="decimal" value="${esc(N.a)}" placeholder="금액" class="r"></td>
       <td class="in${N.auto?' auto':''}"><input id="gbNbank" value="${esc(N.bank)}" placeholder="은행"></td><td class="in${N.auto?' auto':''}"><input id="gbNacct" value="${esc(N.acct)}" placeholder="계좌번호"></td><td class="in${N.auto&&N.acm?' auto':''}"><input id="gbNacm" value="${esc(N.acm)}" placeholder="예: 누구 계좌"></td>
-      <td></td><td class="in"><select id="gbNym">${ymOpt(N.ym||ym)}</select></td><td class="in"><input id="gbNm" value="${esc(N.m)}"></td><td><button type="button" class="primary sm" id="gbAdd">넣기</button></td></tr>
+      <td></td><td class="in"><select id="gbNym">${ymOpt(N.ym||(N.d||localDateKey(today())).slice(0,7))}</select></td><td class="in"><input id="gbNm" value="${esc(N.m)}"></td><td><button type="button" class="primary sm" id="gbAdd">넣기</button></td></tr>
     ${rows.map(x=>`<tr${(GB_ADV_CO.includes(x.co)?gbEmpOf(x.nm,ym,[x.co]):1)?'':' class="miss" title="이 회사 직원 목록에 없는 이름 — 명세서 이름과 같은지 확인"'}><td class="l">${ein(x,'nm')}</td><td>${esc(GB_SHORT[x.co]||x.co)}</td><td>${ein(x,'d')}</td><td class="r red">${ein(x,'a','r')}</td><td>${ein(x,'bank')}</td><td>${ein(x,'acct')}</td><td>${ein(x,'acm')}</td>
       <td><button type="button" class="gb-ded${x.ded?' on':''}" data-co="${esc(x.co)}" data-id="${x.id}" title="급여에서 뺐으면 눌러서 「공제」 표시">${x.ded?'공제':''}</button></td><td>${String(M).padStart(2,'0')}월 급여</td><td>${ein(x,'m')}</td><td><button type="button" class="swa-del" data-co="${esc(x.co)}" data-id="${x.id}">지우기</button></td></tr>`).join('')||`<tr><td colspan="11">${M}월 급여에서 뺄 가불이 아직 없습니다.</td></tr>`}</tbody>
     <tfoot><tr><td class="l" colspan="3">${M}월 급여 합계 ${rows.length}건${by.size>1?' · '+[...by].map(([c,o])=>`${esc(GB_SHORT[c]||c)} ${slN(o.a)}`).join(' · '):''}</td><td class="r red">${slN(tot)}</td><td colspan="7"></td></tr></tfoot></table></div>
@@ -5504,7 +5504,9 @@ $('gbView').addEventListener('change',e=>{const t=e.target,co=gbCo,ym=gbYm;
   if(t.id==='gbAddP'){gbPick=t.value;renderGbView();if(gbPick)$('gbAddR')?.focus();return}
   if(t.id==='gbAddR'){if(!t.value||!gbPick)return;const v=gbPick,i=v.indexOf('|'),mc=v.slice(0,i),nm=v.slice(i+1),rid=t.value;gbPick='';gbSave(co,ym,d=>{d.rooms.forEach(r=>{r.m=r.m.filter(x=>swNorm(x.nm)!==swNorm(nm))});const r=d.rooms.find(x=>x.id===rid);if(r)r.m.push(co===GB_DJK?{nm,co:mc}:{nm})});renderGbView();return}
   if(t.classList.contains('swd-add')){const v=t.value,i=v.indexOf('|');if(i<0)return;const mc=v.slice(0,i),nm=v.slice(i+1);gbSave(co,ym,d=>{d.rooms.forEach(r=>{r.m=r.m.filter(x=>swNorm(x.nm)!==swNorm(nm))});const r=d.rooms.find(x=>x.id===t.dataset.r);if(r)r.m.push(co===GB_DJK?{nm,co:mc}:{nm})});renderGbView();return}
-  if(t.id&&t.id.startsWith('gbN'))gbNew[{gbNco:'co',gbNd:'d',gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNym:'ym',gbNm:'m'}[t.id]]=t.value});
+  if(t.id&&t.id.startsWith('gbN'))gbNew[{gbNco:'co',gbNd:'d',gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNym:'ym',gbNm:'m'}[t.id]]=t.value;
+  if(t.id==='gbNd'&&t.value&&!gbNew.ymPicked){gbNew.ym=t.value.slice(0,7);const sel=$('gbNym');if(sel&&[...sel.options].some(o=>o.value===gbNew.ym))sel.value=gbNew.ym;else renderGbView()}
+  if(t.id==='gbNym')gbNew.ymPicked=true;});
 $('gbView').addEventListener('input',e=>{const t=e.target;if(t.id==='gbNnm'){gbNew.nm=t.value;const nm=t.value.trim();if(nm&&[...document.querySelectorAll('#gbNL option')].some(o=>o.value===nm))gbFillAcct();return}
   const f={gbNa:'a',gbNbank:'bank',gbNacct:'acct',gbNacm:'acm',gbNm:'m'}[t.id];if(f){gbNew[f]=t.value;if(f!=='a'&&f!=='m'){t.parentElement.classList.remove('auto')}}});
 $('gbView').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id&&/^gbN(a|m|acct|acm|bank)$/.test(e.target.id)){e.preventDefault();gbAdd()}});
