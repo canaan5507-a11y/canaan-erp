@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="#F3F5F9" android:fitsSystemWindows="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
+        <ImageView android:layout_width="72dp" android:layout_height="72dp" android:src="@mipmap/ic_launcher" android:layout_marginTop="16dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="가나안ERP 위젯"
+            android:textSize="24sp" android:textStyle="bold" android:textColor="#0C3565" android:layout_marginTop="12dp" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="바탕화면에서 오늘 가불·체크리스트를 바로 체크해요." android:textSize="15sp" android:textColor="#4B5563" />
+
+        <LinearLayout android:id="@+id/loginBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="28dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="이름" android:textSize="14sp" android:textColor="#374151" android:textStyle="bold" />
+            <EditText android:id="@+id/name" android:layout_width="match_parent" android:layout_height="52dp" android:background="@drawable/in_bg"
+                android:paddingStart="14dp" android:paddingEnd="14dp" android:inputType="text" android:hint="ERP 로그인 이름" android:layout_marginTop="6dp" android:textSize="17sp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="비밀번호 (숫자 4자리)" android:textSize="14sp" android:textColor="#374151" android:textStyle="bold" android:layout_marginTop="14dp" />
+            <EditText android:id="@+id/pin" android:layout_width="match_parent" android:layout_height="52dp" android:background="@drawable/in_bg"
+                android:paddingStart="14dp" android:paddingEnd="14dp" android:inputType="numberPassword" android:maxLength="4" android:layout_marginTop="6dp" android:textSize="17sp" />
+            <Button android:id="@+id/loginBtn" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="20dp"
+                android:background="@drawable/btn_bg" android:text="로그인" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/inBox" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="28dp" android:visibility="gone">
+            <TextView android:id="@+id/who" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="17sp" android:textStyle="bold" android:textColor="#111827" />
+            <Button android:id="@+id/pinBtn" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="16dp"
+                android:background="@drawable/btn_bg" android:text="바탕화면에 위젯 놓기" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+            <Button android:id="@+id/refreshBtn" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp"
+                android:background="@drawable/in_bg" android:text="위젯 새로 불러오기" android:textColor="#0C3565" android:textSize="16sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:textSize="14sp" android:textColor="#4B5563" android:lineSpacingExtra="4dp"
+                android:text="• 위젯의 줄을 누르면 바로 ✓ (누가·몇 시에 했는지 ERP에 남아요)\n• 다시 누르면 체크 취소\n• 15분마다 자동으로 새로 받아 와요. ⟳ 를 누르면 바로\n• 위젯 놓기가 안 되면: 바탕화면 빈 곳 꾹 → 위젯 → 가나안ERP 위젯" />
+            <TextView android:id="@+id/logout" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center_vertical"
+                android:layout_marginTop="16dp" android:text="로그아웃" android:textColor="#B91C1C" android:textSize="15sp" />
+        </LinearLayout>
+        <TextView android:id="@+id/msg" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:textSize="14sp" android:textColor="#B91C1C" />
+    </LinearLayout>
+</ScrollView>

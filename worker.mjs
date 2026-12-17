@@ -309,6 +309,21 @@ async function handleAdvCheck(req, env, path) {
   }
   throw new ApiError('없는 요청입니다.', 404);
 }
+// v227: 전용 위젯 앱(안드로이드) — 오늘 가불 + 지난날 확인 안 한 가불 + 체크리스트를 한 번에
+async function widgetToday(req, env) {
+  const me = await requireUser(req, env);
+  const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const rows = await advRows(env, addDay(kst, -31), kst, me.lockedSite || '전체');
+  const ck = await advChecks(env, rows.map(r => r.id));
+  const adv = rows.map(r => ({ id: r.id, d: r.d, nm: r.nm, a: r.a, co: r.co, ym: r.ym, by: ck.get(r.id)?.checked_by || null, at: ck.get(r.id)?.checked_at || null }))
+    .filter(r => r.d === kst || !r.at); // 오늘 것은 다, 지난날 것은 확인 안 한 것만
+  let todo = [], todoErr = null;
+  try {
+    const t = await todoRows(env, new Date(Date.parse(kst + 'T00:00:00+09:00')).toISOString());
+    todo = t.map(x => ({ id: x.id, text: x.text, by: x.done_by || null, at: x.done_at || null, made: x.created_by || null }));
+  } catch (e) { todoErr = e.message || '체크리스트를 못 불러옴'; }
+  return json({ today: kst, me: me.name, adv, todo, todoErr });
+}
 // v218: ERP 달력처럼 직원 정보의 입사일·퇴사일도 위젯에 (이름·입사/퇴사만. 생일은 주민번호라 안 보냄)
 async function hireExitEvents(env, from, to, site) {
   const r = await sb(env, '/rest/v1/sewon_employees?select=id,name,site,hire_date,termination_date&or=(and(hire_date.gte.' + from + ',hire_date.lte.' + to + '),and(termination_date.gte.' + from + ',termination_date.lte.' + to + '))&limit=2000');
@@ -401,6 +416,13 @@ export async function handleApi(req, env, path) {
   if (req.method !== 'POST' && !(path === '/api/accounts' && req.method === 'GET')) throw new ApiError('지원하지 않는 요청입니다.', 405);
 
   if (path === '/api/login') return json(await login(env, await readJson(req)));
+  if (path === '/api/refresh') { // v227: 위젯 앱 로그인 유지 (refresh_token → 새 access_token)
+    const b = await readJson(req);
+    if (typeof b.refresh_token !== 'string' || !b.refresh_token) throw new ApiError('다시 로그인해주세요.', 401);
+    const t = await sb(env, '/auth/v1/token?grant_type=refresh_token', { method: 'POST', service: false, body: { refresh_token: b.refresh_token } });
+    if (!t.ok || !t.data?.access_token) throw new ApiError('로그인이 만료되었습니다. 다시 로그인해주세요.', 401);
+    return json({ access_token: t.data.access_token, refresh_token: t.data.refresh_token });
+  }
 
   if (path === '/api/setup') {
     const b = await readJson(req);
@@ -413,6 +435,7 @@ export async function handleApi(req, env, path) {
   if (path.startsWith('/api/calfeed/')) return await handleCalFeed(req, env, path); // v212
   if (path.startsWith('/api/advcheck/')) return await handleAdvCheck(req, env, path); // v213
   if (path.startsWith('/api/todo/')) return await handleTodo(req, env, path); // v219
+  if (path === '/api/widget/today') return await widgetToday(req, env); // v227 전용 위젯 앱
   const me = await requireAdmin(req, env);
   if (path === '/api/accounts' && req.method === 'GET') {
     const accs = await must(sb(env, '/rest/v1/erp_accounts?select=id,name,role,active,locked_until,last_login_at,created_at&order=created_at'), '계정 목록 실패');

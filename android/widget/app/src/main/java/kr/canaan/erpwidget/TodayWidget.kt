@@ -1,0 +1,137 @@
+package kr.canaan.erpwidget
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
+import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/** 바탕화면 위젯: 오늘 가불 + 체크리스트. 줄을 누르면 바로 체크(다시 누르면 취소). */
+class TodayWidget : AppWidgetProvider() {
+    companion object {
+        const val ACT_TAP = "kr.canaan.erpwidget.TAP"
+        const val ACT_REFRESH = "kr.canaan.erpwidget.REFRESH"
+
+        fun ids(c: Context): IntArray = AppWidgetManager.getInstance(c).getAppWidgetIds(ComponentName(c, TodayWidget::class.java))
+
+        /** 저장된 내용으로 위젯 다시 그리기 (인터넷 안 씀) */
+        fun redraw(c: Context, busy: Boolean = false) {
+            val m = AppWidgetManager.getInstance(c)
+            val o = Api.cached(c)
+            val rows = Rows.build(o)
+            val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
+            val head = "오늘 가불·체크 ${today.monthValue}/${today.dayOfMonth}(${today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.KOREAN)})"
+            val left = Rows.left(rows)
+            for (id in ids(c)) {
+                val v = RemoteViews(c.packageName, R.layout.widget_today)
+                v.setTextViewText(R.id.title, head)
+                v.setTextViewText(R.id.count, if (busy) "…" else if (o == null) "" else if (left > 0) "남은 것 $left" else "다 함 ✓")
+                val svc = Intent(c, TodayService::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                svc.data = Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME))
+                v.setRemoteAdapter(R.id.list, svc)
+                v.setEmptyView(R.id.list, R.id.empty)
+                val err = Api.lastErr(c)
+                v.setTextViewText(R.id.empty, when {
+                    !Api.loggedIn(c) -> "앱을 열어 이름·비밀번호 4자리로\n로그인해 주세요"
+                    o == null -> err ?: "불러오는 중…"
+                    else -> "오늘 가불·체크리스트가 없어요"
+                })
+                val at = Api.cacheAt(c)
+                val foot = (Api.name(c)?.let { "$it · " } ?: "") + (if (at > 0) "%tH:%<tM 받아 옴".format(at) else "") + (err?.let { " · ⚠ $it" } ?: "")
+                v.setTextViewText(R.id.foot, foot)
+                v.setViewVisibility(R.id.foot, if (foot.isBlank()) View.GONE else View.VISIBLE)
+                val tap = PendingIntent.getBroadcast(c, 1, Intent(c, TodayWidget::class.java).setAction(ACT_TAP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+                v.setPendingIntentTemplate(R.id.list, tap)
+                v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 2, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                val open = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                v.setOnClickPendingIntent(R.id.title, open)
+                v.setOnClickPendingIntent(R.id.empty, if (Api.loggedIn(c)) PendingIntent.getBroadcast(c, 4, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) else open)
+                m.updateAppWidget(id, v)
+            }
+            m.notifyAppWidgetViewDataChanged(ids(c), R.id.list)
+        }
+
+        /** 서버에서 새로 받아 오기 */
+        fun refresh(c: Context, done: (() -> Unit)? = null) {
+            if (!Api.loggedIn(c)) { redraw(c); done?.invoke(); return }
+            redraw(c, busy = true)
+            thread {
+                try { Api.loadToday(c) } catch (e: Exception) { Api.setErr(c, e.message ?: "인터넷 연결을 확인해 주세요") }
+                Handler(Looper.getMainLooper()).post { redraw(c); done?.invoke() }
+            }
+        }
+
+        /** 15분마다 새로 받기 (휴대폰이 알아서 조금 늦출 수 있음) */
+        fun schedule(c: Context) {
+            val am = c.getSystemService(AlarmManager::class.java)
+            val pi = PendingIntent.getBroadcast(c, 9, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmManager.INTERVAL_FIFTEEN_MINUTES, pi)
+        }
+    }
+
+    override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) { schedule(c); val p = goAsync(); refresh(c) { p.finish() } }
+    override fun onEnabled(c: Context) { schedule(c) }
+
+    override fun onReceive(c: Context, i: Intent) {
+        super.onReceive(c, i)
+        when (i.action) {
+            ACT_REFRESH -> { val p = goAsync(); refresh(c) { p.finish() } }
+            ACT_TAP -> {
+                val kind = i.getStringExtra("kind") ?: return
+                val id = i.getStringExtra("id") ?: return
+                val on = i.getBooleanExtra("on", true)
+                // 1) 화면에 먼저 바로 ✓ 표시
+                mark(c, kind, id, on)
+                redraw(c, busy = true)
+                val p = goAsync()
+                thread {
+                    var msg: String? = null
+                    try {
+                        if (kind == "adv") Api.setAdv(c, id, on) else Api.setTodo(c, id.toLong(), on)
+                        runCatching { Api.loadToday(c) }
+                    } catch (e: Exception) {
+                        msg = "저장 못 함: " + (e.message ?: "인터넷 연결을 확인해 주세요")
+                        mark(c, kind, id, !on) // 되돌리기
+                    }
+                    Handler(Looper.getMainLooper()).post {
+                        redraw(c)
+                        msg?.let { Toast.makeText(c, it, Toast.LENGTH_LONG).show() }
+                        p.finish()
+                    }
+                }
+            }
+        }
+    }
+
+    /** 저장된 목록에서 그 줄만 체크/취소로 바꿔 둠 */
+    private fun mark(c: Context, kind: String, id: String, on: Boolean) {
+        val o = Api.cached(c) ?: return
+        val arr: JSONArray = o.optJSONArray(if (kind == "adv") "adv" else "todo") ?: return
+        val now = java.time.OffsetDateTime.now().toString()
+        for (k in 0 until arr.length()) {
+            val x: JSONObject = arr.getJSONObject(k)
+            val same = if (kind == "adv") x.optString("id") == id else x.optLong("id").toString() == id
+            if (same) { if (on) { x.put("at", now); x.put("by", Api.name(c) ?: "") } else { x.put("at", JSONObject.NULL); x.put("by", JSONObject.NULL) } }
+        }
+        Api.saveCache(c, o)
+    }
+}
