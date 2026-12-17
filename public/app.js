@@ -5694,11 +5694,11 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
   function drawList(){
     const box=$('calFeedList');
     if(!cfFeeds.length){box.innerHTML='<div class="cf-empty">아직 연결된 휴대폰이 없어요.</div>';return}
-    box.innerHTML=cfFeeds.map(f=>`<div class="cf-row"><div class="cf-who"><b>${esc(f.label||f.account_name||'')}</b><small>${f.include_adv?'<b class="cf-advtag">💰 가불 포함</b> · ':''}${esc(f.site==='전체'?'전체 회사':f.site)} · 만든 사람 ${esc(f.account_name||'')} · ${esc(cfWhen(f.created_at))}</small></div><span class="cf-state ${f.last_used_at?'ok':''}">${f.last_used_at?'✓ 받아 감 '+esc(cfWhen(f.last_used_at)):'○ 아직 안 받아 감'}</span><div class="cf-btns"><button type="button" class="ghost" data-cf-copy="${f.id}">링크 복사</button><button type="button" class="ghost" data-cf-print="${f.id}">체크리스트</button><button type="button" class="danger-outline" data-cf-cut="${f.id}">끊기</button></div></div>`).join('');
+    box.innerHTML=cfFeeds.map(f=>`<div class="cf-row"><div class="cf-who"><b>${esc(f.label||f.account_name||'')}</b><small>${f.include_adv?'<b class="cf-advtag">💰 가불 포함</b> · ':''}${esc(f.site==='전체'?'전체 회사':f.site)} · 만든 사람 ${esc(f.account_name||'')} · ${esc(cfWhen(f.created_at))}</small></div><span class="cf-state ${f.last_used_at?'ok':''}">${f.last_used_at?'✓ 받아 감 '+esc(cfWhen(f.last_used_at)):'○ 아직 안 받아 감'}</span><div class="cf-btns"><button type="button" class="ghost${f.include_adv?' cf-advon':''}" data-cf-adv="${f.id}" title="이 링크(휴대폰)에 그날 가불도 보이기 — 휴대폰에서 다시 할 것 없음">${f.include_adv?'💰 가불 빼기':'💰 가불 보이기'}</button><button type="button" class="ghost" data-cf-copy="${f.id}">링크 복사</button><button type="button" class="ghost" data-cf-print="${f.id}">체크리스트</button><button type="button" class="danger-outline" data-cf-cut="${f.id}">끊기</button></div></div>`).join('');
   }
   async function load(){
     msg('불러오는 중…');
-    try{const d=await api('/api/calfeed/list',{});cfInfo=d;cfFeeds=d.feeds||[];msg('');show($('calFeedAdvL'),!!d.boss)}catch(e){cfFeeds=[];msg(e.message||'불러오지 못했습니다.',true)}
+    try{const d=await api('/api/calfeed/list',{});cfInfo=d;cfFeeds=d.feeds||[];msg('');show($('calFeedAdvL'),true)}catch(e){cfFeeds=[];msg(e.message||'불러오지 못했습니다.',true)}
     drawSites();drawList();
   }
   async function copy(t){try{await navigator.clipboard.writeText(t);return true}catch(e){prompt('아래 링크를 길게 눌러 복사하세요.',t);return false}}
@@ -5720,7 +5720,8 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
   };
   $('calFeedList').onclick=async e=>{
     const t=e.target.closest('button');if(!t)return;
-    const id=t.dataset.cfCopy||t.dataset.cfPrint||t.dataset.cfCut,f=cfFeeds.find(x=>String(x.id)===String(id));if(!f)return;
+    const id=t.dataset.cfAdv||t.dataset.cfCopy||t.dataset.cfPrint||t.dataset.cfCut,f=cfFeeds.find(x=>String(x.id)===String(id));if(!f)return;
+    if(t.dataset.cfAdv){t.disabled=true;try{const r=await api('/api/calfeed/adv',{id:f.id,on:!f.include_adv});f.include_adv=r.include_adv;drawList();msg(f.include_adv?'이 휴대폰에 그날 가불도 보이게 했어요. 15분~1시간 안에 휴대폰 달력에 들어가요.':'이 휴대폰에서 가불을 뺐어요.')}catch(err){msg(err.message||'바꾸지 못했습니다.',true);t.disabled=false}return}
     if(t.dataset.cfCopy){if(await copy(cfUrl(f)))msg('링크를 복사했어요.');return}
     if(t.dataset.cfPrint){printSheet(f);return}
     if(!confirm(`「${f.label||f.account_name}」 연결을 끊을까요?\n끊으면 그 휴대폰에 더 이상 새 일정이 안 들어가요. (다시 하려면 링크를 새로 만들어야 해요)`))return;
