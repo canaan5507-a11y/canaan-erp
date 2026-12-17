@@ -5808,7 +5808,7 @@ async function bkPcFile(){const b=$('bkPc'),o=b.textContent;b.disabled=true;b.te
     const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
     const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names);
     const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n매일 10시 40분에 바탕화면 「3. 근로자 급여\\ERP백업」 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
+    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n실행하면 백업 폴더를 고르는 창이 뜹니다. 고른 폴더에 매일 10시 40분 엑셀을 덮어씁니다.\n(폴더를 바꾸려면 이 파일을 다시 실행)\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
 if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc').onclick=bkPcFile}
 })();
