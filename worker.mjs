@@ -220,6 +220,11 @@ export function buildIcs(events, site, nowIso) {
   for (const e of events) {
     if (!e.start_date || !e.title) continue;
     // v213: 가불은 하루 종일 일정이 아니라 밤 11:50~11:59 일정으로 → 위젯에서 공유달력 일정(하루 종일) 아래에 나옴
+    if (e.event_type === '할일') { // v219: 체크리스트는 밤 11:40 (가불보다 위, 공유달력 아래)
+      const d = icsDay(e.start_date);
+      L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + d + 'T144000Z', 'DTEND:' + d + 'T144900Z', 'SUMMARY:' + icsText(e.title), 'CATEGORIES:' + icsText('체크리스트'), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      continue;
+    }
     if (e.event_type === '가불') {
       const d = icsDay(e.start_date);
       L.push('BEGIN:VEVENT', 'UID:' + e.id + '@canaan-erp', 'DTSTAMP:' + stamp(e.updated_at || nowIso), 'DTSTART:' + icsDay(addDay(e.start_date, 0)) + 'T145000Z', 'DTEND:' + d + 'T145900Z',
@@ -271,12 +276,11 @@ async function advEvents(env, kst, site) {
     title: (ck.has(r.id) ? '✓ ' : '💰 ') + '가불 ' + r.nm + ' ' + won(r.a), updated_at: ck.get(r.id)?.checked_at || null }));
 }
 async function handleAdvCheck(req, env, path) {
-  const me = await requireUser(req, env);
-  if (!isBoss(me)) throw new ApiError('총괄 계정만 할 수 있습니다.', 403);
+  const me = await requireUser(req, env); // 사용자 12-17: 대표님 아니어도 체크 가능
   const b = await readJson(req);
   if (path === '/api/advcheck/list') {
     const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-    const rows = await advRows(env, addDay(kst, -31), kst, '전체');
+    const rows = await advRows(env, addDay(kst, -31), kst, me.lockedSite || '전체');
     const t = await sb(env, '/rest/v1/erp_adv_checks?select=adv_id&limit=1');
     if (!t.ok) throw new ApiError('가불 확인 표가 아직 없습니다. v213 SQL(1_설치)을 먼저 실행해주세요.', 503);
     const ck = await advChecks(env, rows.map(r => r.id));
@@ -287,6 +291,64 @@ async function handleAdvCheck(req, env, path) {
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new ApiError('가불 번호가 잘못되었습니다.');
     if (b.on) await must(sb(env, '/rest/v1/erp_adv_checks', { method: 'POST', headers: { prefer: 'resolution=merge-duplicates' }, body: { adv_id: id, checked_by: me.name, checked_at: new Date().toISOString() } }), '확인 저장 실패');
     else await must(sb(env, '/rest/v1/erp_adv_checks?adv_id=eq.' + q(id), { method: 'DELETE' }), '확인 취소 실패');
+    return json({ ok: true });
+  }
+  throw new ApiError('없는 요청입니다.', 404);
+}
+// v218: ERP 달력처럼 직원 정보의 입사일·퇴사일도 위젯에 (이름·입사/퇴사만. 생일은 주민번호라 안 보냄)
+async function hireExitEvents(env, from, to, site) {
+  const r = await sb(env, '/rest/v1/sewon_employees?select=id,name,site,hire_date,termination_date&or=(and(hire_date.gte.' + from + ',hire_date.lte.' + to + '),and(termination_date.gte.' + from + ',termination_date.lte.' + to + '))&limit=2000');
+  if (!r.ok) throw new Error('직원 조회 실패 ' + r.status);
+  const out = [];
+  for (const e of r.data || []) {
+    const co = e.site || '세원';
+    if (site && site !== '전체' && co !== site) continue;
+    const h = String(e.hire_date || '').slice(0, 10), t = String(e.termination_date || '').slice(0, 10);
+    if (h >= from && h <= to) out.push({ id: 'hire-' + e.id, site: co, event_type: '입사', title: e.name + ' 입사', start_date: h, end_date: h });
+    if (t >= from && t <= to) out.push({ id: 'exit-' + e.id, site: co, event_type: '퇴사', title: e.name + ' 퇴사', start_date: t, end_date: t });
+  }
+  return out;
+}
+// ----- v219: 가불 장부 아래 「대표님 확인 체크리스트」 (직접 적기 → 대표님 체크). 표 erp_todo (v219 SQL) -----
+async function todoRows(env, sinceIso) {
+  const r = await sb(env, '/rest/v1/erp_todo?select=id,text,created_by,created_at,done_by,done_at&deleted_at=is.null&or=(done_at.is.null,done_at.gte.' + q(sinceIso) + ')&order=created_at&limit=300');
+  if (!r.ok) throw new ApiError('체크리스트 표가 아직 없습니다. v219 SQL(1_설치)을 먼저 실행해주세요.', 503);
+  return r.data || [];
+}
+async function todoEvents(env, kst) {
+  const rows = await todoRows(env, new Date(Date.parse(addDay(kst, -7) + 'T00:00:00+09:00')).toISOString());
+  return rows.map(t => {
+    const day = t.done_at ? new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(0, 10) : kst; // 안 한 건 오늘에 계속
+    return { id: 'todo-' + t.id, event_type: '할일', start_date: day, end_date: day, title: t.done_at ? '✓ ' + t.text + ' (' + (t.done_by || '') + ' ' + new Date(Date.parse(t.done_at) + 9 * 3600e3).toISOString().slice(11, 16) + ')' : '☐ ' + t.text, updated_at: t.done_at || t.created_at };
+  });
+}
+async function handleTodo(req, env, path) {
+  const me = await requireUser(req, env), boss = isBoss(me);
+  const b = await readJson(req);
+  if (path === '/api/todo/list') {
+    const rows = await todoRows(env, new Date(Date.now() - 30 * 864e5).toISOString());
+    return json({ boss, me: me.name, admin: me.role === '관리자', rows });
+  }
+  if (path === '/api/todo/add') {
+    const text = (typeof b.text === 'string' ? b.text.normalize('NFC').replace(/\s+/g, ' ').trim() : '').slice(0, 200);
+    if (!text) throw new ApiError('내용을 적어주세요.');
+    const r = await sb(env, '/rest/v1/erp_todo?select=id,text,created_by,created_at,done_by,done_at', { method: 'POST', headers: { prefer: 'return=representation' }, body: { text, created_by: me.name } });
+    if (!r.ok) throw new ApiError('체크리스트 표가 아직 없습니다. v219 SQL(1_설치)을 먼저 실행해주세요.', 503);
+    return json(r.data[0]);
+  }
+  const id = String(b.id || '');
+  if (!/^\d+$/.test(id)) throw new ApiError('번호가 잘못되었습니다.');
+  if (path === '/api/todo/check') {
+    // 사용자 12-17: 대표님 아니어도 체크 가능 (누가 체크했는지 이름이 남음)
+    const body = b.on ? { done_by: me.name, done_at: new Date().toISOString() } : { done_by: null, done_at: null };
+    const r = await must(sb(env, '/rest/v1/erp_todo?id=eq.' + id + '&select=id,text,created_by,created_at,done_by,done_at', { method: 'PATCH', headers: { prefer: 'return=representation' }, body }), '체크 저장 실패');
+    return json(r[0] || {});
+  }
+  if (path === '/api/todo/del') {
+    const rows = await must(sb(env, '/rest/v1/erp_todo?select=id,created_by,done_at&id=eq.' + id), '조회 실패');
+    const t = rows[0]; if (!t) throw new ApiError('없는 항목입니다.', 404);
+    if (!(boss || me.role === '관리자' || t.created_by === me.name)) throw new ApiError('지울 수 없습니다.', 403);
+    await must(sb(env, '/rest/v1/erp_todo?id=eq.' + id, { method: 'PATCH', body: { deleted_at: new Date().toISOString() } }), '지우기 실패');
     return json({ ok: true });
   }
   throw new ApiError('없는 요청입니다.', 404);
@@ -304,7 +366,9 @@ async function serveCalFeed(env, ctx, token) {
   const ev = await sb(env, '/rest/v1/sewon_calendar_events?select=id,site,event_type,title,start_date,end_date,created_at,updated_at&start_date=lte.' + to + '&or=(end_date.gte.' + from + ',and(end_date.is.null,start_date.gte.' + from + '))&order=start_date&limit=3000');
   if (!ev.ok) return new Response('일정을 불러오지 못했습니다.', { status: 502, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
   const list = ev.data.filter(e => feed.site === '전체' || !e.site || e.site === '전체' || e.site === feed.site);
+  list.push(...await hireExitEvents(env, from, to, feed.site).catch(e => { console.error('입퇴사 일정 실패', e); return []; }));
   if (feed.include_adv) list.push(...await advEvents(env, kst, feed.site).catch(e => { console.error('가불 일정 실패', e); return []; }));
+  if (feed.include_adv) list.push(...await todoEvents(env, kst).catch(e => { console.error('체크리스트 일정 실패', e); return []; }));
   const p = sb(env, '/rest/v1/erp_cal_feeds?id=eq.' + feed.id, { method: 'PATCH', body: { last_used_at: new Date().toISOString() } }).catch(() => {});
   if (ctx?.waitUntil) ctx.waitUntil(p); else await p;
   return new Response(buildIcs(list, feed.site, new Date().toISOString()), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'content-disposition': 'inline; filename="canaan-erp.ics"' } });
@@ -334,6 +398,7 @@ export async function handleApi(req, env, path) {
 
   if (path.startsWith('/api/calfeed/')) return await handleCalFeed(req, env, path); // v212
   if (path.startsWith('/api/advcheck/')) return await handleAdvCheck(req, env, path); // v213
+  if (path.startsWith('/api/todo/')) return await handleTodo(req, env, path); // v219
   const me = await requireAdmin(req, env);
   if (path === '/api/accounts' && req.method === 'GET') {
     const accs = await must(sb(env, '/rest/v1/erp_accounts?select=id,name,role,active,locked_until,last_login_at,created_at&order=created_at'), '계정 목록 실패');

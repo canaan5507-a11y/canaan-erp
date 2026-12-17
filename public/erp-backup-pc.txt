@@ -1,14 +1,14 @@
 @echo off
 chcp 65001 >nul
 set "ERPBK_FILE=%~f0"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$s=[IO.File]::ReadAllText($env:ERPBK_FILE,[Text.Encoding]::UTF8); $i=$s.IndexOf('#'+'PS-START'); Invoke-Expression $s.Substring($i)"
+powershell -NoProfile -STA -ExecutionPolicy Bypass -Command "$s=[IO.File]::ReadAllText($env:ERPBK_FILE,[Text.Encoding]::UTF8); $i=$s.IndexOf('#'+'PS-START'); Invoke-Expression $s.Substring($i)"
 echo.
 pause
 exit /b
 #PS-START
 # ── 가나안ERP 매일 백업: PC 설치 (v209) ──
 # 이 파일을 두 번 누르면: 윈도우 예약 작업 「CanaanERP 매일 백업」(매일 10:40, 놓치면 PC 켤 때)을 만들고, 바로 한 번 백업합니다.
-# 백업 위치: 바탕화면\3. 근로자 급여\ERP백업 (폴더가 없으면 바탕화면\ERP백업)
+# 백업 위치: 설치할 때 고른 폴더 (바꾸려면 이 파일을 다시 실행)
 # 지우기: 작업 스케줄러에서 「CanaanERP 매일 백업」 삭제
 $ErrorActionPreference = 'Stop'
 try {
@@ -17,11 +17,25 @@ try {
   $appDir = Join-Path $env:LOCALAPPDATA 'CanaanERP'
   New-Item -ItemType Directory -Force -Path $appDir | Out-Null
   $ps1 = Join-Path $appDir 'erp-backup.ps1'
+  # v217: 백업 폴더 고르기 (다시 설치하면 바꿀 수 있음)
+  $cfg = Join-Path $appDir 'backup-folder.txt'
+  $def = Join-Path ([Environment]::GetFolderPath('Desktop')) '3. 근로자 급여'
+  if (Test-Path -LiteralPath $cfg) { $old = ([IO.File]::ReadAllText($cfg, [Text.Encoding]::UTF8)).Trim(); if ($old -and (Test-Path -LiteralPath $old)) { $def = $old } }
+  if (-not (Test-Path -LiteralPath $def)) { $def = [Environment]::GetFolderPath('Desktop') }
+  Add-Type -AssemblyName System.Windows.Forms
+  $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+  $fb.Description = 'ERP 백업 엑셀을 저장할 폴더를 고르세요. (고른 폴더에 바로 저장합니다)'
+  $fb.ShowNewFolderButton = $true
+  $fb.SelectedPath = $def
+  $top = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+  if ($fb.ShowDialog($top) -ne [System.Windows.Forms.DialogResult]::OK -or -not $fb.SelectedPath) { Write-Host '폴더를 고르지 않아서 설치를 멈췄습니다. 다시 실행해 주세요.'; return }
+  [IO.File]::WriteAllText($cfg, $fb.SelectedPath, (New-Object Text.UTF8Encoding($false)))
+  Write-Host ('백업 폴더: ' + $fb.SelectedPath)
   [IO.File]::WriteAllText($ps1, $run, (New-Object Text.UTF8Encoding($true)))
   $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps1 + '"')
   $trg = New-ScheduledTaskTrigger -Daily -At '10:40'
   $set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-  Register-ScheduledTask -TaskName 'CanaanERP 매일 백업' -Action $act -Trigger $trg -Settings $set -Description '가나안ERP 백업본을 바탕화면 3. 근로자 급여\ERP백업 에 엑셀로 덮어씀' -Force | Out-Null
+  Register-ScheduledTask -TaskName 'CanaanERP 매일 백업' -Action $act -Trigger $trg -Settings $set -Description '가나안ERP 백업본을 고른 폴더에 엑셀로 덮어씀' -Force | Out-Null
   Write-Host ''
   Write-Host '설치 완료: 매일 10시 40분에 자동으로 백업합니다. (PC가 꺼져 있었으면 켤 때)'
   Write-Host '지금 한 번 백업해 볼게요...'
@@ -33,7 +47,7 @@ try {
 return
 #RUN-START
 # ── 가나안ERP 매일 백업: PC에서 받기 (v209) ──
-# ERP 서버의 백업본(매일 10시 30분)을 받아서 바탕화면\3. 근로자 급여\ERP백업 에 덮어씁니다.
+# ERP 서버의 백업본(매일 10시 30분)을 받아서 설치할 때 고른 폴더에 덮어씁니다.
 #   ERP백업_최신.xlsx : 사람이 보는 엑셀 (요약·가불·기숙사 공제·표마다 한 시트)
 #   ERP백업_최신.json : 원본 그대로 (되살릴 때 씀)
 #   백업기록.txt      : 언제 받았는지
@@ -44,10 +58,16 @@ $Token = '__TOKEN__'
 $Names = @{
 __NAMES__
 }
-$desk = [Environment]::GetFolderPath('Desktop')
-$base = Join-Path $desk '3. 근로자 급여'
-if (-not (Test-Path -LiteralPath $base)) { $base = $desk }
-$dir = Join-Path $base 'ERP백업'
+# v217: 설치할 때 고른 폴더 (없으면 예전처럼 바탕화면\3. 근로자 급여\ERP백업)
+$cfg = Join-Path (Join-Path $env:LOCALAPPDATA 'CanaanERP') 'backup-folder.txt'
+$dir = ''
+if (Test-Path -LiteralPath $cfg) { $dir = ([IO.File]::ReadAllText($cfg, [Text.Encoding]::UTF8)).Trim() }
+if (-not $dir) {
+  $desk = [Environment]::GetFolderPath('Desktop')
+  $base = Join-Path $desk '3. 근로자 급여'
+  if (-not (Test-Path -LiteralPath $base)) { $base = $desk }
+  $dir = Join-Path $base 'ERP백업'
+}
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $log = Join-Path $dir '백업기록.txt'
 function Write-Log([string]$m) {
