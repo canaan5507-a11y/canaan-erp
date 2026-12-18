@@ -6055,4 +6055,60 @@ if($('smsBulkModal')){
     if(a==='send')sbSendCur();else if(a==='skip'){sbQueue.i++;sbDrawRun()}else if(a==='stop'){sbQueue.i=sbQueue.items.length;sbDrawRun()}else if(a==='close')close()});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&sbQueue&&sbQueue.away){sbQueue.away=false;sbDrawRun()}});
 }
+// ----- v241: 「#가불요청#」 글 붙여넣기 → 가불 장부 자동 기입 (사용자 12-18) -----
+// 글 모양: 첫 줄 #가불요청#, 날짜 줄(12.16 / 12월16일 / (오늘입금)), 그 뒤 한 줄에 한 사람: [업체] 이름 금액 은행/계좌
+// 업체가 없으면 직원 목록에서 이름으로 찾고, 계좌가 없으면 전에 가불 받은 계좌. 공제월 = 지급일의 달. 같은 사람·날짜·금액이 이미 있으면 빼 둠.
+const GR_CO=[[/^삼우\s*1\s*공장$|^삼우\s*1$|^1\s*공장$/,'삼우1공장'],[/^삼우\s*2\s*공장$|^삼우\s*2$|^2\s*공장$/,'삼우2공장'],[/^세원$/,'세원'],[/^대한전선$|^대한$/,'대한전선'],[/^충주$/,'충주'],[/^석문$|^삼일$/,'석문']];
+const GR_BANK='하나|국민|신한|우리|농협|기업|IBK|ibk|카카오|카뱅|토스|케이|케뱅|새마을|우체국|수협|SC|sc|제일|씨티|부산|대구|경남|광주|전북|제주|신협|산림|산업|저축';
+let grState={txt:'',rows:[]};
+function grCo(tok){const t=String(tok||'').trim();for(const [re,co] of GR_CO)if(re.test(t))return co;return ''}
+function grAmt(s){let m=s.match(/(\d+(?:\.\d+)?)\s*만\s*(?:(\d+)\s*천)?\s*원?/);if(m)return{a:Math.round(+m[1]*10000+(+m[2]||0)*1000),hit:m[0]};
+  m=s.match(/(\d+)\s*천\s*원?/);if(m)return{a:+m[1]*1000,hit:m[0]};
+  m=s.match(/(?:^|\s)(\d{1,3}(?:,\d{3})+|\d{4,7})\s*원?(?=\s|$)/);if(m)return{a:+m[1].replace(/,/g,''),hit:m[0]};return null}
+function grDate(s,base){const now=today(),Y=now.getFullYear();let m=s.match(/(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/);let y,mo,d;
+  if(m){y=+m[1];mo=+m[2];d=+m[3]}else{m=s.match(/(?:^|[^\d])(\d{1,2})\s*[.\/월]\s*(\d{1,2})\s*일?(?!\d)/);if(m){mo=+m[1];d=+m[2];y=Y;if(mo>now.getMonth()+2)y=Y-1}}
+  if(mo&&d&&mo<=12&&d<=31)return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  if(/오늘/.test(s))return localDateKey(now);if(/어제/.test(s)){const x=new Date(now);x.setDate(x.getDate()-1);return localDateKey(x)}return base}
+function grParse(txt){const out=[];let day=localDateKey(today());
+  String(txt||'').split(/\r?\n/).forEach(raw=>{let s=raw.replace(/#[^#\n]*#/g,' ').replace(/\s+/g,' ').trim();if(!s)return;
+    /* 계좌: 「은행/번호」 「은행 번호」 「은행은행 번호」 (뒤에 괄호 = 계좌 메모) */
+    let bank='',acct='',acm='';const bm=s.match(new RegExp(`(\\S*?(?:${GR_BANK})\\S*?)\\s*[/:：]?\\s*(\\d[\\d\\- ]{5,}\\d)(?:\\s*\\(([^)]*)\\))?`))||s.match(/(\S+?)\s*\/\s*(\d[\d\- ]{5,}\d)(?:\s*\(([^)]*)\))?/);
+    if(bm){bank=bm[1].replace(/[/:：]$/,'');acct=bm[2].replace(/\s+/g,'');acm=(bm[3]||'').trim();s=s.replace(bm[0],' ')}
+    const am=grAmt(s);
+    if(!am){day=grDate(s,day);return}
+    s=s.replace(am.hit,' ');let co='';const left=[];
+    s.split(/[\s,·]+/).forEach(tk=>{if(!tk)return;const c=grCo(tk);if(c&&!co){co=c;return}left.push(tk)});
+    if(!co){const j=s.replace(/\s+/g,'');for(const k of ['삼우1공장','삼우2공장','대한전선'])if(j.startsWith(k)){co=k;break}}
+    let nm=left.join(' ').replace(/^(삼우[12]공장|대한전선)/,'').replace(/\(.*?\)/g,' ').replace(/(가불|요청|입금|님|씨)$/g,'').replace(/[-–:：.]+$/,'').trim();
+    nm=nm.split(' ').filter(x=>x&&!/^(가불|요청|입금|부탁|드립니다|드려요|원)$/.test(x)).join(' ');
+    out.push({nm,co,d:day,a:am.a,bank,acct,acm,src:raw.trim()})});
+  return out}
+function grCheck(rows){return rows.map(r=>{const o={...r,warn:[]};
+  if(!o.co){const e=o.nm&&gbEmpOf(o.nm,o.d.slice(0,7),GB_ADV_CO);if(e&&GB_ADV_CO.includes(siteOf(e))){o.co=siteOf(e);o.coAuto=1}}
+  if(o.nm&&!o.acct){const a=gbAcctOf(o.nm);if(a){o.bank=a.bank||'';o.acct=a.acct;o.acm=a.acm||'';o.acAuto=a.from}}
+  o.ym=o.d.slice(0,7);if(!o.nm)o.warn.push('이름 없음');if(!o.co)o.warn.push('업체를 골라 주세요');
+  if(o.co&&o.nm&&!gbEmpOf(o.nm,o.ym,[o.co]))o.warn.push('직원 목록에 없는 이름');
+  if(o.co&&gbData(o.co,o.ym).adv.some(x=>swNorm(x.nm)===swNorm(o.nm)&&+x.a===+o.a&&(x.d||'')===o.d)){o.dup=1;o.warn.push('이미 넣은 가불')}
+  o.on=!o.dup&&!!o.co&&!!o.nm;return o})}
+function grDraw(){const box=$('grOut');if(!box)return;const R=grState.rows;
+  if(!grState.txt.trim()){box.innerHTML='';return}
+  if(!R.length){box.innerHTML='<p class="gr-none">금액(예: 50만원)이 있는 줄을 못 찾았어요. 한 줄에 「업체 이름 금액 은행/계좌」로 써 주세요.</p>';return}
+  const cos=gbCos(),n=R.filter(r=>r.on).length,sum=R.filter(r=>r.on).reduce((t,r)=>t+r.a,0);
+  const coSel=(r,i)=>`<select class="gr-co" data-i="${i}"><option value="">업체</option>${cos.map(c=>`<option value="${esc(c)}"${c===r.co?' selected':''}>${esc(GB_SHORT[c]||c)}</option>`).join('')}</select>`;
+  box.innerHTML=`<div class="sws-scroll"><table class="sws-ded gr-t"><thead><tr><th></th><th>성명</th><th>업체</th><th>지급일</th><th>가불금</th><th>은행</th><th>계좌번호</th><th>공제월</th><th>확인</th></tr></thead><tbody>
+    ${R.map((r,i)=>`<tr class="${r.on?'':'off'}${r.warn.length?' warn':''}"><td><input type="checkbox" class="gr-on" data-i="${i}"${r.on?' checked':''}${r.co&&r.nm?'':' disabled'}></td><td class="l">${esc(r.nm||'?')}</td><td class="${r.coAuto?'auto':''}">${coSel(r,i)}</td><td>${esc(r.d.slice(5).replace('-','.'))}</td><td class="r red">${slN(r.a)}</td><td class="${r.acAuto?'auto':''}">${esc(r.bank)}</td><td class="${r.acAuto?'auto':''}">${esc(r.acct)}${r.acm?` <small>(${esc(r.acm)})</small>`:''}</td><td>${+r.ym.slice(5)}월 급여</td><td class="gr-w">${r.warn.length?esc(r.warn.join(' · ')):'✓'}</td></tr>`).join('')}</tbody></table></div>
+    <div class="gr-foot"><span>${n}건 · ${slN(sum)}원</span><button type="button" class="primary" id="grAdd"${n?'':' disabled'}>${n}건 가불 장부에 넣기</button><button type="button" class="ghost sm" id="grClear">지우기</button></div>
+    <p class="sws-note">초록 칸 = 글에 없어서 자동으로 채운 것(업체는 직원 목록, 계좌는 전에 가불 받은 계좌). 넣은 뒤에도 아래 장부에서 고칠 수 있어요.</p>`}
+function grRead(){grState.txt=$('grTxt')?.value||'';grState.rows=grCheck(grParse(grState.txt));grDraw()}
+async function grAdd(){const R=grState.rows.filter(r=>r.on&&r.co&&r.nm);if(!R.length)return;const b=$('grAdd');if(b)b.disabled=true;
+  for(const r of R){await gbLoad(r.co,r.ym);gbSave(r.co,r.ym,D=>D.adv.push({id:gbId(),nm:r.nm,d:r.d,a:r.a,bank:r.bank,acct:r.acct,acm:r.acm,m:'',ded:false}))}
+  const yms=[...new Set(R.map(r=>r.ym))];if(yms.length===1&&yms[0]!==gbYm)gbYm=yms[0];
+  grState={txt:'',rows:[]};renderGbView();gbMsg(`가불요청 ${R.length}건을 넣었습니다 (${yms.map(y=>+y.slice(5)+'월 급여').join(', ')}).`)}
+{const ga=gbAdvHtml;gbAdvHtml=function(cos){return`<div class="sws-card gr-box"><div class="gr-hd"><b>📋 가불요청 글 붙여넣기</b><span>단톡방 「#가불요청#」 글을 그대로 붙여넣으면 아래 표로 읽어요. 확인하고 「넣기」를 누르면 장부에 들어갑니다.</span></div>
+  <textarea id="grTxt" rows="4" placeholder="#가불요청#&#10;12.16(오늘입금)&#10;삼우2공장 홍길동 50만원 하나/000-0000-0000">${esc(grState.txt)}</textarea><div id="grOut"></div></div>`+ga(cos)};
+  const rg=renderGbView;renderGbView=function(){rg.apply(this,arguments);if(currentTab==='가불'&&$('grOut'))grDraw()};
+  $('gbView').addEventListener('input',e=>{if(e.target.id==='grTxt')grRead()});
+  $('gbView').addEventListener('change',e=>{const t=e.target,i=+t.dataset.i;if(t.classList.contains('gr-on')){grState.rows[i].on=t.checked;grDraw();return}
+    if(t.classList.contains('gr-co')){const r=grState.rows[i];r.co=t.value;r.coAuto=0;const k=grCheck([{...r,co:t.value,warn:[]}])[0];Object.assign(r,k,{coAuto:0});grDraw()}});
+  $('gbView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='grAdd'){grAdd();return}if(t.id==='grClear'){grState={txt:'',rows:[]};const a=$('grTxt');if(a)a.value='';grDraw()}});}
 })();
