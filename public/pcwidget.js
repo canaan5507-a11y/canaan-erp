@@ -107,7 +107,8 @@
       L.push('<div class="sec">📝 체크리스트</div>'); // v243: 비어 있어도 제목 (아래 칸에서 추가)
       if (!todo.length && !o.todoErr) L.push('<div class="empty">아래 칸에 적으면 모두에게 보여요</div>');
       if (o.todoErr) L.push(`<div class="empty">체크리스트 준비 전 (${esc(o.todoErr)})</div>`);
-      for (const x of todo) L.push(`<div class="it${x.at ? ' on' : ''}" data-k="todo" data-id="${x.id}"><span class="bx">${x.at ? '✓' : ''}</span><span class="m"><div class="nm">${esc(x.text)}</div><div class="sub">${x.at ? `✓ ${esc(x.by || '')} ${hm(x.at)}` : '확인 전' + (x.made ? ' · 적은 사람 ' + esc(x.made) : '')}</div></span></div>`);
+      const canDel = x => o.mgr || (x.made && x.made === o.me); // v243: 관리자는 모두, 아니면 내가 적은 것만
+      for (const x of todo) L.push(`<div class="it${x.at ? ' on' : ''}" data-k="todo" data-id="${x.id}"><span class="bx">${x.at ? '✓' : ''}</span><span class="m"><div class="nm">${esc(x.text)}</div><div class="sub">${x.at ? `✓ ${esc(x.by || '')} ${hm(x.at)}` : '확인 전' + (x.made ? ' · 적은 사람 ' + esc(x.made) : '')}</div></span>${canDel(x) ? `<button class="del" data-del="${x.id}" title="지우기">×</button>` : ''}</div>`);
     }
     $('list').innerHTML = L.join('');
     const f = $('foot'); f.className = 'foot' + (st.err ? ' err' : '');
@@ -116,6 +117,10 @@
   $('list').onclick = async e => {
     const cp = e.target.closest('.cp');
     if (cp) { e.stopPropagation(); try { await navigator.clipboard.writeText(cp.dataset.acct); } catch { const t = document.createElement('textarea'); t.value = cp.dataset.acct; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } toast(`${cp.dataset.nm} 계좌번호 복사됨`); return; }
+    const del = e.target.closest('.del');
+    if (del) { e.stopPropagation(); const x = (st.today?.todo || []).find(t => String(t.id) === del.dataset.del); if (!x || !confirm(`「${x.text}」 지울까요?`)) return;
+      st.today.todo = st.today.todo.filter(t => t !== x); drawList();
+      try { await authed('/api/todo/del', { id: x.id }); toast('지웠어요'); } catch (err) { toast('지우지 못함: ' + err.message); } loadToday(); return; }
     const it = e.target.closest('.it[data-k]'); if (!it || !st.today) return;
     const k = it.dataset.k, id = it.dataset.id, now = new Date().toISOString(), me = LS.getItem('pcw_name') || '';
     try {

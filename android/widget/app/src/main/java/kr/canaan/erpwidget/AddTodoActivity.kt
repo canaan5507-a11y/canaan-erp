@@ -30,6 +30,7 @@ class AddTodoActivity : Activity() {
             .setView(box)
             .setPositiveButton("추가", null)
             .setNegativeButton("닫기") { _, _ -> finish() }
+            .setNeutralButton("지우기…", null)
             .setOnCancelListener { finish() }
             .create()
         d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
@@ -50,9 +51,42 @@ class AddTodoActivity : Activity() {
                 }
             }
             ok.setOnClickListener { send() }
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { pickDelete() }
             ed.setOnEditorActionListener { _, _, _ -> send(); true }
             ed.requestFocus()
         }
         d.show()
+    }
+
+    /** v243: 지울 줄 고르기 (관리자는 모두, 아니면 내가 적은 것만) → 확인 → 지우기 */
+    private fun pickDelete() {
+        val o = Api.cached(this)
+        val mgr = o?.optBoolean("mgr") == true
+        val me = o?.optString("me") ?: Api.name(this) ?: ""
+        val arr = o?.optJSONArray("todo")
+        val items = if (arr == null) emptyList() else (0 until arr.length()).map { arr.getJSONObject(it) }
+            .filter { mgr || it.optString("made") == me }
+        if (items.isEmpty()) { Toast.makeText(this, "지울 수 있는 체크리스트가 없어요\n(내가 적은 것만 지울 수 있어요)", Toast.LENGTH_LONG).show(); return }
+        AlertDialog.Builder(this)
+            .setTitle("어느 걸 지울까요?")
+            .setItems(items.map { (if (it.optString("at").let { a -> a.isNotEmpty() && a != "null" }) "✓ " else "☐ ") + it.optString("text") }.toTypedArray()) { _, which ->
+                val t = items[which]
+                AlertDialog.Builder(this)
+                    .setMessage("「${t.optString("text")}」 지울까요?")
+                    .setPositiveButton("지우기") { _, _ ->
+                        val app = applicationContext
+                        thread {
+                            val err = try { Api.delTodo(app, t.optLong("id")); runCatching { Api.loadToday(app) }; null } catch (e: Exception) { Api.friendly(e) }
+                            Handler(Looper.getMainLooper()).post {
+                                TodayWidget.redraw(app)
+                                Toast.makeText(app, if (err == null) "지웠어요" else "지우지 못함: $err", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                    .setNegativeButton("취소", null)
+                    .show()
+            }
+            .setNegativeButton("닫기", null)
+            .show()
     }
 }
