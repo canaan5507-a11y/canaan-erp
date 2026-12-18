@@ -2286,3 +2286,15 @@ body.site-locked .iv-nav{display:none!important}
 .sb-queue{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.sb-queue span{border-radius:99px;padding:3px 10px;font-size:13px;background:#eef2f7;color:#64748b}
 .sb-queue .ok{background:#dcfce7;color:#166534}.sb-queue .ok::before{content:'✓ '}.sb-queue .skip{text-decoration:line-through}.sb-queue .cur{background:#1e6fe0;color:#fff;font-weight:700}
 .sb-done-box{font-size:20px;font-weight:800;text-align:center;padding:24px 0;color:#166534}
+/* v241: 가불요청 글 붙여넣기 */
+.gr-box{background:#f8fbff;border-color:#bfdbfe}
+.gr-hd{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin-bottom:8px}.gr-hd b{font-size:16px}.gr-hd span{color:#64748b;font-size:13px}
+#grTxt{width:100%;box-sizing:border-box;font:inherit;font-size:14px;line-height:1.5;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;resize:vertical;min-height:84px}
+#grTxt::placeholder{color:#c3cbd6}
+#grOut .sws-scroll{margin-top:10px}
+.gr-t th{background:#dbeafe;white-space:nowrap}.gr-t td{white-space:nowrap}
+.gr-t td.auto{background:#dcfce7}.gr-t tr.off td{color:#94a3b8;background:#f8fafc}
+.gr-t tr.warn td.gr-w{color:#dc2626;font-weight:600}.gr-t td.gr-w{color:#16a34a}
+.gr-t select{font:inherit;padding:2px 4px;border:1px solid #cbd5e1;border-radius:6px;background:#fff}
+.gr-foot{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:10px}.gr-foot span{font-weight:700;margin-right:auto}
+.gr-none{color:#dc2626;margin:8px 0 0}
