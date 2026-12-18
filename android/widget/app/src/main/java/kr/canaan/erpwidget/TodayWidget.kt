@@ -50,7 +50,7 @@ class TodayWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.empty, when {
                     !Api.loggedIn(c) -> "앱을 열어 이름·비밀번호 4자리로\n로그인해 주세요"
                     o == null -> err ?: "불러오는 중…"
-                    else -> "오늘 가불·체크리스트가 없어요"
+                    else -> "오늘 가불·체크리스트가 없어요\n＋ 추가로 체크리스트를 적을 수 있어요"
                 })
                 val at = Api.cacheAt(c)
                 val foot = (Api.name(c)?.let { "$it · " } ?: "") + (if (at > 0) "%tH:%<tM 받아 옴".format(at) else "") + (err?.let { " · ⚠ $it" } ?: "")
@@ -64,6 +64,9 @@ class TodayWidget : AppWidgetProvider() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 val open = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
                 v.setOnClickPendingIntent(R.id.title, open)
+                // v243: 위젯에서 체크리스트 추가 (작은 입력창 → ERP 가불 탭 체크리스트와 같은 목록, 모두 공유)
+                v.setOnClickPendingIntent(R.id.add, if (Api.loggedIn(c)) PendingIntent.getActivity(c, 5, Intent(c, AddTodoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) else open)
                 v.setOnClickPendingIntent(R.id.empty, if (Api.loggedIn(c)) PendingIntent.getBroadcast(c, 4, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) else open)
                 m.updateAppWidget(id, v)
