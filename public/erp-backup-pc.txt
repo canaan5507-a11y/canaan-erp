@@ -6,9 +6,9 @@ echo.
 pause
 exit /b
 #PS-START
-# ── 가나안ERP 매일 백업: PC 설치 (v209) ──
+# ── 가나안ERP 매일 백업: PC 설치 (v240) ──
 # 이 파일을 두 번 누르면: 윈도우 예약 작업 「CanaanERP 매일 백업」(매일 10:40, 놓치면 PC 켤 때)을 만들고, 바로 한 번 백업합니다.
-# 백업 위치: 설치할 때 고른 폴더 (바꾸려면 이 파일을 다시 실행)
+# 백업 위치: ERP에서 적은 폴더 (폴더 고르기 창에서 바꿀 수 있음, 바꾸려면 이 파일을 다시 받아 실행)
 # 지우기: 작업 스케줄러에서 「CanaanERP 매일 백업」 삭제
 $ErrorActionPreference = 'Stop'
 try {
@@ -17,20 +17,30 @@ try {
   $appDir = Join-Path $env:LOCALAPPDATA 'CanaanERP'
   New-Item -ItemType Directory -Force -Path $appDir | Out-Null
   $ps1 = Join-Path $appDir 'erp-backup.ps1'
-  # v217: 백업 폴더 고르기 (다시 설치하면 바꿀 수 있음)
+  # v240: 백업 폴더 = ERP에서 적은 폴더. 폴더 고르기 창에서 바꿀 수 있고, 창이 안 뜨거나 닫으면 ERP에서 적은 폴더 그대로
   $cfg = Join-Path $appDir 'backup-folder.txt'
-  $def = Join-Path ([Environment]::GetFolderPath('Desktop')) '3. 근로자 급여'
-  if (Test-Path -LiteralPath $cfg) { $old = ([IO.File]::ReadAllText($cfg, [Text.Encoding]::UTF8)).Trim(); if ($old -and (Test-Path -LiteralPath $old)) { $def = $old } }
-  if (-not (Test-Path -LiteralPath $def)) { $def = [Environment]::GetFolderPath('Desktop') }
-  Add-Type -AssemblyName System.Windows.Forms
-  $fb = New-Object System.Windows.Forms.FolderBrowserDialog
-  $fb.Description = 'ERP 백업 엑셀을 저장할 폴더를 고르세요. (고른 폴더에 바로 저장합니다)'
-  $fb.ShowNewFolderButton = $true
-  $fb.SelectedPath = $def
-  $top = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
-  if ($fb.ShowDialog($top) -ne [System.Windows.Forms.DialogResult]::OK -or -not $fb.SelectedPath) { Write-Host '폴더를 고르지 않아서 설치를 멈췄습니다. 다시 실행해 주세요.'; return }
-  [IO.File]::WriteAllText($cfg, $fb.SelectedPath, (New-Object Text.UTF8Encoding($false)))
-  Write-Host ('백업 폴더: ' + $fb.SelectedPath)
+  $desk = [Environment]::GetFolderPath('Desktop')
+  $want = '__FOLDER__'.Trim()
+  if ($want -like '바탕화면*') { $want = Join-Path $desk ($want.Substring(4).TrimStart('\', '/')) }
+  if (-not $want) { $want = Join-Path (Join-Path $desk '3. 근로자 급여') 'ERP백업' }
+  $pick = $want
+  try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $start = $want; while ($start -and -not (Test-Path -LiteralPath $start)) { $start = Split-Path $start -Parent }
+    $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+    $fb.Description = 'ERP 백업 엑셀을 저장할 폴더를 고르세요. 그냥 닫으면 ERP에서 적은 폴더에 저장합니다.'
+    $fb.ShowNewFolderButton = $true
+    if ($start) { $fb.SelectedPath = $start }
+    $top = New-Object System.Windows.Forms.Form
+    $top.TopMost = $true; $top.ShowInTaskbar = $false; $top.Opacity = 0; $top.StartPosition = 'CenterScreen'
+    $top.Show(); $top.Activate()
+    $r = $fb.ShowDialog($top)
+    $top.Close()
+    if ($r -eq [System.Windows.Forms.DialogResult]::OK -and $fb.SelectedPath) { $pick = $fb.SelectedPath }
+  } catch { Write-Host ('폴더 고르기 창을 못 띄워서 ERP에서 적은 폴더를 씁니다: ' + $_.Exception.Message) }
+  New-Item -ItemType Directory -Force -Path $pick | Out-Null
+  [IO.File]::WriteAllText($cfg, $pick, (New-Object Text.UTF8Encoding($false)))
+  Write-Host ('백업 폴더: ' + $pick)
   [IO.File]::WriteAllText($ps1, $run, (New-Object Text.UTF8Encoding($true)))
   $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $ps1 + '"')
   $trg = New-ScheduledTaskTrigger -Daily -At '10:40'
