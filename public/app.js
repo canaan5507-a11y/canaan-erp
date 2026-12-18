@@ -2171,20 +2171,12 @@ function safeExcelSheetName(name){
   return String(name||'평택 인력관리').replace(/[\/?*\[\]:]/g,'_').slice(0,31)||'평택 인력관리';
 }
 
-async function exportExcel(){
-  if(currentTab==='연차현황')return exportLeaveExcel(); // v153: 연차현황에서는 연차 표로 내보내기
-  const btn=$('exportBtn');
-  const oldText=btn.textContent;
-  try{
-    if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 시도해주세요.');
-    const list=filtered();
-    if(!list.length){alert('내보낼 직원이 없습니다.');return}
-    btn.disabled=true;btn.textContent='엑셀 만드는 중...';
-
+/* v246: 직원 목록 엑셀 만들기 (「엑셀 내보내기」와 PC 백업이 같이 씀) */
+async function buildEmployeeExcel(list,sheetName,onStep){
     const workbook=new ExcelJS.Workbook();
     workbook.creator='가나안ERP';
     workbook.created=new Date();
-    const ws=workbook.addWorksheet(safeExcelSheetName(`${companyLabel()} ${tabLabel()}`));
+    const ws=workbook.addWorksheet(safeExcelSheetName(sheetName));
     ws.views=[{state:'frozen',ySplit:1}];
 
     const headers=[
@@ -2258,7 +2250,7 @@ async function exportExcel(){
         row.getCell(2).value={text:'사진 열기',hyperlink:e.id_document_url};
         row.getCell(2).font={name:'맑은 고딕',size:9,underline:true};
       }
-      btn.textContent=`엑셀 만드는 중... ${i+1}/${list.length}`;
+      onStep&&onStep(i+1,list.length);
       if(i%8===7)await new Promise(r=>setTimeout(r,0));
     }
 
@@ -2282,7 +2274,19 @@ async function exportExcel(){
       }
     }
 
-    const buffer=await workbook.xlsx.writeBuffer();
+    return workbook.xlsx.writeBuffer();
+}
+async function exportExcel(){
+  if(currentTab==='연차현황')return exportLeaveExcel(); // v153: 연차현황에서는 연차 표로 내보내기
+  const btn=$('exportBtn');
+  const oldText=btn.textContent;
+  try{
+    if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 시도해주세요.');
+    const list=filtered();
+    if(!list.length){alert('내보낼 직원이 없습니다.');return}
+    btn.disabled=true;btn.textContent='엑셀 만드는 중...';
+
+    const buffer=await buildEmployeeExcel(list,`${companyLabel()} ${tabLabel()}`,(i,n)=>btn.textContent=`엑셀 만드는 중... ${i}/${n}`);
     const blob=new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
@@ -6149,11 +6153,19 @@ function bkdEmpDirs(tabs){const emp=(tabs.find(t=>t.tbl==='sewon_employees')||{r
   for(const r of emp){const d=r.data||{};if(d.id)cnt[nm(d)]=(cnt[nm(d)]||0)+1}
   for(const r of emp){const d=r.data||{};if(!d.id)continue;let v=nm(d);if(cnt[v]>1)v+='_'+String(d.id).slice(0,4);m[String(d.id)]=v.replace(/[<>:"\\/|?*]/g,'_').replace(/[. ]+$/,'')}
   return m}
+// v246: 직원 목록 「엑셀 내보내기」와 같은 엑셀을 회사마다 (재직 먼저 입사일순, 그다음 퇴사) → 직원목록\회사_직원목록.xlsx
+async function bkdEmpXlsx(dir,say){if(!employees.length)return;
+  if(!calendarEvents.length&&!calendarLoadError){try{await loadCalendarEvents(true)}catch(e){}}
+  const g={};for(const e of employees){const k=siteOf(e);(g[k]=g[k]||[]).push(e)}
+  for(const [co,l] of Object.entries(g)){l.sort((a,b)=>(isTerminated(a)-isTerminated(b))||String(a.hire_date||'').localeCompare(String(b.hire_date||''))||String(a.name||'').localeCompare(String(b.name||''),'ko'));
+    const buf=await buildEmployeeExcel(l,co+' 직원 목록',(i,n)=>{if(i%10===0||i===n)say(`직원 목록 엑셀 ${co} ${i}/${n}`)});
+    await bkdWrite(dir,'직원목록/'+String(co).replace(/[<>:"\\/|?*]/g,'_')+'_직원목록.xlsx',new Blob([buf]))}}
 async function bkdSave(dir,why){if(bkdBusy)return;bkdBusy=true;const say=t=>bkdMsg(`<b>PC 저장 중</b> ${esc(t)}`);
   try{const {buf,st,tabs}=await bkBuild(t=>say(t?'받는 중… '+bkName(t):'엑셀 만드는 중…'));
     say('엑셀 저장 중…');await bkdWrite(dir,'ERP백업_최신.xlsx',new Blob([buf]));
     const raw={backup_at:((st.runs||[])[0]||{}).finished_at||'',saved_at:new Date().toISOString(),tables:Object.fromEntries(tabs.map(t=>[t.tbl,t.rows]))};
     await bkdWrite(dir,'ERP백업_최신.json',new Blob([JSON.stringify(raw)],{type:'application/json'}));
+    await bkdEmpXlsx(dir,say);
     let idx={};const f=await bkdRead(dir,'사진·서류/_받은목록.json');if(f){try{idx=JSON.parse(await f.text())||{}}catch(e){}}
     const ed=bkdEmpDirs(tabs);const files=(tabs.find(t=>t.tbl==='파일목록')||{rows:[]}).rows.filter(r=>!r.deleted_at);let nNew=0,nSame=0,nBad=0,i=0;
     for(const r of files){i++;const d=r.data||{},b=String(d['보관함']||''),n=String(d['파일']||'');if(!b||!n||n.endsWith('/')||/\.emptyFolderPlaceholder$/.test(n))continue;
