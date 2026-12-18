@@ -6143,15 +6143,21 @@ async function bkdWrite(dir,path,data){let d=dir;const parts=path.split('/');for
 async function bkdRead(dir,path){try{let d=dir;const parts=path.split('/');for(const p of parts.slice(0,-1))d=await d.getDirectoryHandle(p);const f=await(await d.getFileHandle(parts.at(-1))).getFile();return f}catch(e){return null}}
 async function bkdFile(key){const h={'content-type':'application/json'};const {data:{session}}=await sb.auth.getSession();if(session)h.authorization='Bearer '+session.access_token;const r=await fetch('/api/backup/file',{method:'POST',headers:h,body:JSON.stringify({file:key}),cache:'no-store'});if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(m||('서버 응답 오류 ('+r.status+')'))}return r.blob()}
 function bkdMsg(t){bkdMsgTxt=t;const el=$('bkDirInfo');if(el)el.innerHTML=t}
+// v246: 사진·서류 폴더를 직원 id 대신 「회사_이름」으로 (같은 회사·이름이 둘이면 뒤에 id 앞 4자리)
+function bkdEmpDirs(tabs){const emp=(tabs.find(t=>t.tbl==='sewon_employees')||{rows:[]}).rows,cnt={},m={};
+  const nm=d=>(String(d.site||'').trim()||'회사없음')+'_'+(String(d.name||'').trim()||'이름없음');
+  for(const r of emp){const d=r.data||{};if(d.id)cnt[nm(d)]=(cnt[nm(d)]||0)+1}
+  for(const r of emp){const d=r.data||{};if(!d.id)continue;let v=nm(d);if(cnt[v]>1)v+='_'+String(d.id).slice(0,4);m[String(d.id)]=v.replace(/[<>:"\\/|?*]/g,'_').replace(/[. ]+$/,'')}
+  return m}
 async function bkdSave(dir,why){if(bkdBusy)return;bkdBusy=true;const say=t=>bkdMsg(`<b>PC 저장 중</b> ${esc(t)}`);
   try{const {buf,st,tabs}=await bkBuild(t=>say(t?'받는 중… '+bkName(t):'엑셀 만드는 중…'));
     say('엑셀 저장 중…');await bkdWrite(dir,'ERP백업_최신.xlsx',new Blob([buf]));
     const raw={backup_at:((st.runs||[])[0]||{}).finished_at||'',saved_at:new Date().toISOString(),tables:Object.fromEntries(tabs.map(t=>[t.tbl,t.rows]))};
     await bkdWrite(dir,'ERP백업_최신.json',new Blob([JSON.stringify(raw)],{type:'application/json'}));
     let idx={};const f=await bkdRead(dir,'사진·서류/_받은목록.json');if(f){try{idx=JSON.parse(await f.text())||{}}catch(e){}}
-    const files=(tabs.find(t=>t.tbl==='파일목록')||{rows:[]}).rows.filter(r=>!r.deleted_at);let nNew=0,nSame=0,nBad=0,i=0;
+    const ed=bkdEmpDirs(tabs);const files=(tabs.find(t=>t.tbl==='파일목록')||{rows:[]}).rows.filter(r=>!r.deleted_at);let nNew=0,nSame=0,nBad=0,i=0;
     for(const r of files){i++;const d=r.data||{},b=String(d['보관함']||''),n=String(d['파일']||'');if(!b||!n||n.endsWith('/')||/\.emptyFolderPlaceholder$/.test(n))continue;
-      const key=b+'/'+n,stamp=String(d.updated_at||'')+'|'+String(d['크기']||''),path='사진·서류/'+(BKD_BN[b]||b)+'/'+n.split('/').map(x=>x.replace(/[<>:"\\|?*]/g,'_')).join('/');
+      const key=b+'/'+n,stamp=String(d.updated_at||'')+'|'+String(d['크기']||''),path='사진·서류/'+(BKD_BN[b]||b)+'/'+n.split('/').map(x=>ed[x]||x.replace(/[<>:"\\|?*]/g,'_')).join('/');
       if(idx[key]===stamp&&await bkdRead(dir,path)){nSame++;continue}
       if(i%5===0||nNew<3)say(`사진·서류 ${i}/${files.length}`);
       try{await bkdWrite(dir,path,await bkdFile(key));idx[key]=stamp;nNew++}catch(e){nBad++;console.warn('백업 파일 못 받음',key,e)}}
