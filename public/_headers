@@ -9,3 +9,8 @@
 
 /sw.js
   Cache-Control: no-cache, no-store, must-revalidate
+
+/pcwidget-setup.cmd
+  Content-Type: application/octet-stream
+  Content-Disposition: attachment; filename="canaan-widget-setup.cmd"
+  Cache-Control: no-cache
