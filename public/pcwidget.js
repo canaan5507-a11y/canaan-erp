@@ -1,4 +1,4 @@
-// v239: 컴퓨터 바탕화면 위젯 (휴대폰 위젯 앱과 같은 서버 API 사용: /api/widget/cal·today, /api/advcheck, /api/todo/check)
+// v239·v243: 컴퓨터 바탕화면 위젯 (휴대폰 위젯 앱과 같은 서버 API 사용: /api/widget/cal·today, /api/advcheck, /api/todo/check)
 (() => {
   const $ = id => document.getElementById(id);
   const SITES = ['전체', '세원', '대한전선', '삼우1공장', '삼우2공장', '충주', '석문'];
@@ -104,7 +104,8 @@
           `</span><span class="amt">${won(a.a)}</span></div>`);
       }
       const todo = o.todo || [];
-      if (todo.length || o.todoErr) L.push('<div class="sec">📝 체크리스트</div>');
+      L.push('<div class="sec">📝 체크리스트</div>'); // v243: 비어 있어도 제목 (아래 칸에서 추가)
+      if (!todo.length && !o.todoErr) L.push('<div class="empty">아래 칸에 적으면 모두에게 보여요</div>');
       if (o.todoErr) L.push(`<div class="empty">체크리스트 준비 전 (${esc(o.todoErr)})</div>`);
       for (const x of todo) L.push(`<div class="it${x.at ? ' on' : ''}" data-k="todo" data-id="${x.id}"><span class="bx">${x.at ? '✓' : ''}</span><span class="m"><div class="nm">${esc(x.text)}</div><div class="sub">${x.at ? `✓ ${esc(x.by || '')} ${hm(x.at)}` : '확인 전' + (x.made ? ' · 적은 사람 ' + esc(x.made) : '')}</div></span></div>`);
     }
@@ -133,6 +134,15 @@
       }
       loadToday();
     } catch (err) { toast('저장 못 함: ' + err.message); loadToday(); }
+  };
+
+  // v243: 위젯에서 체크리스트 추가 (ERP 가불 탭 체크리스트와 같은 목록, 모두 공유)
+  $('ta').onsubmit = async ev => {
+    ev.preventDefault(); const i = $('tt'), v = i.value.trim(); if (!v) return;
+    i.disabled = true;
+    try { await authed('/api/todo/add', { text: v }); i.value = ''; toast('체크리스트에 추가했어요'); await loadToday(); const l = $('list'); l.scrollTop = l.scrollHeight; }
+    catch (e) { toast('추가 못 함: ' + e.message); }
+    i.disabled = false; i.focus();
   };
 
   // ---- 받기 ----
