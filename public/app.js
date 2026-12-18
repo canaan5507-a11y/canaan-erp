@@ -2362,6 +2362,7 @@ async function renderAccountsView(){
     return `<tr><td><b>${esc(a.name)}</b>${a.me?' <small>(나)</small>':''}</td><td><span class="b ${a.role==='관리자'?'bl':'gy'}">${roleLabel(a.role,a.name)}</span></td><td>${esc(a.site?a.site+'만':'전체')}</td><td>${st}</td><td>${esc(fmtDT(a.last_login_at))}</td>
     <td><div class="acc-actions"><button type="button" class="ghost" data-acc-pin="${esc(a.id)}">비밀번호 초기화</button><button type="button" class="ghost" data-acc-site="${esc(a.id)}">회사</button><button type="button" class="ghost" data-acc-role="${esc(a.id)}">권한</button>${a.me?'':`<button type="button" class="${a.active?'danger-outline':'success'}" data-acc-active="${esc(a.id)}">${a.active?'사용 중지':'다시 사용'}</button>`}</div></td></tr>`}).join('')||'<tr><td colspan="5">계정이 없습니다.</td></tr>';
   renderPhotoMove();
+  bkdShow(); // v244 PC 백업 폴더
   bkRender(); // v209 매일 백업
 }
 $('accountForm').onsubmit=async e=>{e.preventDefault();const pin=$('accPin').value;if(!/^\d{4}$/.test(pin))return accountMsg('비밀번호는 숫자 4자리입니다.',true);
@@ -5768,6 +5769,8 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
    새 줄 추가·바뀐 줄 덮어쓰기·지워진 줄은 '지워짐' 표시만. 엑셀은 백업본에서 만듦(가불·기숙사 공제는 읽기 쉬운 시트로 따로).
    PC 자동 백업: 설치 파일(.bat)이 윈도우 예약 작업(매일 10:40)을 만들어 바탕화면 「3. 근로자 급여\ERP백업」에 엑셀을 덮어씀 */
 const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계약',sewon_calendar_events:'공유달력',sewon_birthday_checks:'생일 체크',erp_pay_months:'급여 저장(가불·기숙사 원본)',erp_pay_hist:'지난 급여파일 값',erp_departments:'부서',erp_uniform_items:'피복 품목',erp_uniform_sizes:'피복 사이즈',erp_interview_db:'면접DB',erp_signatures:'서명',erp_doc_folders:'서류양식 폴더',erp_doc_forms:'서류양식',erp_accounts:'계정',erp_user_access:'계정 회사',파일목록:'사진·서류 파일목록'};
+/* v242: 직원 목록 시트 (직원정보 표를 읽기 쉬운 칸 이름으로) */
+const BK_EMP=[['site','소속'],['name','성명'],['gender','성별'],['nationality','내/외국인'],['department','부서'],['hourly_wage','시급'],['visa','비자'],['resident_no','주민번호'],['phone','전화번호'],['address','주소'],['interview_route','면접경로'],['locker_room','락커룸'],['tax_type','4대보험/3.3%'],['work_history','근무이력'],['hire_date','입사일'],['handover_date','인계일'],['termination_date','퇴사일'],['employment_status','재직상태'],['bank','은행'],['account_no','계좌번호'],['account_holder','예금주'],['notes','특이사항'],['photo_url','사진 파일'],['id_doc_path','신분증 파일']];
 const BK_ADV=[['ym','공제월'],['co','업체'],['nm','성명'],['d','지급일'],['a','가불금'],['bank','은행'],['acct','계좌번호'],['acm','계좌 메모'],['ded','구분'],['m','비고']];
 const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['who','사는 사람']];
 let bkStat=null,bkErr='',bkBusy=false;
@@ -5791,20 +5794,25 @@ function bkGbRows(payRows){const adv=[],room=[];(payRows||[]).forEach(r=>{const 
   const so=(a,b)=>String(b.ym).localeCompare(String(a.ym))||String(a.co).localeCompare(String(b.co));return{adv:adv.sort(so),room:room.sort(so)}}
 const bkCell=v=>v==null?'':typeof v==='object'?(s=>s.length>32000?s.slice(0,32000)+'…(잘림)':s)(JSON.stringify(v)):typeof v==='string'&&v.length>32000?v.slice(0,32000)+'…(잘림)':v;
 async function bkFetchAll(onStep){const st=await api('/api/backup/status',{});const out=[];for(const t of st.tables||[]){onStep&&onStep(t.tbl);out.push({tbl:t.tbl,rows:await api('/api/backup/rows',{tbl:t.tbl})})}return{st,tabs:out}}
-async function bkExcel(){const b=$('bkXlsx'),o=b.textContent;b.disabled=true;
-  try{if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 해주세요.');
-    const {st,tabs}=await bkFetchAll(t=>b.textContent=`받는 중… ${bkName(t)}`);if(!tabs.length)throw new Error('백업본이 비어 있습니다. 「지금 백업하기」를 먼저 눌러 주세요.');
-    b.textContent='엑셀 만드는 중…';const wb=new ExcelJS.Workbook();wb.creator='가나안ERP';const used=new Set();
+/* v244: 백업 엑셀 만들기 (받기·PC 폴더 저장 같이 씀) */
+async function bkBuild(onStep){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다. 인터넷 연결 후 다시 해주세요.');
+    const {st,tabs}=await bkFetchAll(onStep);if(!tabs.length)throw new Error('백업본이 비어 있습니다. 「지금 백업하기」를 먼저 눌러 주세요.');
+    onStep&&onStep(null);const wb=new ExcelJS.Workbook();wb.creator='가나안ERP';const used=new Set();
     const nm=n=>{let s=safeExcelSheetName(n).slice(0,28),k=s,i=2;while(used.has(k))k=s+'_'+i++;used.add(k);return k};
     const sheet=(name,head,rows)=>{const ws=wb.addWorksheet(nm(name),{views:[{state:'frozen',ySplit:1}]});ws.addRow(head);ws.getRow(1).font={bold:true};rows.forEach(r=>ws.addRow(r));head.forEach((h,i)=>{ws.getColumn(i+1).width=Math.min(40,Math.max(8,String(h).length*2+2))});return ws};
     const last=(st.runs||[])[0];
     sheet('요약',['표','이름','있는 줄','지워짐 표시','마지막 바뀜'],(st.tables||[]).map(t=>[t.tbl,bkName(t.tbl),+t.alive||0,+t.deleted||0,bkF(t.last_changed)])).addRow(['마지막 백업',last?bkF(last.finished_at||last.started_at):'']);
     const pay=tabs.find(t=>t.tbl==='erp_pay_months'),g=bkGbRows(pay&&pay.rows);
+    {const emp=tabs.find(t=>t.tbl==='sewon_employees'),er=(emp?emp.rows:[]).slice().sort((a,b)=>String((a.data||{}).site||'').localeCompare(String((b.data||{}).site||''))||String((a.data||{}).name||'').localeCompare(String((b.data||{}).name||''),'ko'));
+     sheet('직원 목록',[...BK_EMP.map(c=>c[1]),'백업 상태'],er.map(r=>[...BK_EMP.map(([k])=>bkCell((r.data||{})[k])),r.deleted_at?'지워짐 '+bkF(r.deleted_at):'']))}
     sheet('가불',[...BK_ADV.map(c=>c[1]),'백업 상태'],g.adv.map(x=>[...BK_ADV.map(([k])=>k==='a'?(+x[k]||x[k]||''):bkCell(x[k])),x._st]));
     sheet('기숙사 공제',[...BK_ROOM.map(c=>c[1]),'백업 상태'],g.room.map(x=>[...BK_ROOM.map(([k])=>bkCell(x[k])),x._st]));
     tabs.forEach(({tbl,rows})=>{const cols=[];const seen=new Set();rows.forEach(r=>Object.keys(r.data||{}).forEach(k=>{if(!seen.has(k)){seen.add(k);cols.push(k)}}));
       sheet(bkName(tbl),['백업 상태','처음 백업','마지막 바뀜',...cols],rows.map(r=>[r.deleted_at?'지워짐 '+bkF(r.deleted_at):'',bkF(r.first_at),bkF(r.changed_at),...cols.map(k=>bkCell((r.data||{})[k]))]))});
-    const buf=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    const buf=await wb.xlsx.writeBuffer();return{buf,st,tabs}}
+async function bkExcel(){const b=$('bkXlsx'),o=b.textContent;b.disabled=true;
+  try{const {buf}=await bkBuild(t=>b.textContent=t?`받는 중… ${bkName(t)}`:'엑셀 만드는 중…');
+    const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a=document.createElement('a');a.href=url;a.download=`가나안ERP_백업_${ymdLocal(new Date())}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
   catch(e){alert('백업 엑셀 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
 async function bkPcFile(){/* v240: 백업 폴더를 ERP에서 먼저 적음 (설치 때 폴더 창이 안 떠도 그 폴더로) */
@@ -5817,7 +5825,7 @@ async function bkPcFile(){/* v240: 백업 폴더를 ERP에서 먼저 적음 (설
   const b=$('bkPc'),o=b.textContent;b.disabled=true;b.textContent='만드는 중…';
   try{const {token}=await api('/api/backup/pc-token',{});const r=await fetch('erp-backup-pc.txt',{cache:'no-store'});if(!r.ok)throw new Error('설치 파일 틀을 못 불러왔습니다 ('+r.status+')');
     const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
-    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names).replace('__FOLDER__',()=>f);
+    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names).replace('__EMPCOLS__',BK_EMP.map(([k,v])=>`@('${k}','${v}')`).join(', ')).replace('__FOLDER__',()=>f);
     const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
     alert(`받은 ERP_backup_install.bat 을 이 컴퓨터에서 두 번 눌러 실행하세요.\n백업 폴더: ${f}\n(폴더 고르기 창이 뜨면 거기서 바꿀 수 있고, 그냥 닫으면 위 폴더에 저장합니다)\n매일 10시 40분에 그 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.`)}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
@@ -6118,4 +6126,60 @@ async function grAdd(){const R=grState.rows.filter(r=>r.on&&r.co&&r.nm);if(!R.le
   $('gbView').addEventListener('change',e=>{const t=e.target,i=+t.dataset.i;if(t.classList.contains('gr-on')){grState.rows[i].on=t.checked;grDraw();return}
     if(t.classList.contains('gr-co')){const r=grState.rows[i];r.co=t.value;r.coAuto=0;const k=grCheck([{...r,co:t.value,warn:[]}])[0];Object.assign(r,k,{coAuto:0});grDraw()}});
   $('gbView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.id==='grAdd'){grAdd();return}if(t.id==='grClear'){grState={txt:'',rows:[]};const a=$('grTxt');if(a)a.value='';grDraw()}});}
+
+/* v244: 프로그램 없이 백업 폴더 지정 (크롬·엣지 「폴더 저장」 기능). 폴더 연결은 이 브라우저(IndexedDB)에 기억.
+   ERP가 열려 있으면 하루 한 번(한국 10:40 뒤) 그 폴더에 ERP백업_최신.xlsx·.json + 사진·서류\ 바뀐 파일만 덮어씀. ERP에서 지운 파일은 안 지움 */
+const BKD_DB='erp-bk-dir',BKD_LS='erp-bk-dir-last',BKD_BN={'sewon-employee-photos':'직원사진','erp-private-docs':'계약서·신분증','erp-doc-forms':'서류양식'};
+let bkdBusy=false,bkdMsgTxt='';
+const bkdOk=()=>typeof window.showDirectoryPicker==='function';
+function bkdIdb(mode,fn){return new Promise((res,rej)=>{let q;try{q=indexedDB.open(BKD_DB,1)}catch(e){return rej(e)}q.onupgradeneeded=()=>q.result.createObjectStore('h');q.onerror=()=>rej(q.error);q.onsuccess=()=>{const db=q.result,t=db.transaction('h',mode),st=t.objectStore('h'),r=fn(st);t.oncomplete=()=>{db.close();res(r&&r.result)};t.onerror=()=>{db.close();rej(t.error)}}})}
+const bkdGet=()=>bkdIdb('readonly',st=>st.get('dir')).catch(()=>null);
+const bkdPut=h=>bkdIdb('readwrite',st=>st.put(h,'dir'));
+const bkdDel=()=>bkdIdb('readwrite',st=>st.delete('dir'));
+function bkdLast(){try{return JSON.parse(localStorage.getItem(BKD_LS)||'null')}catch(e){return null}}
+function bkdKstDay(t){return new Date((t||Date.now())+9*3600e3).toISOString().slice(0,10)}
+function bkdDue(){/* 오늘 한국 10:40이 지났고, 그 뒤로 아직 PC에 저장 안 했으면 */const l=bkdLast(),now=Date.now(),t=Date.parse(bkdKstDay(now)+'T10:40:00+09:00');return now>=t&&(!l||!(Date.parse(l.at)>=t))}
+async function bkdWrite(dir,path,data){let d=dir;const parts=path.split('/');for(const p of parts.slice(0,-1))d=await d.getDirectoryHandle(p,{create:true});const fh=await d.getFileHandle(parts.at(-1),{create:true});const w=await fh.createWritable();await w.write(data);await w.close()}
+async function bkdRead(dir,path){try{let d=dir;const parts=path.split('/');for(const p of parts.slice(0,-1))d=await d.getDirectoryHandle(p);const f=await(await d.getFileHandle(parts.at(-1))).getFile();return f}catch(e){return null}}
+async function bkdFile(key){const h={'content-type':'application/json'};const {data:{session}}=await sb.auth.getSession();if(session)h.authorization='Bearer '+session.access_token;const r=await fetch('/api/backup/file',{method:'POST',headers:h,body:JSON.stringify({file:key}),cache:'no-store'});if(!r.ok){let m='';try{m=(await r.json()).message}catch(e){}throw new Error(m||('서버 응답 오류 ('+r.status+')'))}return r.blob()}
+function bkdMsg(t){bkdMsgTxt=t;const el=$('bkDirInfo');if(el)el.innerHTML=t}
+async function bkdSave(dir,why){if(bkdBusy)return;bkdBusy=true;const say=t=>bkdMsg(`<b>PC 저장 중</b> ${esc(t)}`);
+  try{const {buf,st,tabs}=await bkBuild(t=>say(t?'받는 중… '+bkName(t):'엑셀 만드는 중…'));
+    say('엑셀 저장 중…');await bkdWrite(dir,'ERP백업_최신.xlsx',new Blob([buf]));
+    const raw={backup_at:((st.runs||[])[0]||{}).finished_at||'',saved_at:new Date().toISOString(),tables:Object.fromEntries(tabs.map(t=>[t.tbl,t.rows]))};
+    await bkdWrite(dir,'ERP백업_최신.json',new Blob([JSON.stringify(raw)],{type:'application/json'}));
+    let idx={};const f=await bkdRead(dir,'사진·서류/_받은목록.json');if(f){try{idx=JSON.parse(await f.text())||{}}catch(e){}}
+    const files=(tabs.find(t=>t.tbl==='파일목록')||{rows:[]}).rows.filter(r=>!r.deleted_at);let nNew=0,nSame=0,nBad=0,i=0;
+    for(const r of files){i++;const d=r.data||{},b=String(d['보관함']||''),n=String(d['파일']||'');if(!b||!n||n.endsWith('/')||/\.emptyFolderPlaceholder$/.test(n))continue;
+      const key=b+'/'+n,stamp=String(d.updated_at||'')+'|'+String(d['크기']||''),path='사진·서류/'+(BKD_BN[b]||b)+'/'+n.split('/').map(x=>x.replace(/[<>:"\\|?*]/g,'_')).join('/');
+      if(idx[key]===stamp&&await bkdRead(dir,path)){nSame++;continue}
+      if(i%5===0||nNew<3)say(`사진·서류 ${i}/${files.length}`);
+      try{await bkdWrite(dir,path,await bkdFile(key));idx[key]=stamp;nNew++}catch(e){nBad++;console.warn('백업 파일 못 받음',key,e)}}
+    await bkdWrite(dir,'사진·서류/_받은목록.json',new Blob([JSON.stringify(idx)],{type:'application/json'}));
+    const rows=tabs.reduce((t,x)=>t+x.rows.length,0),last={at:new Date().toISOString(),why,tables:tabs.length,rows,nNew,nSame,nBad,folder:dir.name};
+    try{localStorage.setItem(BKD_LS,JSON.stringify(last))}catch(e){}
+    bkdShow();return last}
+  catch(e){bkdMsg(`<span class="bk-bad">PC 저장 실패: ${esc(e.message||String(e))}</span>`);throw e}finally{bkdBusy=false}}
+async function bkdShow(){const el=$('bkDirInfo');if(!el)return;if(!bkdOk()){el.innerHTML='이 브라우저는 폴더 저장이 안 돼요. PC의 크롬이나 엣지에서 열어 주세요.';show($('bkDirSave'),false);return}
+  const h=await bkdGet(),l=bkdLast();show($('bkDirSave'),!!h);$('bkDirPick').textContent=h?'백업 폴더 바꾸기':'백업 폴더 지정';
+  if(!h){el.innerHTML='아직 폴더를 지정하지 않았어요. 「백업 폴더 지정」을 눌러 이 컴퓨터의 폴더를 고르세요.';return}
+  let perm='granted';try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}
+  el.innerHTML=`<b>PC 백업 폴더</b> 📁 ${esc(h.name)}${perm!=='granted'?' <em class="bk-bad">· 저장 허락 필요 (「지금 PC에 저장」을 눌러 「허용」)</em>':''}<br>`+(l?`<b>마지막 PC 저장</b> ${esc(bkF(l.at))} · 표 ${l.tables}개 ${Number(l.rows).toLocaleString()}줄 · 사진·서류 새로·바뀐 ${l.nNew}개${l.nBad?` · <span class="bk-bad">못 받음 ${l.nBad}개</span>`:''}`:'아직 PC에 저장한 적 없음')+'<br><small>이 컴퓨터에서 ERP가 열려 있으면 매일 10시 40분(그 뒤 처음 열 때)에 이 폴더에 덮어써요.</small>'}
+async function bkdPick(){if(!bkdOk())return alert('이 브라우저는 폴더 저장이 안 돼요. PC의 크롬이나 엣지에서 열어 주세요.');
+  let h;try{h=await window.showDirectoryPicker({id:'erp-backup',mode:'readwrite',startIn:'desktop'})}catch(e){if(e&&e.name==='AbortError')return;return alert('폴더를 못 골랐어요: '+e.message)}
+  try{await bkdPut(h)}catch(e){return alert('폴더를 기억하지 못했어요: '+e.message)}
+  await bkdShow();if(confirm(`「${h.name}」 폴더에 지금 바로 백업을 저장할까요?`))bkdSaveNow()}
+async function bkdSaveNow(){const h=await bkdGet();if(!h)return bkdPick();const b=$('bkDirSave'),o=b.textContent;b.disabled=true;
+  try{let p=await h.queryPermission({mode:'readwrite'});if(p!=='granted')p=await h.requestPermission({mode:'readwrite'});if(p!=='granted')throw new Error('폴더 저장을 허락하지 않았어요');
+    const l=await bkdSave(h,'손으로');alert(`PC 백업 폴더 「${h.name}」에 저장했어요.\n표 ${l.tables}개 · 사진·서류 새로·바뀐 ${l.nNew}개${l.nBad?` · 못 받음 ${l.nBad}개`:''}`)}
+  catch(e){if(!/저장 실패/.test(bkdMsgTxt))alert('PC 저장 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
+async function bkdAuto(){try{if(!bkdOk()||bkdBusy||myAccount?.role!=='관리자'||!bkdDue())return;const h=await bkdGet();if(!h)return;
+  if((await h.queryPermission({mode:'readwrite'}))!=='granted'){bkdNag(h);return}
+  await bkdSave(h,'자동')}catch(e){console.warn('PC 자동 백업 실패',e)}}
+function bkdNag(h){if($('bkdNag'))return;const d=document.createElement('div');d.id='bkdNag';d.className='bkd-nag';
+  d.innerHTML=`<span>오늘 PC 백업을 아직 못 했어요 (폴더 「${esc(h.name)}」 저장 허락 필요)</span><button type="button" class="primary sm">지금 저장</button><button type="button" class="ghost sm" aria-label="닫기">✕</button>`;
+  d.querySelector('.primary').onclick=async()=>{d.remove();try{let p=await h.requestPermission({mode:'readwrite'});if(p==='granted')await bkdSave(h,'자동')}catch(e){alert('PC 저장 실패: '+e.message)}};
+  d.querySelector('.ghost').onclick=()=>d.remove();document.body.appendChild(d)}
+if($('bkDirPick')){$('bkDirPick').onclick=bkdPick;$('bkDirSave').onclick=bkdSaveNow}
+setTimeout(bkdAuto,15000);setInterval(bkdAuto,5*60*1000);
 })();
