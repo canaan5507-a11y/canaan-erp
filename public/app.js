@@ -5781,9 +5781,9 @@ async function bkRender(){const box=$('bkBox');if(!box)return;if(myAccount?.role
   const runs=bkStat.runs||[],last=runs[0],tb=bkStat.tables||[],alive=tb.reduce((s,x)=>s+(+x.alive||0),0),gone=tb.reduce((s,x)=>s+(+x.deleted||0),0);
   const cronOk=bkStat.cron&&bkStat.cron.active!==false;
   el.innerHTML=`<div class="bk-sum"><span><b>마지막 백업</b> ${last?esc(bkT(last.finished_at||last.started_at))+' · '+esc(last.by_who||''):'아직 없음'}</span><span><b>다음 자동 백업</b> ${cronOk?esc(bkT(bkNext().toISOString())):'<em class="bk-bad">꺼져 있음</em>'}</span><span><b>백업된 것</b> 표 ${tb.length}개 · ${alive.toLocaleString()}줄${gone?` · 지워짐 표시 ${gone.toLocaleString()}줄`:''}</span></div>
-  ${runs.length?`<table class="bk-runs"><thead><tr><th>백업 시각</th><th>누가</th><th>새로</th><th>바뀜</th><th>지워짐</th></tr></thead><tbody>${runs.slice(0,7).map(r=>`<tr><td>${esc(bkT(r.finished_at||r.started_at))}${r.finished_at?'':' <em class="bk-bad">미완료</em>'}</td><td>${esc(r.by_who||'')}</td><td>${r.added??''}</td><td>${r.changed??''}</td><td>${r.deleted??''}</td></tr>`).join('')}</tbody></table>`:''}`}
+  ${runs.length?`<table class="bk-runs"><thead><tr><th>백업 시각</th><th>이름</th><th>신규</th><th>바뀜</th><th>지워짐</th></tr></thead><tbody>${runs.slice(0,7).map(r=>`<tr><td>${esc(bkT(r.finished_at||r.started_at))}${r.finished_at?'':' <em class="bk-bad">미완료</em>'}</td><td>${esc(r.by_who||'')}</td><td>${r.added??''}</td><td>${r.changed??''}</td><td>${r.deleted??''}</td></tr>`).join('')}</tbody></table>`:''}`}
 async function bkRunNow(){if(bkBusy)return;bkBusy=true;const b=$('bkNow'),o=b.textContent;b.disabled=true;b.textContent='백업 중…';
-  try{const r=await api('/api/backup/run',{});await bkLoad();bkRender();alert(`백업했습니다. 새로 ${r['추가']}줄 · 바뀜 ${r['바뀜']}줄 · 지워짐 ${r['지워짐']}줄`)}catch(e){alert('백업 실패: '+e.message)}finally{bkBusy=false;b.disabled=false;b.textContent=o}}
+  try{const r=await api('/api/backup/run',{});await bkLoad();bkRender();alert(`백업했습니다. 신규 ${r['추가']}줄 · 바뀜 ${r['바뀜']}줄 · 지워짐 ${r['지워짐']}줄`)}catch(e){alert('백업 실패: '+e.message)}finally{bkBusy=false;b.disabled=false;b.textContent=o}}
 /* 백업 줄 → 가불·기숙사 공제 읽기 쉬운 줄 */
 function bkGbRows(payRows){const adv=[],room=[];(payRows||[]).forEach(r=>{const d=r.data||{},site=String(d.site||'');if(!site.startsWith('공제·'))return;const co=site.slice(3),ym=d.ym||'',st=r.deleted_at?'지워짐 '+bkT(r.deleted_at):'',dd=d.data||{};
   (dd.adv||[]).forEach(x=>adv.push({...x,ym,co,ded:x.ded?'공제':'',_st:st}));
@@ -5807,12 +5807,19 @@ async function bkExcel(){const b=$('bkXlsx'),o=b.textContent;b.disabled=true;
     const buf=await wb.xlsx.writeBuffer();const url=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     const a=document.createElement('a');a.href=url;a.download=`가나안ERP_백업_${ymdLocal(new Date())}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500)}
   catch(e){alert('백업 엑셀 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
-async function bkPcFile(){const b=$('bkPc'),o=b.textContent;b.disabled=true;b.textContent='만드는 중…';
+async function bkPcFile(){/* v240: 백업 폴더를 ERP에서 먼저 적음 (설치 때 폴더 창이 안 떠도 그 폴더로) */
+  const KEY='erp-bk-folder';let last='';try{last=localStorage.getItem(KEY)||''}catch(e){}
+  const dir=prompt('백업 엑셀을 저장할 컴퓨터 폴더를 적어 주세요.\n(파일 탐색기 위쪽 주소줄을 복사해서 붙여 넣으면 됩니다)\n예: 바탕화면\\3. 근로자 급여\\ERP백업   또는   D:\\ERP백업',last||'바탕화면\\3. 근로자 급여\\ERP백업');
+  if(dir==null)return;const f=dir.trim().replace(/^"+|"+$/g,'');if(!f){alert('폴더를 적어 주세요.');return}
+  if(!/^바탕화면/.test(f)&&!/^[A-Za-z]:[\\/]/.test(f)&&!/^\\\\/.test(f)){alert('폴더는 「바탕화면\\…」 이나 「C:\\…」처럼 적어 주세요.');return}
+  if(/['\r\n]/.test(f)){alert('폴더 이름에 작은따옴표(\')는 쓸 수 없어요.');return}
+  try{localStorage.setItem(KEY,f)}catch(e){}
+  const b=$('bkPc'),o=b.textContent;b.disabled=true;b.textContent='만드는 중…';
   try{const {token}=await api('/api/backup/pc-token',{});const r=await fetch('erp-backup-pc.txt',{cache:'no-store'});if(!r.ok)throw new Error('설치 파일 틀을 못 불러왔습니다 ('+r.status+')');
     const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
-    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names);
+    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names).replace('__FOLDER__',()=>f);
     const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
-    alert('받은 ERP_backup_install.bat 을 새 PC에서 두 번 눌러 실행하세요.\n실행하면 백업 폴더를 고르는 창이 뜹니다. 고른 폴더에 매일 10시 40분 엑셀을 덮어씁니다.\n(폴더를 바꾸려면 이 파일을 다시 실행)\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.')}
+    alert(`받은 ERP_backup_install.bat 을 이 컴퓨터에서 두 번 눌러 실행하세요.\n백업 폴더: ${f}\n(폴더 고르기 창이 뜨면 거기서 바꿀 수 있고, 그냥 닫으면 위 폴더에 저장합니다)\n매일 10시 40분에 그 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.`)}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
 if($('bkNow')){$('bkNow').onclick=bkRunNow;$('bkXlsx').onclick=bkExcel;$('bkPc').onclick=bkPcFile}
 // ===== v216: 서류 체크에서 직원을 골라 작성한 근로계약서·기숙사 계약서 사진을 문자로 보내기 (무료: 휴대폰 문자앱/공유 창을 한 명씩 열어 줌) =====
