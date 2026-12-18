@@ -5768,6 +5768,8 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
    새 줄 추가·바뀐 줄 덮어쓰기·지워진 줄은 '지워짐' 표시만. 엑셀은 백업본에서 만듦(가불·기숙사 공제는 읽기 쉬운 시트로 따로).
    PC 자동 백업: 설치 파일(.bat)이 윈도우 예약 작업(매일 10:40)을 만들어 바탕화면 「3. 근로자 급여\ERP백업」에 엑셀을 덮어씀 */
 const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계약',sewon_calendar_events:'공유달력',sewon_birthday_checks:'생일 체크',erp_pay_months:'급여 저장(가불·기숙사 원본)',erp_pay_hist:'지난 급여파일 값',erp_departments:'부서',erp_uniform_items:'피복 품목',erp_uniform_sizes:'피복 사이즈',erp_interview_db:'면접DB',erp_signatures:'서명',erp_doc_folders:'서류양식 폴더',erp_doc_forms:'서류양식',erp_accounts:'계정',erp_user_access:'계정 회사',파일목록:'사진·서류 파일목록'};
+/* v242: 직원 목록 시트 (직원정보 표를 읽기 쉬운 칸 이름으로) */
+const BK_EMP=[['site','소속'],['name','성명'],['gender','성별'],['nationality','내/외국인'],['department','부서'],['hourly_wage','시급'],['visa','비자'],['resident_no','주민번호'],['phone','전화번호'],['address','주소'],['interview_route','면접경로'],['locker_room','락커룸'],['tax_type','4대보험/3.3%'],['work_history','근무이력'],['hire_date','입사일'],['handover_date','인계일'],['termination_date','퇴사일'],['employment_status','재직상태'],['bank','은행'],['account_no','계좌번호'],['account_holder','예금주'],['notes','특이사항'],['photo_url','사진 파일'],['id_doc_path','신분증 파일']];
 const BK_ADV=[['ym','공제월'],['co','업체'],['nm','성명'],['d','지급일'],['a','가불금'],['bank','은행'],['acct','계좌번호'],['acm','계좌 메모'],['ded','구분'],['m','비고']];
 const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['who','사는 사람']];
 let bkStat=null,bkErr='',bkBusy=false;
@@ -5800,6 +5802,8 @@ async function bkExcel(){const b=$('bkXlsx'),o=b.textContent;b.disabled=true;
     const last=(st.runs||[])[0];
     sheet('요약',['표','이름','있는 줄','지워짐 표시','마지막 바뀜'],(st.tables||[]).map(t=>[t.tbl,bkName(t.tbl),+t.alive||0,+t.deleted||0,bkF(t.last_changed)])).addRow(['마지막 백업',last?bkF(last.finished_at||last.started_at):'']);
     const pay=tabs.find(t=>t.tbl==='erp_pay_months'),g=bkGbRows(pay&&pay.rows);
+    {const emp=tabs.find(t=>t.tbl==='sewon_employees'),er=(emp?emp.rows:[]).slice().sort((a,b)=>String((a.data||{}).site||'').localeCompare(String((b.data||{}).site||''))||String((a.data||{}).name||'').localeCompare(String((b.data||{}).name||''),'ko'));
+     sheet('직원 목록',[...BK_EMP.map(c=>c[1]),'백업 상태'],er.map(r=>[...BK_EMP.map(([k])=>bkCell((r.data||{})[k])),r.deleted_at?'지워짐 '+bkF(r.deleted_at):'']))}
     sheet('가불',[...BK_ADV.map(c=>c[1]),'백업 상태'],g.adv.map(x=>[...BK_ADV.map(([k])=>k==='a'?(+x[k]||x[k]||''):bkCell(x[k])),x._st]));
     sheet('기숙사 공제',[...BK_ROOM.map(c=>c[1]),'백업 상태'],g.room.map(x=>[...BK_ROOM.map(([k])=>bkCell(x[k])),x._st]));
     tabs.forEach(({tbl,rows})=>{const cols=[];const seen=new Set();rows.forEach(r=>Object.keys(r.data||{}).forEach(k=>{if(!seen.has(k)){seen.add(k);cols.push(k)}}));
@@ -5817,7 +5821,7 @@ async function bkPcFile(){/* v240: 백업 폴더를 ERP에서 먼저 적음 (설
   const b=$('bkPc'),o=b.textContent;b.disabled=true;b.textContent='만드는 중…';
   try{const {token}=await api('/api/backup/pc-token',{});const r=await fetch('erp-backup-pc.txt',{cache:'no-store'});if(!r.ok)throw new Error('설치 파일 틀을 못 불러왔습니다 ('+r.status+')');
     const names=Object.entries(BK_NAMES).map(([k,v])=>`  '${k}' = '${v.replace(/'/g,"''")}'`).join('\r\n');
-    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names).replace('__FOLDER__',()=>f);
+    const txt=(await r.text()).replace(/\r?\n/g,'\r\n').replace('__URL__',location.origin+'/api/backup/pc').replace('__TOKEN__',token).replace('__NAMES__',names).replace('__EMPCOLS__',BK_EMP.map(([k,v])=>`@('${k}','${v}')`).join(', ')).replace('__FOLDER__',()=>f);
     const url=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=url;a.download='ERP_backup_install.bat';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
     alert(`받은 ERP_backup_install.bat 을 이 컴퓨터에서 두 번 눌러 실행하세요.\n백업 폴더: ${f}\n(폴더 고르기 창이 뜨면 거기서 바꿀 수 있고, 그냥 닫으면 위 폴더에 저장합니다)\n매일 10시 40분에 그 폴더에 엑셀을 덮어씁니다.\n\n이 파일에는 백업 열쇠가 들어 있으니 다른 사람에게 보내지 마세요.`)}
   catch(e){alert('설치 파일 만들기 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}

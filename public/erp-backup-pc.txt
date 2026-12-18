@@ -6,7 +6,7 @@ echo.
 pause
 exit /b
 #PS-START
-# ── 가나안ERP 매일 백업: PC 설치 (v240) ──
+# ── 가나안ERP 매일 백업: PC 설치 (v242) ──
 # 이 파일을 두 번 누르면: 윈도우 예약 작업 「CanaanERP 매일 백업」(매일 10:40, 놓치면 PC 켤 때)을 만들고, 바로 한 번 백업합니다.
 # 백업 위치: ERP에서 적은 폴더 (폴더 고르기 창에서 바꿀 수 있음, 바꾸려면 이 파일을 다시 받아 실행)
 # 지우기: 작업 스케줄러에서 「CanaanERP 매일 백업」 삭제
@@ -61,6 +61,7 @@ return
 #   ERP백업_최신.xlsx : 사람이 보는 엑셀 (요약·가불·기숙사 공제·표마다 한 시트)
 #   ERP백업_최신.json : 원본 그대로 (되살릴 때 씀)
 #   백업기록.txt      : 언제 받았는지
+#   사진·서류\        : 직원사진·계약서·신분증·서류양식 파일 (새로·바뀐 것만 받아 덮어씀)
 # 이 파일에는 백업 열쇠가 들어 있습니다. 다른 사람에게 보내지 마세요.
 $ErrorActionPreference = 'Stop'
 $Api = '__URL__'
@@ -285,6 +286,21 @@ try {
       }
     }
   }
+  # v242: 직원 목록 (읽기 쉬운 칸 이름, 소속·성명 순)
+  $empCols = @(__EMPCOLS__)
+  $emp = New-Object System.Collections.ArrayList
+  $h = New-Object System.Collections.ArrayList; foreach ($c in $empCols) { [void]$h.Add($c[1]) }; [void]$h.Add('백업 상태'); [void]$emp.Add($h.ToArray())
+  if ($data.ContainsKey('sewon_employees')) {
+    $sorted = @($data['sewon_employees'] | Sort-Object { [string](Get-Val (Get-Val $_ 'data') 'site') }, { [string](Get-Val (Get-Val $_ 'data') 'name') })
+    foreach ($r in $sorted) {
+      $d = Get-Val $r 'data'
+      $line = New-Object System.Collections.ArrayList
+      foreach ($c in $empCols) { [void]$line.Add((Cell (Get-Val $d $c[0]))) }
+      $stt = ''; if ($null -ne (Get-Val $r 'deleted_at')) { $stt = '지워짐 ' + (Fmt-Time (Get-Val $r 'deleted_at')) }
+      [void]$line.Add($stt); [void]$emp.Add($line.ToArray())
+    }
+  }
+  Add-Sheet '직원 목록' $emp
   Add-Sheet '가불' $adv
   Add-Sheet '기숙사 공제' $room
 
@@ -312,6 +328,43 @@ try {
   $tmpX = Join-Path $dir ('~작업중_' + [guid]::NewGuid().ToString('N') + '.xlsx')
   Write-Xlsx $tmpX $sheets
   $dest = Save-Over $tmpX 'ERP백업_최신' '.xlsx'
+  # v242: 사진·서류 파일 자체도 받기 — 새로 생기거나 바뀐 파일만 받아 덮어씀. ERP에서 지워진 파일은 PC에서 지우지 않음
+  $fdir = Join-Path $dir '사진·서류'
+  New-Item -ItemType Directory -Force -Path $fdir | Out-Null
+  $idxPath = Join-Path $fdir '_받은목록.json'
+  $idx = @{}
+  if (Test-Path -LiteralPath $idxPath) { try { $o = $js.DeserializeObject([IO.File]::ReadAllText($idxPath, [Text.Encoding]::UTF8)); if ($o -is [System.Collections.IDictionary]) { foreach ($k in $o.Keys) { $idx[[string]$k] = [string]$o[$k] } } } catch { } }
+  $bnames = @{ 'sewon-employee-photos' = '직원사진'; 'erp-private-docs' = '계약서·신분증'; 'erp-doc-forms' = '서류양식' }
+  $fNew = 0; $fSame = 0; $fBad = 0
+  if ($data.ContainsKey('파일목록')) {
+    foreach ($r in $data['파일목록']) {
+      if ($null -ne (Get-Val $r 'deleted_at')) { continue }
+      $d = Get-Val $r 'data'
+      $b = [string](Get-Val $d '보관함'); $n = [string](Get-Val $d '파일')
+      if (-not $b -or -not $n -or $n.EndsWith('/') -or $n -like '*.emptyFolderPlaceholder') { continue }
+      $key = $b + '/' + $n
+      $stamp = [string](Get-Val $d 'updated_at') + '|' + [string](Get-Val $d '크기')
+      $bdir = $b; if ($bnames.ContainsKey($b)) { $bdir = $bnames[$b] }
+      $safe = ($n -split '/' | ForEach-Object { $_ -replace '[<>:"\|?*]', '_' }) -join '\'
+      $dest = Join-Path (Join-Path $fdir $bdir) $safe
+      if ($idx.ContainsKey($key) -and $idx[$key] -eq $stamp -and (Test-Path -LiteralPath $dest)) { $fSame++; continue }
+      try {
+        New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+        $tmpF = $dest + '.~받는중'
+        $wc = New-Object Net.WebClient
+        $wc.DownloadFile($Api + '?token=' + $Token + '&file=' + [Uri]::EscapeDataString($key), $tmpF)
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+        Move-Item -LiteralPath $tmpF -Destination $dest
+        $idx[$key] = $stamp; $fNew++
+      } catch {
+        $fBad++
+        if (Test-Path -LiteralPath ($dest + '.~받는중')) { Remove-Item -LiteralPath ($dest + '.~받는중') -Force -ErrorAction SilentlyContinue }
+        if ($fBad -le 5) { Write-Log ('파일 못 받음: ' + $key + ' (' + $_.Exception.Message + ')') }
+      }
+    }
+  }
+  [IO.File]::WriteAllText($idxPath, $js.Serialize($idx), (New-Object Text.UTF8Encoding($false)))
+  Write-Log ('사진·서류: 새로·바뀐 파일 ' + $fNew + '개 받음, 그대로 ' + $fSame + '개' + $(if ($fBad) { ', 못 받음 ' + $fBad + '개' } else { '' }))
   Write-Log ('완료: 표 ' + $tables.Count + '개, ' + $total + '줄 (ERP 백업 ' + $lastRun + ') → ' + (Split-Path $dest -Leaf))
 } catch {
   Write-Log ('실패: ' + $_.Exception.Message)

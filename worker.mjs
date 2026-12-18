@@ -445,6 +445,16 @@ export async function handleApi(req, env, path) {
   if (path === '/api/backup/pc' && req.method === 'GET') {
     const u = new URL(req.url), tok = u.searchParams.get('token') || '';
     if (!(await sameText(tok, await backupToken(env)))) throw new ApiError('백업 열쇠가 맞지 않습니다.', 403);
+    // v242: 사진·서류 파일 자체 받기 (보관함/파일경로). 읽기만
+    const file = u.searchParams.get('file');
+    if (file) {
+      const i = file.indexOf('/'), bucket = file.slice(0, i), name = file.slice(i + 1);
+      if (i < 1 || !name || !/^[a-z0-9._-]+$/.test(bucket) || name.split('/').some(x => !x || x === '..' || x === '.')) throw new ApiError('파일 이름이 잘못되었습니다.', 400);
+      const key = env.SUPABASE_SERVICE_KEY;
+      const r = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/' + bucket + '/' + name.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: key, authorization: 'Bearer ' + key } });
+      if (!r.ok) throw new ApiError('파일을 못 받았습니다 (' + r.status + ')', r.status === 404 || r.status === 400 ? 404 : 502);
+      return new Response(r.body, { status: 200, headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' } });
+    }
     const tbl = u.searchParams.get('tbl');
     return tbl ? rpcRaw(env, 'erp_backup_rows', { p_tbl: tbl }) : rpcRaw(env, 'erp_backup_status', {});
   }
