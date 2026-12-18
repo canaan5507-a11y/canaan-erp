@@ -58,6 +58,14 @@ async function rpcRaw(env, fn, args) {
   }
   return new Response(r.body, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 }
+async function storageFile(env, file) {
+  const i = file.indexOf('/'), bucket = file.slice(0, i), name = file.slice(i + 1);
+  if (i < 1 || !name || !/^[a-z0-9._-]+$/.test(bucket) || name.split('/').some(x => !x || x === '..' || x === '.')) throw new ApiError('파일 이름이 잘못되었습니다.', 400);
+  const key = env.SUPABASE_SERVICE_KEY;
+  const r = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/' + bucket + '/' + name.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: key, authorization: 'Bearer ' + key } });
+  if (!r.ok) throw new ApiError('파일을 못 받았습니다 (' + r.status + ')', r.status === 404 || r.status === 400 ? 404 : 502);
+  return new Response(r.body, { status: 200, headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' } });
+}
 async function backupToken(env) {
   if (!env.PIN_SECRET || env.PIN_SECRET.length < 16) throw new ApiError('서버 설정(PIN_SECRET)을 확인해주세요.', 503);
   const key = await crypto.subtle.importKey('raw', enc.encode(env.PIN_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -447,14 +455,7 @@ export async function handleApi(req, env, path) {
     if (!(await sameText(tok, await backupToken(env)))) throw new ApiError('백업 열쇠가 맞지 않습니다.', 403);
     // v242: 사진·서류 파일 자체 받기 (보관함/파일경로). 읽기만
     const file = u.searchParams.get('file');
-    if (file) {
-      const i = file.indexOf('/'), bucket = file.slice(0, i), name = file.slice(i + 1);
-      if (i < 1 || !name || !/^[a-z0-9._-]+$/.test(bucket) || name.split('/').some(x => !x || x === '..' || x === '.')) throw new ApiError('파일 이름이 잘못되었습니다.', 400);
-      const key = env.SUPABASE_SERVICE_KEY;
-      const r = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/storage/v1/object/' + bucket + '/' + name.split('/').map(encodeURIComponent).join('/'), { headers: { apikey: key, authorization: 'Bearer ' + key } });
-      if (!r.ok) throw new ApiError('파일을 못 받았습니다 (' + r.status + ')', r.status === 404 || r.status === 400 ? 404 : 502);
-      return new Response(r.body, { status: 200, headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' } });
-    }
+    if (file) return storageFile(env, file);
     const tbl = u.searchParams.get('tbl');
     return tbl ? rpcRaw(env, 'erp_backup_rows', { p_tbl: tbl }) : rpcRaw(env, 'erp_backup_status', {});
   }
@@ -496,6 +497,7 @@ export async function handleApi(req, env, path) {
   if (path === '/api/backup/status') return rpcRaw(env, 'erp_backup_status', {});
   if (path === '/api/backup/rows') return rpcRaw(env, 'erp_backup_rows', { p_tbl: String(b.tbl || '') });
   if (path === '/api/backup/run') return rpcRaw(env, 'erp_backup_run_now', { p_by: me.name || '관리자' });
+  if (path === '/api/backup/file') return storageFile(env, String(b.file || '')); // v244: ERP 화면에서 백업 폴더로 저장할 때
   if (path === '/api/backup/pc-token') return json({ token: await backupToken(env) });
   if (path === '/api/accounts') return json(await createAccount(env, { name: b.name, pin: b.pin, role: b.role, site: b.site || null, createdBy: me.id }));
 
