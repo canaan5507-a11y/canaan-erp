@@ -146,13 +146,22 @@ function previousRecontractStartForEmployee(e,currentStartKey){
   return fallback&&fallback>=hireKey?fallback:hireKey;
 }
 
-// 입사 1년 미만 월차: 입사일 기준 한 달(예 10/15~11/14)을 결근 없이 다녔을 때만 1개. 공유달력 '결근'만 보고(토·일 제외) 지각·조퇴·연차는 출근으로 봄 (사용자 12-22)
+// 입사 1년 미만 월차: 입사일 기준 한 달(예 10/15~11/14)에 공유달력 '결근'이 있으면 그 달은 안 생김. 지각·조퇴·연차는 출근으로 봄 (사용자 12-22)
+// 직원을 안 고르고 제목에 이름만 적은 예전 결근은 같은 회사에서 이름이 한 명뿐일 때 그 사람 것으로 봄
+function absenceEventEmployeeIds(ev){
+  if(ev.employee_id)return [String(ev.employee_id)];
+  const title=String(ev.title||'').replace(/\s/g,''),nameOf=x=>String(x.name||'').replace(/\s/g,'');
+  const hit=employees.filter(x=>nameOf(x).length>1&&title.includes(nameOf(x))&&(!ev.site||ev.site==='전체'||siteOf(x)===ev.site));
+  return hit.filter(x=>!hit.some(y=>y!==x&&nameOf(y).includes(nameOf(x)))).map(x=>String(x.id));
+}
 function absenceDaysForEmployee(employeeId){
   const days=new Set();if(!employeeId)return days;
   calendarEvents.forEach(ev=>{
-    if(ev.event_type!=='결근'||String(ev.employee_id||'')!==String(employeeId)||!ev.start_date)return;
+    if(ev.event_type!=='결근'||!ev.start_date||!absenceEventEmployeeIds(ev).includes(String(employeeId)))return;
     const a=parseDate(ev.start_date),b=parseDate(ev.end_date||ev.start_date);if(!a||!b)return;
-    for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1))if(d.getDay()%6!==0)days.add(localDateKey(d));
+    const all=[];for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1))all.push([localDateKey(d),d.getDay()%6===0]);
+    const week=all.filter(x=>!x[1]); // 여러 날 결근 사이에 낀 토·일은 빼고, 토·일에만 적은 결근은 그대로 셈
+    (week.length?week:all).forEach(x=>days.add(x[0]));
   });
   return days;
 }
