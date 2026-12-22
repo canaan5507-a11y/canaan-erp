@@ -392,6 +392,7 @@ function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput
   if(autoSetSettlement&&info.nextSettlement)$('annualLeaveSettlementDate').value=info.nextSettlement;
 
   if(!e.hire_date){
+    showMissedLeave({});
     $('annualLeaveNote').textContent='입사일을 입력하면 자동 계산됩니다.';
     $('annualLeaveAllowanceNote').textContent='1일 8시간 · 연차 발생연도 최저시급 기준';
     return;
@@ -399,12 +400,18 @@ function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput
 
   const edited=Math.abs(Number(info.granted)-Number(base.autoGranted))>0.001?' · 발생일수 수동수정 적용':'';
   const extraNote=eligible?` · 이월 ${formatLeaveDays(info.carryover)}`:'';
-  $('annualLeaveNote').textContent=`현재 연차기간 ${info.periodStart||'-'} ~ ${info.periodEnd||'-'} · ${info.periodBasis==='재계약시작일'?'재계약시작일 기준':'입사일 기준'} · 다음 정산 ${info.nextSettlement||'-'}${edited}${extraNote}${missedLeaveText(base)}`;
+  $('annualLeaveNote').textContent=`현재 연차기간 ${info.periodStart||'-'} ~ ${info.periodEnd||'-'} · ${info.periodBasis==='재계약시작일'?'재계약시작일 기준':'입사일 기준'} · 다음 정산 ${info.nextSettlement||'-'}${edited}${extraNote}`;
+  showMissedLeave(base);
   $('annualLeaveAllowanceNote').textContent=`${allowanceBreakdownText(info)} = ${info.allowance.missingYears.length?'계산불가':formatWon(info.allowance.amount)} · 이월 연차는 직전 정산기간 발생분 기준`;
 }
 function missedLeaveText(base){
   const md=k=>`${Number(k.slice(5,7))}/${Number(k.slice(8,10))}`;
-  return (base.missed||[]).length?` · 결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${md(x.from)}부터 한 달(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
+  return (base.missed||[]).length?`결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${md(x.from)}부터 한 달(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
+}
+function showMissedLeave(base){ // 설명 글은 화면에서 숨겨져 있어서, 빠진 연차가 있을 때만 숫자 칸 아래에 한 줄로 보여 줌
+  let el=$('annualLeaveMissed');
+  if(!el){el=document.createElement('p');el.id='annualLeaveMissed';el.className='annual-leave-missed';$('annualLeaveRemaining').parentElement.parentElement.after(el)}
+  el.textContent=missedLeaveText(base);show(el,!!el.textContent);
 }
 function autoGenerateAnnualLeave(){
   if(!$('hireDate').value){alert('입사일을 먼저 입력해주세요.');$('hireDate').focus();return}

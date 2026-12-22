@@ -2303,3 +2303,5 @@ body.site-locked .iv-nav{display:none!important}
 .bk-dir{margin-top:12px;padding:10px 12px;border-radius:10px;background:#f0f9ff;border:1px solid #bae6fd;font-size:13.5px;line-height:1.7;color:#334155}.bk-dir b{color:#111827;margin-right:4px}.bk-dir small{color:#64748b}
 .bk-old{font-size:12.5px;color:#64748b}
 .bkd-nag{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #f59e0b;border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px #0002;font-size:13.5px;max-width:calc(100vw - 32px);flex-wrap:wrap}
+
+#modal .annual-leave-missed{grid-column:1/-1;width:100%;max-width:none;margin:10px 0 0;color:#b91c1c;font-size:13px;font-weight:600}
