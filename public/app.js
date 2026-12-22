@@ -146,7 +146,7 @@ function previousRecontractStartForEmployee(e,currentStartKey){
   return fallback&&fallback>=hireKey?fallback:hireKey;
 }
 
-// 입사 1년 미만 월차: 입사일 기준 한 달(예 10/15~11/14)을 결근 없이 다녔을 때만 1개. 공유달력 '결근'만 보고(토·일 제외) 지각·조퇴·연차는 출근으로 봄 (사용자 12-22)
+// 입사 1년 미만 월차: 달력 한 달(1일~말일)을 결근 없이 다녔을 때만 다음 달 1일에 1개. 달 중간 입사면 입사한 달은 빼고 다음 달부터 셈(예 7/15 입사 → 8월 만근 → 9/1에 1개), 1일 입사면 그 달부터. 공유달력 '결근'만 보고(토·일 제외) 지각·조퇴·연차는 출근으로 봄 (사용자 12-22)
 function absenceDaysForEmployee(employeeId){
   const days=new Set();if(!employeeId)return days;
   calendarEvents.forEach(ev=>{
@@ -158,8 +158,9 @@ function absenceDaysForEmployee(employeeId){
 }
 function monthlyLeaveAccruals(e,hireKey,untilKey){
   const absent=[...absenceDaysForEmployee(e?.id)].sort(),earned=[],missed=[];
+  const first=hireKey.slice(8)==='01'?hireKey:addMonthsISO(hireKey.slice(0,8)+'01',1);
   for(let m=1;m<=11;m++){
-    const date=addMonthsISO(hireKey,m),from=addMonthsISO(hireKey,m-1);
+    const date=addMonthsISO(first,m),from=addMonthsISO(first,m-1);
     if(!date||date>untilKey)break;
     const days=absent.filter(d=>d>=from&&d<date);
     if(days.length)missed.push({from,date,days});else earned.push(date);
@@ -406,7 +407,7 @@ function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput
 }
 function missedLeaveText(base){
   const md=k=>`${Number(k.slice(5,7))}/${Number(k.slice(8,10))}`;
-  return (base.missed||[]).length?`결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${md(x.from)}부터 한 달(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
+  return (base.missed||[]).length?`결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${Number(x.from.slice(5,7))}월(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
 }
 function showMissedLeave(base){ // 설명 글은 화면에서 숨겨져 있어서, 빠진 연차가 있을 때만 숫자 칸 아래에 한 줄로 보여 줌
   let el=$('annualLeaveMissed');
