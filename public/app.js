@@ -146,6 +146,26 @@ function previousRecontractStartForEmployee(e,currentStartKey){
   return fallback&&fallback>=hireKey?fallback:hireKey;
 }
 
+// 입사 1년 미만 월차: 입사일 기준 한 달(예 10/15~11/14)을 결근 없이 다녔을 때만 1개. 공유달력 '결근'만 보고(토·일 제외) 지각·조퇴·연차는 출근으로 봄 (사용자 12-22)
+function absenceDaysForEmployee(employeeId){
+  const days=new Set();if(!employeeId)return days;
+  calendarEvents.forEach(ev=>{
+    if(ev.event_type!=='결근'||String(ev.employee_id||'')!==String(employeeId)||!ev.start_date)return;
+    const a=parseDate(ev.start_date),b=parseDate(ev.end_date||ev.start_date);if(!a||!b)return;
+    for(const d=new Date(a);d<=b;d.setDate(d.getDate()+1))if(d.getDay()%6!==0)days.add(localDateKey(d));
+  });
+  return days;
+}
+function monthlyLeaveAccruals(e,hireKey,untilKey){
+  const absent=[...absenceDaysForEmployee(e?.id)].sort(),earned=[],missed=[];
+  for(let m=1;m<=11;m++){
+    const date=addMonthsISO(hireKey,m),from=addMonthsISO(hireKey,m-1);
+    if(!date||date>untilKey)break;
+    const days=absent.filter(d=>d>=from&&d<date);
+    if(days.length)missed.push({from,date,days});else earned.push(date);
+  }
+  return {earned,missed};
+}
 function annualLeaveBaseForEmployee(e,asOf=today()){
   const hire=parseDate(e?.hire_date||$('hireDate')?.value);
   if(!hire)return {autoGranted:0,schedule:[],periodStart:null,periodEnd:null,nextSettlement:null,serviceYears:0,periodBasis:'입사일'};
@@ -163,15 +183,11 @@ function annualLeaveBaseForEmployee(e,asOf=today()){
   let periodStart=hire;
   let nextSettlement=addYearsSafe(hire,1);
   let autoGranted=0;
-  let periodBasis='입사일';
+  let periodBasis='입사일',missed=[];
   if(years<1){
-    for(let m=1;m<=11;m++){
-      const accrualDate=addMonthsISO(hireKey,m);
-      if(accrualDate&&accrualDate<=asOfKey){
-        autoGranted+=1;
-        schedule.push({date:accrualDate,year:Number(accrualDate.slice(0,4)),days:1});
-      }
-    }
+    const acc=monthlyLeaveAccruals(e,hireKey,asOfKey);
+    missed=acc.missed;
+    acc.earned.forEach(accrualDate=>{autoGranted+=1;schedule.push({date:accrualDate,year:Number(accrualDate.slice(0,4)),days:1})});
     periodStart=hire;
     nextSettlement=addYearsSafe(hire,1);
   }else{
@@ -190,7 +206,7 @@ function annualLeaveBaseForEmployee(e,asOf=today()){
   }
   const periodStartKey=localDateKey(periodStart);
   const periodEndDate=new Date(nextSettlement.getFullYear(),nextSettlement.getMonth(),nextSettlement.getDate()-1);
-  return {autoGranted,schedule,periodStart:periodStartKey,periodEnd:localDateKey(periodEndDate),nextSettlement:localDateKey(nextSettlement),serviceYears:years,periodBasis};
+  return {autoGranted,schedule,missed,periodStart:periodStartKey,periodEnd:localDateKey(periodEndDate),nextSettlement:localDateKey(nextSettlement),serviceYears:years,periodBasis};
 }
 function grantUnitsForAllowance(base,effectiveGranted,asOf=today()){
   const units=[];
@@ -310,7 +326,7 @@ function annualLeaveInfoForPeriod(e,periodStartKey){
   const periodEndKey=localDateKey(periodEnd);
   const years=Math.max(0,periodStart.getFullYear()-hire.getFullYear()-((periodStart.getMonth()<hire.getMonth()||(periodStart.getMonth()===hire.getMonth()&&periodStart.getDate()<hire.getDate()))?1:0));
   let granted=0;
-  if(years<1){for(let m=1;m<=11;m++){const d=addMonthsISO(localDateKey(hire),m);if(d&&d<=periodEndKey)granted+=1}}
+  if(years<1)granted=monthlyLeaveAccruals(e,localDateKey(hire),periodEndKey).earned.length;
   else granted=Math.min(25,15+Math.floor((years-1)/2));
   let used=0;
   calendarEvents.forEach(ev=>{if(ev.event_type==='연차'&&String(ev.employee_id||'')===String(e.id||'')&&ev.start_date&&ev.start_date>=periodStartKey&&ev.start_date<=periodEndKey)used+=Number(ev.leave_days||1)||0});
@@ -335,6 +351,7 @@ function allowanceBreakdownText(info){
   const parts=Object.entries(info.allowance.breakdown).map(([year,b])=>`${year}년 ${formatLeaveDays(b.days)} × 8시간 × ${Number(b.rate).toLocaleString()}원`);
   return parts.length?parts.join(' + '):'잔여 연차가 없어 연차수당 0원';
 }
+let leaveAutoShown=null; // 화면에 보여 준 자동 계산값 (창을 연 뒤 달력이 늦게 불러와져도 손으로 고친 것으로 저장되지 않게)
 function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput=false,preserveExtraInput=false}={}){
   const e=currentEmployee
     ?{...currentEmployee,hire_date:$('hireDate').value||currentEmployee.hire_date,id:$('empId').value||currentEmployee.id}
@@ -362,6 +379,7 @@ function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput
   const info=annualLeaveInfoForEmployee(e,today(),override,manualExtras);
 
   if(!preserveGrantedInput)$('annualLeaveGrantedInput').value=String(info.granted);
+  leaveAutoShown=base.autoGranted;
   $('annualLeaveAutoValue').textContent=`자동 계산 ${formatLeaveDays(base.autoGranted)}`;
   $('annualLeaveGranted').textContent=formatLeaveDays(info.granted);
   $('annualLeaveExtraTotal').textContent=formatLeaveDays(info.extra);
@@ -381,8 +399,12 @@ function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput
 
   const edited=Math.abs(Number(info.granted)-Number(base.autoGranted))>0.001?' · 발생일수 수동수정 적용':'';
   const extraNote=eligible?` · 이월 ${formatLeaveDays(info.carryover)}`:'';
-  $('annualLeaveNote').textContent=`현재 연차기간 ${info.periodStart||'-'} ~ ${info.periodEnd||'-'} · ${info.periodBasis==='재계약시작일'?'재계약시작일 기준':'입사일 기준'} · 다음 정산 ${info.nextSettlement||'-'}${edited}${extraNote}`;
+  $('annualLeaveNote').textContent=`현재 연차기간 ${info.periodStart||'-'} ~ ${info.periodEnd||'-'} · ${info.periodBasis==='재계약시작일'?'재계약시작일 기준':'입사일 기준'} · 다음 정산 ${info.nextSettlement||'-'}${edited}${extraNote}${missedLeaveText(base)}`;
   $('annualLeaveAllowanceNote').textContent=`${allowanceBreakdownText(info)} = ${info.allowance.missingYears.length?'계산불가':formatWon(info.allowance.amount)} · 이월 연차는 직전 정산기간 발생분 기준`;
+}
+function missedLeaveText(base){
+  const md=k=>`${Number(k.slice(5,7))}/${Number(k.slice(8,10))}`;
+  return (base.missed||[]).length?` · 결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${md(x.from)}부터 한 달(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
 }
 function autoGenerateAnnualLeave(){
   if(!$('hireDate').value){alert('입사일을 먼저 입력해주세요.');$('hireDate').focus();return}
@@ -2063,7 +2085,7 @@ async function saveEmployee(ev){
       obj[db]=el.type==='number'?(el.value?Number(el.value):null):(el.value.trim()||null);
     }
     if(obj.hire_date&&obj.hire_date>='2025-08-01')obj.handover_date=null;
-    const leaveBase=annualLeaveBaseForEmployee({hire_date:obj.hire_date});
+    const leaveBase=annualLeaveBaseForEmployee({id,hire_date:obj.hire_date});
     if(Number(leaveBase.serviceYears||0)<1){
       obj.annual_leave_unused_days=0;
       obj.annual_leave_carryover_days=0;
@@ -2076,7 +2098,7 @@ async function saveEmployee(ev){
     const leaveInputRaw=$('annualLeaveGrantedInput').value;
     const leaveInput=leaveInputRaw===''?leaveBase.autoGranted:Number(leaveInputRaw);
     if(!Number.isFinite(leaveInput)||leaveInput<0){alert('발생 연차일수를 확인해주세요.');$('annualLeaveGrantedInput').focus();return}
-    if(leaveBase.periodStart&&Math.abs(leaveInput-leaveBase.autoGranted)>0.001){
+    if(leaveBase.periodStart&&Math.abs(leaveInput-leaveBase.autoGranted)>0.001&&leaveInput!==leaveAutoShown){
       obj.annual_leave_granted_override=Math.round(leaveInput*10)/10;
       obj.annual_leave_override_period_start=leaveBase.periodStart;
     }else{
