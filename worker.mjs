@@ -1,4 +1,4 @@
-// 가나안ERP v213 · 이름 + 숫자 4자리 로그인 서버 + 가나안요청 연동 (Cloudflare Worker)
+// 가나안ERP v248 · 이름 + 숫자 4자리 로그인 서버 + 가나안요청 연동 (Cloudflare Worker)
 // 웹 파일(public/)은 그대로 보여주고, /api/* 만 여기서 처리합니다.
 //
 // Cloudflare 대시보드 > canaan-erp > Settings > Variables and Secrets 에 넣을 Secret 3개:
@@ -6,6 +6,7 @@
 //   PIN_SECRET           : 아무 긴 글자 (40자 이상 권장). 바꾸면 모든 PIN을 다시 정해야 함
 //   SETUP_CODE           : 첫 관리자 만들 때 한 번 입력하는 암호 (아무 단어)
 //   REQ_SUPABASE_KEY     : (v024) 가나안요청 Supabase의 secret 키. 가나안요청은 읽기만 합니다.
+//   REQ_LINK_KEY         : (v248) 가나안요청 서버가 직원 본인 특근·연차를 물어볼 때 쓰는 열쇠 (영문·숫자 32자 이상). 가나안요청 쪽 ERP_LINK_KEY 와 같은 값
 // SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY 는 wrangler.jsonc 의 vars 에 있습니다 (공개용).
 
 const LOCK_TRIES = 5;          // 연속으로 틀리면 잠김
@@ -462,6 +463,7 @@ export async function handleApi(req, env, path) {
   if (path === '/api/status' && req.method === 'GET') return json({ needs_setup: (await countAccounts(env)) === 0, setup_ready: !!env.SETUP_CODE });
   if (req.method !== 'POST' && !(path === '/api/accounts' && req.method === 'GET')) throw new ApiError('지원하지 않는 요청입니다.', 405);
 
+  if (path === '/api/req/my') return json(await reqMy(req, env)); // v248: 가나안요청 서버 → 직원 본인 특근·연차 (읽기만)
   if (path === '/api/login') return json(await login(env, await readJson(req)));
   if (path === '/api/refresh') { // v227: 위젯 앱 로그인 유지 (refresh_token → 새 access_token)
     const b = await readJson(req);
@@ -775,4 +777,133 @@ export async function handleLink(env, path, b) {
     return { ok: true };
   }
   throw new ApiError('없는 요청입니다.', 404);
+}
+
+// ───────────────────────── v248 · 가나안요청에서 본인 특근·연차 보기 ─────────────────────────
+// 가나안요청 서버(Edge Function worker-auth)가 로그인한 직원을 확인한 뒤 이 주소로 물어봅니다. 휴대폰 화면에서 바로 부르지 않습니다.
+// 읽기만 하고, 그 한 사람의 연차·특근·조출·잔업만 보냅니다. (수당 금액·결근·메모·주민번호·연락처는 안 보냄)
+const isoP = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? [+m[1], +m[2], +m[3]] : null; };
+const isoU = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+const addMon = (s, n) => { const [y, m, d] = isoP(s), last = new Date(Date.UTC(y, m + n, 0)).getUTCDate(); return isoU(y, m - 1 + n, Math.min(d, last)); };
+const addYr = (s, n) => addMon(s, n * 12);
+const nextIso = (s, n = 1) => { const [y, m, d] = isoP(s); return isoU(y, m - 1, d + n); };
+const r1 = v => Math.round(v * 10) / 10;
+const siteOfEmp = e => e.site || '세원';
+
+// 결근한 날 (public/app.js 의 absenceDaysForEmployee 와 같은 규칙)
+function absentDays(emp, emps, events) {
+  const out = new Set(), nm = x => String(x.name || '').replace(/\s/g, '');
+  for (const ev of events) {
+    if (ev.event_type !== '결근' || !isoP(ev.start_date)) continue;
+    let ids;
+    if (ev.employee_id) ids = [String(ev.employee_id)];
+    else {
+      const t = String(ev.title || '').replace(/\s/g, '');
+      const hit = emps.filter(x => nm(x).length > 1 && t.includes(nm(x)) && (!ev.site || ev.site === '전체' || siteOfEmp(x) === ev.site));
+      ids = hit.filter(x => !hit.some(y => y !== x && nm(y).includes(nm(x)))).map(x => String(x.id));
+    }
+    if (!ids.includes(String(emp.id))) continue;
+    const all = [], end = ev.end_date || ev.start_date;
+    for (let d = ev.start_date; d <= end; d = nextIso(d)) all.push([d, new Date(d + 'T00:00:00Z').getUTCDay() % 6 === 0]);
+    const week = all.filter(x => !x[1]);
+    (week.length ? week : all).forEach(x => out.add(x[0]));
+  }
+  return [...out];
+}
+
+// 연차 발생·사용·잔여. public/app.js 의 annualLeaveInfoForEmployee 와 같은 규칙 → 그쪽 연차 규칙을 바꾸면 여기도 같이 바꿀 것
+export function leaveSummary(emp, emps, events, contracts, asOf) {
+  const hire = emp.hire_date;
+  if (!isoP(hire)) return null;
+  let years = 0, start = hire, end = addYr(hire, 1), granted = 0;
+  if (asOf >= hire) {
+    years = Math.max(0, +asOf.slice(0, 4) - +hire.slice(0, 4));
+    if (years && addYr(hire, years) > asOf) years--;
+    if (years < 1) {
+      const absent = absentDays(emp, emps, events);
+      for (let m = 1; m <= 11; m++) {
+        const from = addMon(hire, m - 1), date = addMon(hire, m);
+        if (date > asOf) break;
+        if (!absent.some(d => d >= from && d < date)) granted++;
+      }
+    } else {
+      granted = Math.min(25, 15 + Math.floor((years - 1) / 2));
+      const first = addYr(hire, 1);
+      let re = contracts.filter(c => String(c.employee_id) === String(emp.id) && c.contract_end_date && c.contract_start_date >= first && c.contract_start_date <= asOf).map(c => c.contract_start_date).sort().at(-1);
+      if (re) { while (addYr(re, 1) <= asOf) re = addYr(re, 1); start = re; end = addYr(re, 1); }
+      else { start = addYr(hire, years); end = addYr(hire, years + 1); }
+    }
+  }
+  const ov = emp.annual_leave_granted_override;
+  if (emp.annual_leave_override_period_start === start && ov !== null && ov !== undefined && Number.isFinite(Number(ov)) && Number(ov) >= 0) granted = Number(ov);
+  const pos = v => Number(v) > 0 && Number.isFinite(Number(v)) ? Number(v) : 0;
+  const carryover = years >= 1 ? r1(pos(emp.annual_leave_unused_days) + pos(emp.annual_leave_carryover_days)) : 0;
+  const last = nextIso(end, -1);
+  let used = 0;
+  for (const ev of events) if (ev.event_type === '연차' && String(ev.employee_id || '') === String(emp.id) && ev.start_date >= start && ev.start_date <= last) used += Number(ev.leave_days || 1) || 0;
+  used = r1(used); granted = r1(granted);
+  const total = r1(granted + carryover);
+  return { period_start: start, period_end: last, granted, carryover, total, used, remaining: r1(total - used) };
+}
+
+function myEvent(ev) {
+  const title = String(ev.title || ''), memo = String(ev.memo || '');
+  const o = { type: ev.event_type, start_date: ev.start_date, end_date: ev.end_date || ev.start_date };
+  if (ev.event_type === '연차') {
+    o.days = Number(ev.leave_days || 1) || 0;
+    if (o.days === 0.5) { const h = title.match(/(오전|오후)\s*반차/); o.type = h ? h[1] + ' 반차' : '반차'; }
+    if (/^\[기존 연차대장/.test(memo)) o.month_only = true; // 예전 연차대장에서 옮긴 것: 날짜가 아니라 '그 달'만 맞음
+  } else {
+    const t = title.match(/(\d{1,2}:\d{2})?\s*~\s*(\d{1,2}:\d{2})?/);
+    if (t && t[1]) o.start_time = t[1].padStart(5, '0');
+    if (t && t[2]) o.end_time = t[2].padStart(5, '0');
+  }
+  const r = memo.match(/^가나안요청 승인 #(\S+)/); if (r) o.request_id = r[1];
+  return o;
+}
+
+export async function reqMy(req, env) {
+  if (!env.REQ_LINK_KEY || env.REQ_LINK_KEY.length < 32) throw new ApiError('ERP에 연결 열쇠(REQ_LINK_KEY)가 아직 없습니다.', 503);
+  if (!(await sameText(req.headers.get('x-link-key') || '', env.REQ_LINK_KEY))) throw new ApiError('연결 열쇠가 맞지 않습니다.', 403);
+  const b = await readJson(req), name = cleanName(b.name), today = ymd(new Date());
+  if (!name) throw new ApiError('이름이 없습니다.');
+  const month = b.month === undefined || b.month === null ? today.slice(0, 7) : b.month;
+  if (typeof month !== 'string' || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)) throw new ApiError('달은 2026-01 처럼 보내주세요.');
+  const none = reason => ({ ok: true, matched: false, reason, month, leave: null, leave_used: [], events: [] });
+  const [emps, maps] = await Promise.all([
+    allRows(env, '/rest/v1/sewon_employees?select=id,name,site,hire_date,employment_status,termination_date,annual_leave_override_period_start,annual_leave_granted_override,annual_leave_unused_days,annual_leave_carryover_days&order=id', '직원 조회 실패'),
+    must(sb(env, '/rest/v1/erp_link_name_map?select=source_name,employee_id&source=eq.' + q(LINK_SOURCE)), '이름 짝 조회 실패')
+  ]);
+  // 남의 자료가 보이지 않게: 관리자가 짝지은 직원, 아니면 재직자 중 이름이 딱 한 명이고 대한전선일 때만
+  const working = e => e.termination_date ? e.termination_date > today : e.employment_status !== '퇴사';
+  const k = nameKey(name), map = maps.find(m => nameKey(m.source_name) === k);
+  let emp;
+  if (map) { emp = emps.find(e => e.id === map.employee_id); if (!emp || !working(emp)) return none('재직 중인 직원이 아님'); }
+  else {
+    const same = emps.filter(e => nameKey(e.name) === k && working(e));
+    if (same.length > 1) return none(`같은 이름 ${same.length}명`);
+    if (!same.length || same[0].site !== '대한전선') return none('ERP 대한전선 직원에 없음');
+    emp = same[0];
+  }
+  const id = q(emp.id);
+  const [mine, loose, contracts] = await Promise.all([
+    allRows(env, '/rest/v1/sewon_calendar_events?select=event_type,title,start_date,end_date,leave_days,memo,employee_id,site&employee_id=eq.' + id + '&event_type=in.(' + ['연차', '결근', ...WORK_TYPES].map(q).join(',') + ')&order=start_date,id', '달력 조회 실패'),
+    allRows(env, '/rest/v1/sewon_calendar_events?select=event_type,title,start_date,end_date,employee_id,site&employee_id=is.null&event_type=eq.' + q('결근') + '&order=start_date,id', '달력 조회 실패'),
+    must(sb(env, '/rest/v1/sewon_contract_history?select=employee_id,contract_start_date,contract_end_date&employee_id=eq.' + id), '계약 조회 실패')
+  ]);
+  const leave = leaveSummary(emp, emps, [...mine, ...loose], contracts, today);
+  const from = month + '-01', to = nextIso(addMon(from, 1), -1);
+  const show = mine.filter(e => e.event_type !== '결근' && isoP(e.start_date));
+  return {
+    ok: true, matched: true, month, as_of: today, leave,
+    leave_used: leave ? show.filter(e => e.event_type === '연차' && e.start_date >= leave.period_start && e.start_date <= leave.period_end).map(myEvent) : [],
+    events: show.filter(e => e.start_date <= to && (e.end_date || e.start_date) >= from).map(myEvent)
+  };
+}
+async function allRows(env, path, msg) {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await must(sb(env, path, { headers: { 'range-unit': 'items', range: `${from}-${from + 999}` } }), msg);
+    out.push(...rows); if (rows.length < 1000) return out;
+  }
 }
