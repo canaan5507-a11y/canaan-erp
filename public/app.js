@@ -146,11 +146,7 @@ function previousRecontractStartForEmployee(e,currentStartKey){
   return fallback&&fallback>=hireKey?fallback:hireKey;
 }
 
-// 입사 1년 미만 월차는 회사마다 다름 (사용자 12-22)
-//  대한전선: 1일~말일을 만근하면 다음 달 1일에 1개. 달 중간 입사면 다음 달부터 셈(7/15 입사 → 8월 만근 → 9/1), 1일 입사면 그 달부터.
-//  세원: 입사일부터 한 달(7/15~8/14)을 만근하면 1개. / 그 밖의 회사: 예전 그대로 결근을 안 보고 입사일부터 한 달마다 1개.
-// 만근은 공유달력 '결근'만 봄(토·일 제외). 지각·조퇴·연차는 출근.
-const LEAVE_FULL_MONTH={'대한전선':'calendar','세원':'hire'};
+// 입사 1년 미만 월차: 입사일 기준 한 달(예 10/15~11/14)을 결근 없이 다녔을 때만 1개. 공유달력 '결근'만 보고(토·일 제외) 지각·조퇴·연차는 출근으로 봄 (사용자 12-22)
 function absenceDaysForEmployee(employeeId){
   const days=new Set();if(!employeeId)return days;
   calendarEvents.forEach(ev=>{
@@ -161,10 +157,9 @@ function absenceDaysForEmployee(employeeId){
   return days;
 }
 function monthlyLeaveAccruals(e,hireKey,untilKey){
-  const rule=LEAVE_FULL_MONTH[siteOf(e)]||'',absent=rule?[...absenceDaysForEmployee(e?.id)].sort():[],earned=[],missed=[];
-  const first=rule!=='calendar'||hireKey.slice(8)==='01'?hireKey:addMonthsISO(hireKey.slice(0,8)+'01',1);
+  const absent=[...absenceDaysForEmployee(e?.id)].sort(),earned=[],missed=[];
   for(let m=1;m<=11;m++){
-    const date=addMonthsISO(first,m),from=addMonthsISO(first,m-1);
+    const date=addMonthsISO(hireKey,m),from=addMonthsISO(hireKey,m-1);
     if(!date||date>untilKey)break;
     const days=absent.filter(d=>d>=from&&d<date);
     if(days.length)missed.push({from,date,days});else earned.push(date);
@@ -359,8 +354,8 @@ function allowanceBreakdownText(info){
 let leaveAutoShown=null; // 화면에 보여 준 자동 계산값 (창을 연 뒤 달력이 늦게 불러와져도 손으로 고친 것으로 저장되지 않게)
 function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput=false,preserveExtraInput=false}={}){
   const e=currentEmployee
-    ?{...currentEmployee,site:$('site').value||currentEmployee.site,hire_date:$('hireDate').value||currentEmployee.hire_date,id:$('empId').value||currentEmployee.id}
-    :{id:$('empId').value||'',site:$('site').value,hire_date:$('hireDate').value||null};
+    ?{...currentEmployee,hire_date:$('hireDate').value||currentEmployee.hire_date,id:$('empId').value||currentEmployee.id}
+    :{id:$('empId').value||'',hire_date:$('hireDate').value||null};
 
   const base=annualLeaveBaseForEmployee(e);
   const eligible=Number(base.serviceYears||0)>=1;
@@ -411,7 +406,7 @@ function refreshAnnualLeaveSummary({autoSetSettlement=false,preserveGrantedInput
 }
 function missedLeaveText(base){
   const md=k=>`${Number(k.slice(5,7))}/${Number(k.slice(8,10))}`;
-  return (base.missed||[]).length?`결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${x.from.slice(8)==='01'?`${Number(x.from.slice(5,7))}월`:`${md(x.from)}부터 한 달`}(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
+  return (base.missed||[]).length?`결근으로 안 생긴 연차 ${base.missed.length}일: ${base.missed.map(x=>`${md(x.from)}부터 한 달(${x.days.map(md).join('·')} 결근)`).join(', ')}`:'';
 }
 function showMissedLeave(base){ // 설명 글은 화면에서 숨겨져 있어서, 빠진 연차가 있을 때만 숫자 칸 아래에 한 줄로 보여 줌
   let el=$('annualLeaveMissed');
@@ -420,7 +415,7 @@ function showMissedLeave(base){ // 설명 글은 화면에서 숨겨져 있어�
 }
 function autoGenerateAnnualLeave(){
   if(!$('hireDate').value){alert('입사일을 먼저 입력해주세요.');$('hireDate').focus();return}
-  const e=currentEmployee?{...currentEmployee,site:$('site').value,hire_date:$('hireDate').value}:{site:$('site').value,hire_date:$('hireDate').value};
+  const e=currentEmployee?{...currentEmployee,hire_date:$('hireDate').value}:{hire_date:$('hireDate').value};
   const base=annualLeaveBaseForEmployee(e);
   $('annualLeaveGrantedInput').value=String(base.autoGranted);
   refreshAnnualLeaveSummary({autoSetSettlement:true,preserveGrantedInput:true});
@@ -2097,7 +2092,7 @@ async function saveEmployee(ev){
       obj[db]=el.type==='number'?(el.value?Number(el.value):null):(el.value.trim()||null);
     }
     if(obj.hire_date&&obj.hire_date>='2025-08-01')obj.handover_date=null;
-    const leaveBase=annualLeaveBaseForEmployee({id,site:obj.site,hire_date:obj.hire_date});
+    const leaveBase=annualLeaveBaseForEmployee({id,hire_date:obj.hire_date});
     if(Number(leaveBase.serviceYears||0)<1){
       obj.annual_leave_unused_days=0;
       obj.annual_leave_carryover_days=0;
@@ -2630,7 +2625,6 @@ $('calendarEventModal').addEventListener('click',e=>{if(e.target===$('calendarEv
 $('contractAutoBtn').onclick=autoGenerateContracts;
 $('contractAddBtn').onclick=addContractHistoryRow;
 $('hireDate').addEventListener('change',()=>{updateHandoverVisibility();refreshAnnualLeaveSummary()});
-$('site').addEventListener('change',()=>refreshAnnualLeaveSummary()); // 회사마다 월차 기준이 달라서 다시 계산
 $('annualLeaveAutoBtn').onclick=autoGenerateAnnualLeave;
 $('annualLeaveGrantedInput').addEventListener('input',()=>refreshAnnualLeaveSummary({preserveGrantedInput:true,preserveExtraInput:true}));
 $('annualLeaveCarryoverInput').addEventListener('input',()=>refreshAnnualLeaveSummary({preserveGrantedInput:true,preserveExtraInput:true}));
