@@ -335,6 +335,14 @@ try {
   $idx = @{}
   if (Test-Path -LiteralPath $idxPath) { try { $o = $js.DeserializeObject([IO.File]::ReadAllText($idxPath, [Text.Encoding]::UTF8)); if ($o -is [System.Collections.IDictionary]) { foreach ($k in $o.Keys) { $idx[[string]$k] = [string]$o[$k] } } } catch { } }
   $bnames = @{ 'sewon-employee-photos' = '직원사진'; 'erp-private-docs' = '계약서·신분증'; 'erp-doc-forms' = '서류양식' }
+  # v246: 사진·서류 폴더를 직원 id 대신 「회사_이름」으로 (같은 회사·이름이 둘이면 뒤에 id 앞 4자리)
+  $empDir = @{}; $empCnt = @{}
+  if ($data.ContainsKey('sewon_employees')) {
+    foreach ($r in $data['sewon_employees']) { $d = Get-Val $r 'data'; $id = [string](Get-Val $d 'id'); if (-not $id) { continue }
+      $s1 = ([string](Get-Val $d 'site')).Trim(); if (-not $s1) { $s1 = '회사없음' }; $n1 = ([string](Get-Val $d 'name')).Trim(); if (-not $n1) { $n1 = '이름없음' }
+      $v = $s1 + '_' + $n1; $empDir[$id] = $v; if ($empCnt.ContainsKey($v)) { $empCnt[$v]++ } else { $empCnt[$v] = 1 } }
+    foreach ($id in @($empDir.Keys)) { $v = $empDir[$id]; if ($empCnt[$v] -gt 1) { $v = $v + '_' + $id.Substring(0, 4) }; $empDir[$id] = ($v -replace '[<>:"\\/|?*]', '_') -replace '[. ]+$', '' }
+  }
   $fNew = 0; $fSame = 0; $fBad = 0
   if ($data.ContainsKey('파일목록')) {
     foreach ($r in $data['파일목록']) {
@@ -345,7 +353,7 @@ try {
       $key = $b + '/' + $n
       $stamp = [string](Get-Val $d 'updated_at') + '|' + [string](Get-Val $d '크기')
       $bdir = $b; if ($bnames.ContainsKey($b)) { $bdir = $bnames[$b] }
-      $safe = ($n -split '/' | ForEach-Object { $_ -replace '[<>:"\|?*]', '_' }) -join '\'
+      $safe = ($n -split '/' | ForEach-Object { if ($empDir.ContainsKey($_)) { $empDir[$_] } else { $_ -replace '[<>:"\|?*]', '_' } }) -join '\'
       $dest = Join-Path (Join-Path $fdir $bdir) $safe
       if ($idx.ContainsKey($key) -and $idx[$key] -eq $stamp -and (Test-Path -LiteralPath $dest)) { $fSame++; continue }
       try {
