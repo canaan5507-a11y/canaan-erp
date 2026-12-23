@@ -2305,3 +2305,6 @@ body.site-locked .iv-nav{display:none!important}
 .bkd-nag{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #f59e0b;border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px #0002;font-size:13.5px;max-width:calc(100vw - 32px);flex-wrap:wrap}
 
 #modal .annual-leave-missed{grid-column:1/-1;width:100%;max-width:none;margin:10px 0 0;color:#b91c1c;font-size:13px;font-weight:600}
+/* v249: 석문 급여 */
+.sm-ng{color:#b91c1c}.sm-ok{color:#059669}.sm-lv{background:#fee2e2;color:#991b1b}
+.sm-t td.in input::placeholder{color:#94a3b8}.sm-t td.in input{min-width:58px}.sm-t td.in.two input{min-width:52px}
