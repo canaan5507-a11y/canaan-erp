@@ -2210,10 +2210,9 @@ function safeExcelSheetName(name){
 }
 
 /* v246: 직원 목록 엑셀 만들기 (「엑셀 내보내기」와 PC 백업이 같이 씀) */
-async function buildEmployeeExcel(list,sheetName,onStep){
-    const workbook=new ExcelJS.Workbook();
-    workbook.creator='가나안ERP';
-    workbook.created=new Date();
+async function buildEmployeeExcel(list,sheetName,onStep,intoWb){/* v250: intoWb 주면 그 통합문서에 시트만 넣음 (매일 백업 엑셀) */
+    const workbook=intoWb||new ExcelJS.Workbook();
+    if(!intoWb){workbook.creator='가나안ERP';workbook.created=new Date()}
     const ws=workbook.addWorksheet(safeExcelSheetName(sheetName));
     ws.views=[{state:'frozen',ySplit:1}];
 
@@ -2312,7 +2311,7 @@ async function buildEmployeeExcel(list,sheetName,onStep){
       }
     }
 
-    return workbook.xlsx.writeBuffer();
+    return intoWb?workbook:workbook.xlsx.writeBuffer();
 }
 async function exportExcel(){
   if(currentTab==='연차현황')return exportLeaveExcel(); // v153: 연차현황에서는 연차 표로 내보내기
@@ -5440,10 +5439,9 @@ async function gbImport(file){if(!window.ExcelJS)throw new Error('엑셀 기능�
     const D=gbMem[gbKey(co,ym)]=gbData(co,ym);if(D.adv.some(y=>swNorm(y.nm)===swNorm(nm)&&(y.d||'')===d&&+y.a===a)){skip++;continue}D.adv.push(x);add++;touched.add(gbKey(co,ym))}
   touched.forEach(k=>gbDirty.add(k));if(touched.size)gbSaveLater();
   return`가불대장에서 ${add}건을 넣었습니다.${skip?` 이미 있는 ${skip}건은 건너뛰었어요.`:''}${bad?` 이름·금액·공제월이 없는 ${bad}줄은 뺐어요.`:''}${Y0?` (공제월은 파일 이름대로 ${Y0}년)`:''}`}
-async function gbExport(cos){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');await gbLoadAll(true);const Y=gbYm.slice(0,4),M2=+gbYm.slice(5),want=gbAdvCo==='전체'?null:gbAdvCo;
-  const rows=[];Object.entries(gbMem).forEach(([k,D])=>{const i=k.lastIndexOf('|'),co=k.slice(0,i),ym=k.slice(i+1);if(ym.slice(0,4)!==Y||+ym.slice(5)>M2)return;if(want?co!==want:!(cos.includes(co)||!GB_ADV_CO.includes(co)))return;D.adv.forEach(x=>rows.push({...x,co,ym}))});
-  rows.sort((a,b)=>a.ym.localeCompare(b.ym)||(a.d||'').localeCompare(b.d||''));
-  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('가불',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}}),F=(sz=11,b=false,color)=>({name:'새굴림',size:sz,bold:b,...(color?{color:{argb:color}}:{})});
+/* v250: 「가불대장」 시트 모양 (엑셀 받기·매일 백업 같이 씀) */
+function gbAdvSheet(wb,rows,name){
+  const ws=wb.addWorksheet(name||'가불',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}}),F=(sz=11,b=false,color)=>({name:'새굴림',size:sz,bold:b,...(color?{color:{argb:color}}:{})});
   ws.columns=[5,25.4,9.1,10.3,11.3,10.3,17,10.6,20.3,28.6,6.7,10,13.9,22.3].map(w=>({width:w}));['A','D','K'].forEach(c=>ws.getColumn(c).hidden=true);
   ws.mergeCells('A1:K1');const t=ws.getCell('A1');t.value='가불자 명단';t.font={...F(24,true),underline:true};t.alignment={horizontal:'center',vertical:'middle'};ws.getRow(1).height=31.5;ws.getRow(2).height=17.25;
   const H=['NO.','성명','업체','입사일','지급일','공제일','가불금','급여계좌번호','','','비고','구분','공제월'],th={style:'thin'},hb={style:'hair'};ws.mergeCells('H3:J3');
@@ -5451,6 +5449,11 @@ async function gbExport(cos){if(!window.ExcelJS)throw new Error('엑셀 기능�
   rows.forEach((x,j)=>{const r=4+j,dd=x.d?x.d.replace(/-/g,'.'):'',v=[null,x.nm,GB_SHORT[x.co]||x.co,null,dd,null,+x.a||0,x.bank||'',x.acct||'',x.acm||'',null,x.ded?'공제':null,`${x.ym.slice(5)}월 급여`,x.m||null];
     v.forEach((val,i)=>{const c=ws.getCell(r,i+1);if(val!=null&&val!=='')c.value=val;c.font=F(11,false,i===6?'FFFF0000':undefined);c.alignment={horizontal:i===6?'right':'center',vertical:'middle'};if(i===6)c.numFmt='#,##0_ ';if(i===8)c.numFmt='@';if(i===11&&x.ded)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})});
   ws.autoFilter={from:'A3',to:`M${3+Math.max(1,rows.length)}`};ws.views=[{state:'frozen',ySplit:3}];
+  return ws}
+async function gbExport(cos){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');await gbLoadAll(true);const Y=gbYm.slice(0,4),M2=+gbYm.slice(5),want=gbAdvCo==='전체'?null:gbAdvCo;
+  const rows=[];Object.entries(gbMem).forEach(([k,D])=>{const i=k.lastIndexOf('|'),co=k.slice(0,i),ym=k.slice(i+1);if(ym.slice(0,4)!==Y||+ym.slice(5)>M2)return;if(want?co!==want:!(cos.includes(co)||!GB_ADV_CO.includes(co)))return;D.adv.forEach(x=>rows.push({...x,co,ym}))});
+  rows.sort((a,b)=>a.ym.localeCompare(b.ym)||(a.d||'').localeCompare(b.d||''));
+  const wb=new ExcelJS.Workbook();gbAdvSheet(wb,rows);
   const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download=`가불대장 ${Y.slice(2)}년 1월~${M2}월${want?' '+(GB_SHORT[want]||want):''}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return rows.length}
 /* ---------- 기숙사 공제 ----------
@@ -5845,9 +5848,16 @@ async function bkBuild(onStep){if(!window.ExcelJS)throw new Error('엑셀 기능
     const last=(st.runs||[])[0];
     sheet('요약',['표','이름','있는 줄','지워짐 표시','마지막 바뀜'],(st.tables||[]).map(t=>[t.tbl,bkName(t.tbl),+t.alive||0,+t.deleted||0,bkF(t.last_changed)])).addRow(['마지막 백업',last?bkF(last.finished_at||last.started_at):'']);
     const pay=tabs.find(t=>t.tbl==='erp_pay_months'),g=bkGbRows(pay&&pay.rows);
-    {const emp=tabs.find(t=>t.tbl==='sewon_employees'),er=(emp?emp.rows:[]).slice().sort((a,b)=>String((a.data||{}).site||'').localeCompare(String((b.data||{}).site||''))||String((a.data||{}).name||'').localeCompare(String((b.data||{}).name||''),'ko'));
-     sheet('직원 목록',[...BK_EMP.map(c=>c[1]),'백업 상태'],er.map(r=>[...BK_EMP.map(([k])=>bkCell((r.data||{})[k])),r.deleted_at?'지워짐 '+bkF(r.deleted_at):'']))}
-    sheet('가불',[...BK_ADV.map(c=>c[1]),'백업 상태'],g.adv.map(x=>[...BK_ADV.map(([k])=>k==='a'?(+x[k]||x[k]||''):bkCell(x[k])),x._st]));
+    {const emp=tabs.find(t=>t.tbl==='sewon_employees'),er=(emp?emp.rows:[]),live=new Set(employees.map(e=>String(e.id)));
+     if(employees.length){/* v250: 직원 목록 「엑셀 내보내기」와 같은 모양 (회사 → 재직 입사일순 → 퇴사) */
+       const L=employees.slice().sort((a,b)=>String(siteOf(a)).localeCompare(String(siteOf(b)),'ko')||(isTerminated(a)-isTerminated(b))||String(a.hire_date||'').localeCompare(String(b.hire_date||''))||String(a.name||'').localeCompare(String(b.name||''),'ko'));
+       if(!calendarEvents.length&&!calendarLoadError){try{await loadCalendarEvents(true)}catch(e){}}
+       await buildEmployeeExcel(L,nm('직원 목록'),(i,n)=>{if(onStep&&(i%10===0||i===n))onStep('직원 목록 '+i+'/'+n)},wb);used.add('근로계약서이력')}
+     const gone=er.filter(r=>r.deleted_at||!live.has(String((r.data||{}).id))).filter(r=>employees.length?r.deleted_at:true);
+     if(gone.length||!employees.length)sheet(employees.length?'지워진 직원':'직원 목록',[...BK_EMP.map(c=>c[1]),'백업 상태'],gone.map(r=>[...BK_EMP.map(([k])=>bkCell((r.data||{})[k])),r.deleted_at?'지워짐 '+bkF(r.deleted_at):'']))}
+    {/* v250: 가불 = 「가불대장」(가불자 명단) 모양 그대로, 지워진 달은 비고에 표시 */
+     const ar=g.adv.slice().sort((a,b)=>String(a.ym).localeCompare(String(b.ym))||String(a.d||'').localeCompare(String(b.d||''))).map(x=>({...x,ded:!!x.ded,m:[x.m,x._st].filter(Boolean).join(' ')}));
+     gbAdvSheet(wb,ar,nm('가불'))}
     sheet('기숙사 공제',[...BK_ROOM.map(c=>c[1]),'백업 상태'],g.room.map(x=>[...BK_ROOM.map(([k])=>bkCell(x[k])),x._st]));
     tabs.forEach(({tbl,rows})=>{const cols=[];const seen=new Set();rows.forEach(r=>Object.keys(r.data||{}).forEach(k=>{if(!seen.has(k)){seen.add(k);cols.push(k)}}));
       sheet(bkName(tbl),['백업 상태','처음 백업','마지막 바뀜',...cols],rows.map(r=>[r.deleted_at?'지워짐 '+bkF(r.deleted_at):'',bkF(r.first_at),bkF(r.changed_at),...cols.map(k=>bkCell((r.data||{})[k]))]))});
