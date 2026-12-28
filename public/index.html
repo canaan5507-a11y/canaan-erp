@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp258">
+<link rel="stylesheet" href="styles.css?v=erp259">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -39,7 +39,7 @@
     <div class="nav-grp">노무</div>
     <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button><button data-site="식비">식비 상세</button>
     <div class="nav-grp">급여</div>
-    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button><button data-site="대한근태" class="hidden">대한전선</button><button data-site="석문급여" class="hidden">석문</button><button data-site="충주급여" class="hidden">충주</button><button data-site="가불">가불</button><button data-site="기숙사비">기숙사 공제</button>
+    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button><button data-site="대한근태" class="hidden">대한전선</button><button data-site="석문급여" class="hidden">석문</button><button data-site="충주급여" class="hidden">충주</button><button data-site="급여명세서">급여명세서</button><button data-site="가불">가불</button><button data-site="기숙사비">기숙사 공제</button>
     <div class="nav-grp">도구</div>
     <button data-site="서명">서명 만들기</button>
     <div class="nav-grp">바로가기</div>
@@ -144,6 +144,10 @@
   <section id="gbView" class="py-view hidden"><!-- v181: 급여 가불·기숙사 공제 (모든 회사) -->
     <div class="view-head"><div><h2 id="gbTitle">가불</h2><p id="gbDesc"></p></div></div>
     <div class="py-bar gb-bar" id="gbBar"></div><p id="gbMsg" class="py-help hidden"></p><div id="gbOut"></div><div id="todoBox" class="todo-box hidden"></div><!-- v219: 대표님 확인 체크리스트 -->
+  </section>
+  <section id="psView" class="py-view hidden"><!-- v259: 급여명세서 — 달마다 남긴 최종본을 직원별·회사 달별로 -->
+    <div class="ps-tabs" id="psTabs"><button type="button" data-pstab="emp" class="on">직원별로 보기</button><button type="button" data-pstab="mon">회사·달별로 보기</button><button type="button" data-pstab="imp">지난 명세서 엑셀 넣기</button></div>
+    <div id="psMsg" class="ml-msg hidden"></div><div id="psOut"></div>
   </section>
   <section id="smView" class="py-view hidden"><!-- v249: 석문(=삼일) — 업체 파일과 가치업 비교(다른 칸 노란색)·급여명세서 -->
     <div class="view-head"><div><h2>석문 급여</h2><p>업체가 준 근무내역이나 도급비 파일과 가치업 근무기록을 넣으면, 다른 칸만 노란색으로 칠한 같은 파일을 받을 수 있습니다. 급여명세서도 여기서 만듭니다. 바꾼 것은 달마다 자동 저장됩니다.</p></div></div>
@@ -784,6 +788,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp258"></script>
+<script src="app.js?v=erp259"></script>
 
 </body></html>
