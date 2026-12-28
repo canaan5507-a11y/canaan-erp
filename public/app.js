@@ -5364,11 +5364,12 @@ async function swsExcel(R){if(!window.ExcelJS)throw new Error('엑셀 기능을 
    기숙사는 「기숙사 인원현황」 월 시트처럼 화면에 방마다 기입(엑셀 올리기 아님, 사용자 12-03), 당진 3회사 한 표. 방 월세는 지난달 것 이어감, 가스·전기·수도만 매달. 사람별 표 붙여넣기(「No 부서명 성명 기숙사비 가스비 전기세 수도세」)는 보조 */
 const GB_ADV_CO=COMPANIES,GB_DORM_CO=['삼우1공장','삼우2공장','석문','대한전선'];
 const GB_SHORT={'삼우1공장':'삼우1','삼우2공장':'삼우2'},GB_FROM={'삼우1':'삼우1공장','삼우2':'삼우2공장','삼일':'석문','삼우1공장':'삼우1공장','삼우2공장':'삼우2공장'};
-let gbPick='',gbDjF='전체',gbCo='',gbAdvCo='전체',gbYm='',gbMem={},gbBusy={},gbErr={},gbDirty=new Set(),gbTimer=null,gbAllAt=0,gbAuto={};
+let gbYmAuto='',gbPick='',gbDjF='전체',gbCo='',gbAdvCo='전체',gbYm='',gbMem={},gbBusy={},gbErr={},gbDirty=new Set(),gbTimer=null,gbAllAt=0,gbAuto={};
 const gbSite=co=>'공제·'+co,gbKey=(co,ym)=>co+'|'+ym,gbId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function gbIsTab(t){return t==='가불'||t==='기숙사비'}
 function gbPrevYm(ym){const Y=+ym.slice(0,4),M=+ym.slice(5);return M===1?`${Y-1}-12`:`${Y}-${String(M-1).padStart(2,'0')}`}
-function gbDefYm(){const d=today();if(currentTab==='가불')return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return gbPrevYm(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
+/* 처음 열리는 달: 가불 = 이번 달. 기숙사 공제 = 1~9일은 지난달, 10일부터 이번 달 (v263, 사용자 12-28) */
+function gbDefYm(){const d=today();if(currentTab==='가불'||d.getDate()>=10)return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return gbPrevYm(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`)}
 function gbNorm(d){d=d||{};d.adv=d.adv||[];d.rooms=d.rooms||[];d.pp=d.pp||{};d.rr=d.rr||{};return d}
 function gbReady(co,ym){return !!gbMem[gbKey(co,ym)]&&(!GB_DJ.includes(co)||!!gbMem[gbKey(GB_DJK,ym)])}
 function gbData(co,ym){return gbMem[gbKey(co,ym)]||gbNorm({})}
@@ -5420,7 +5421,7 @@ function gbShares(co,ym){const m=new Map(),st=gbDormCo(co),num=v=>v===''||v==nul
   if(st===GB_DH)m.forEach(o=>{const g=(o.gas||0)+(o.mg||0);o.sup=-Math.min(o.sup||0,Math.max(0,g))||0;if(o.net==null)o.net=g+o.sup});/* 명세서에는 net만 (사용자 12-28: 지원비는 안 보이게). 화면에서 고친 금액이 있으면 그 값 */return m}
 /* ---------- 화면 공통 ---------- */
 function gbCos(){const L=currentTab==='가불'?GB_ADV_CO:GB_DORM_CO,ok=c=>lockedSite?lockedSite===c:currentCompany==='전체'?pickOk(c):currentCompany===c;return L.filter(ok)}
-function renderGbView(){if(!gbIsTab(currentTab))return;showErpView('gbView');show($('addBtn'),false);const cos=gbCos(),adv=currentTab==='가불';if(!gbYm)gbYm=gbDefYm();
+function renderGbView(){if(!gbIsTab(currentTab))return;showErpView('gbView');show($('addBtn'),false);const cos=gbCos(),adv=currentTab==='가불';if(!gbYm||gbYm===gbYmAuto)gbYm=gbYmAuto=gbDefYm();/* 직접 고른 달은 그대로 */
   $('gbTitle').textContent=adv?'가불':'기숙사 공제';
   $('gbDesc').textContent=adv?'원래 「가불대장」처럼 한 줄씩 넣습니다. 이름을 넣으면 전에 가불 받았던 계좌가 자동으로 들어가고, 공제월에 맞춰 그 회사 급여명세서 「선지급」에 들어갑니다.':'「기숙사 인원현황」처럼 방마다 인실·월세·전기세·가스비를 넣으면 ÷인실 해서 사람마다 자기 회사 명세서 공제로 들어갑니다. 방·사람·월세는 지난달 것을 이어 받아요.';
   if(adv){if(gbAdvCo!=='전체'&&!cos.includes(gbAdvCo))gbAdvCo='전체';
