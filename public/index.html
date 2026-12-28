@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp260">
+<link rel="stylesheet" href="styles.css?v=erp264">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -68,7 +68,7 @@
     <div class="stat exit-warning"><strong id="countExitScheduled">0</strong><span>퇴사 예정</span></div>
   </section>
   <section id="toolbarSection" class="toolbar">
-    <div id="searchRow" class="search-row"><input id="searchInput" placeholder="이름 · 전화번호 · 부서 검색"><button id="exportBtn" type="button" class="ghost" title="지금 보고 있는 목록(회사·검색 그대로)을 엑셀로">엑셀 내보내기</button></div>
+    <div id="searchRow" class="search-row"><input id="searchInput" placeholder="이름 · 전화번호 · 부서 검색"><button id="exportBtn" type="button" class="ghost" title="지금 보고 있는 목록(회사·검색 그대로)을 엑셀로">엑셀 내보내기</button><button id="dhRosterBtn" type="button" class="ghost hidden" title="대한전선에 내는 협력업체 인원 현황 양식으로 받기">협력사 인원현황</button></div>
   </section>
 
   <section id="dashboardView" class="dashboard-view hidden">
@@ -619,6 +619,16 @@
     <div class="modal-actions"><span id="apfMsg" class="bulk-msg"></span><button type="button" class="ghost" id="apfCancel">닫기</button><button type="button" class="primary" id="apfGo" disabled>엑셀 받기</button></div>
   </div>
 </div>
+<div id="drModal" class="modal hidden"><!-- v261: 대한전선 협력사 인원현황 양식으로 내려받기 -->
+  <div class="modal-card bulk-card dr-card">
+    <div class="modal-head"><h2>대한전선 협력사 인원현황</h2><button type="button" id="drClose" class="iconbtn" aria-label="닫기">×</button></div>
+    <p class="bulk-help">이름·출생년도·입사일·전화번호·거주지는 직원정보에서 자동으로 들어갑니다. ERP에 없는 아래 네 칸만 적으면 다음에도 기억합니다. 전에 만든 인원현황 파일을 한 번 넣으면 이 칸과 순서를 읽어 옵니다.</p>
+    <div class="apf-bar"><button type="button" class="ghost" id="drPick">전에 만든 파일 넣기</button><input type="file" id="drFile" accept=".xlsx" hidden><span id="drSum"></span></div>
+    <div id="drNote" class="dr-note"></div>
+    <div class="dr-wrap"><table class="dr-table"><thead><tr><th></th><th>이름</th><th>국적</th><th>파트</th><th>근무형태</th><th>업무내용</th></tr></thead><tbody id="drBody"></tbody></table></div><div id="drLists"></div>
+    <div class="modal-actions"><span id="drMsg" class="bulk-msg"></span><button type="button" class="ghost" id="drCancel">닫기</button><button type="button" class="primary" id="drGo">엑셀 받기</button></div>
+  </div>
+</div>
 <div id="leaveUseModal" class="modal hidden"><!-- v084: 연차 사용 내역 -->
   <div class="modal-card leave-use-card">
     <div class="modal-head"><h2 id="leaveUseTitle">연차 사용 내역</h2><button type="button" id="leaveUseClose" class="iconbtn" aria-label="닫기">×</button></div>
@@ -784,6 +794,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp263"></script>
+<script src="app.js?v=erp264"></script>
 
 </body></html>

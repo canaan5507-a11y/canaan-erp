@@ -1122,6 +1122,7 @@ function companyLabel(){return companyPick.length?companyPick.join(' + '):curren
 function tabLabel(){return TAB_LABELS[currentTab]||currentTab}
 function updateHeader(){
   $('companyChips')?.classList.toggle('forms-hide',currentTab==='서식'||currentTab==='면접'||currentTab==='공문'); // v066: 서류 양식은 자체 회사 버튼 사용
+  show($('dhRosterBtn'),currentTab==='직원'&&currentCompany==='대한전선'); // v261
   if($('pageTitle'))$('pageTitle').textContent=tabLabel();
   if($('subtitle'))$('subtitle').textContent=`${companyLabel()} · ${today().getFullYear()}년 ${today().getMonth()+1}월 ${today().getDate()}일`;
   {const m=document.querySelector('#companyChips [data-company="__multi"]');if(m){m.classList.toggle('on',chipMulti);m.textContent=chipMulti?'같이 보기 ✓':'같이 보기'}}
@@ -6888,4 +6889,92 @@ $('cjView').addEventListener('click',async e=>{const t=e.target.closest('button'
   if(t.id==='cjSlXlsx'){t.disabled=true;try{await cjSlExcel()}catch(er){alert('엑셀을 만들지 못했습니다: '+(er.message||er))}finally{t.disabled=false}}
   if(t.id==='cjSlPrint')slipPrint($('cjSlWrap'),`에스비씨리니어 ${cj.ym.slice(5)}월 급여명세서${slipWho($('cjSlWho'))}`)});
 
+// ===== v261: 대한전선 직원 목록 「협력사 인원현황」 — 사용자가 준 「대한전선 협력사 인원현황.xlsx」에서 사람 줄만 비운 틀(public/tpl/daehan-roster.xlsx)에 재직자를 채움.
+// 틀 5줄 = 노란 칸(출생년도·국적·만 나이) 줄, 20줄 = 주황 칸 줄. 사람 수만큼 그 줄 모양을 복사해 넣음. 만 나이는 원래 파일 수식 그대로(올해 − 출생년도).
+// ERP에 없는 칸(국적 나라 이름·근무형태·업무내용, ERP 부서와 다른 파트)과 순서·줄 색은 erp_pay_months site '인원현황·대한전선' 한 줄에 기억(DB 변경 없음)
+// data = {ord:[직원 id], p:{직원 id:{nat,part,pd(그때 ERP 부서),shift,job,c:'y'|'o',off}}}
+(()=>{
+  const SITE='대한전선',KEY='인원현황·대한전선',KEY_YM='2000-01',COLS=[['nat','국적'],['part','파트'],['shift','근무형태'],['job','업무내용']];
+  let M={ord:[],p:{}},ready=false,timer=null,note='';
+  const nk=v=>String(v||'').replace(/\s+/g,''),dept=e=>String(e.department||'').trim(),isPack=e=>deptParent(SITE,dept(e))==='포장';
+  const msg=(t,bad)=>{const m=$('drMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad)};
+  const people=()=>employees.filter(e=>siteOf(e)===SITE&&!isTerminated(e));
+  const notYet=e=>String(e.hire_date||'').slice(0,10)>localDateKey(today());
+  const isOff=e=>M.p[e.id]?.off??notYet(e);
+  const val=(e,k)=>{const x=M.p[e.id]||{};
+    if(k==='nat')return x.nat??(isForeign(e)?'':'대한민국');           // 외국인은 ERP에 나라 이름이 없어 비움
+    if(k==='part')return x.part!==undefined&&x.pd===dept(e)?x.part:dept(e); // ERP 부서가 바뀌면 새 부서
+    if(k==='shift')return x.shift??'주간';                              // 받은 파일은 모두 주간
+    return x.job??''};
+  const color=e=>M.p[e.id]?.c||(isPack(e)?'o':'y');
+  /* 순서: 받은 파일 순서 그대로, 파일에 없던 사람은 같은 묶음(출하 / 매니저·사무 / 포장)의 맨 뒤 */
+  const grp=e=>isPack(e)?2:isManager(e)?1:0;
+  function ordered(){const L=people().sort((a,b)=>grp(a)-grp(b)||String(a.hire_date||'9999').localeCompare(String(b.hire_date||'9999'))||String(a.name).localeCompare(String(b.name),'ko'));
+    const by=new Map(L.map(e=>[String(e.id),e])),out=M.ord.map(id=>by.get(String(id))).filter(Boolean),had=new Set(out);
+    L.filter(e=>!had.has(e)).forEach(e=>{let i=-1;out.forEach((x,k)=>{if(grp(x)<=grp(e)&&(grp(x)===grp(e)||i<0||grp(out[i])!==grp(e)))i=k});out.splice(i+1,0,e)});return out}
+  const birth=e=>{const d=digitsOf(e.resident_no),c=+d[6];if(d.length<7)return '';return ([1,2,5,6].includes(c)?1900:[3,4,7,8].includes(c)?2000:1800)+ +d.slice(0,2)};
+  const phone=e=>{const s=String(e.phone||'').trim(),d=digitsOf(s);return /^01\d{9}$/.test(d)?`${d.slice(0,3)}-${d.slice(3,7)}-${d.slice(7)}`:s};
+  const dormOf=e=>!!(e.uses_dorm||dormAddressOf(e));
+  function rowOf(e){const h=/^(\d{4})-(\d{2})-(\d{2})/.exec(e.hire_date||''),b=birth(e),dm=dormOf(e);
+    return {B:e.name||'',C:b?b+'년':'',D:val(e,'nat'),E:h?h[1]+'년':'',F:h?`${h[2]}월 ${h[3]}일`:'',G:b?today().getFullYear()-b+'세':'',H:phone(e),I:dm?'ㅇ':'',J:dm?'':'ㅇ',K:String((dm&&dormAddressOf(e))||e.address||'').trim(),L:val(e,'part'),M:val(e,'shift'),N:val(e,'job')}}
+  const LACK={C:'주민번호',F:'입사일',H:'전화번호',K:'주소'};
+
+  async function load(){ready=false;try{const {data,error}=await sb.from('erp_pay_months').select('data').eq('site',KEY).eq('ym',KEY_YM).maybeSingle();if(error)throw error;const d=data?.data||{};M={ord:d.ord||[],p:d.p||{}};ready=true;msg('')}
+    catch(e){msg('기억해 둔 내용을 못 불러왔습니다. 받기는 되지만 여기서 고친 것은 저장되지 않습니다.',true)}}
+  async function flush(){clearTimeout(timer);if(!timer||!ready)return;timer=null;
+    try{const {error}=await sb.from('erp_pay_months').upsert({site:KEY,ym:KEY_YM,data:M,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;msg('저장됨')}
+    catch(e){msg('저장 못 함: '+(e.message||e),true)}}
+  function touch(){if(!ready)return;clearTimeout(timer);msg('저장 중…');timer=setTimeout(flush,700)}
+  const rec=e=>M.p[e.id]=M.p[e.id]||{};
+  function put(e,k,v){const x=rec(e);x[k]=String(v||'').trim();if(k==='part')x.pd=dept(e)}
+
+  function draw(){const L=ordered(),n=L.filter(e=>!isOff(e)).length;
+    $('drBody').innerHTML=L.map(e=>{const off=isOff(e),r=rowOf(e),lack=Object.keys(LACK).filter(k=>!r[k]).map(k=>LACK[k]);
+      return `<tr class="${off?'off':''}"><td><input type="checkbox" data-dr-on="${esc(e.id)}" ${off?'':'checked'} aria-label="${esc(e.name)} 넣기"></td><td class="nm">${esc(e.name||'')}<small>${esc(dept(e))}${notYet(e)?' · 입사 예정':''}${lack.length?` · <b>${esc(lack.join('·'))} 없음</b>`:''}</small></td>${COLS.map(([k,t])=>{const v=val(e,k);return `<td><input data-dr="${esc(e.id)}" data-k="${k}" list="drl_${k}" value="${esc(v)}" class="${v||off?'':'need'}" aria-label="${esc(e.name)} ${t}"></td>`}).join('')}</tr>`}).join('')||'<tr><td colspan="6">재직자가 없습니다.</td></tr>';
+    $('drLists').innerHTML=COLS.map(([k])=>`<datalist id="drl_${k}">${[...new Set(L.map(e=>val(e,k)).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist>`).join('');
+    const need=L.filter(e=>!isOff(e)&&COLS.some(([k])=>!val(e,k))).length;
+    $('drSum').textContent=`${n}명${need?` · 빈칸 있는 사람 ${need}명(노란 칸)`:''}`;$('drNote').innerHTML=note;$('drGo').disabled=!n}
+  async function open(){note='';$('drBody').innerHTML='';show($('drModal'));msg('불러오는 중…');await load();draw()}
+  async function close(){await flush();show($('drModal'),false)}
+
+  /* 받은 인원현황 파일 읽기: 빈칸만 채우고, 이미 적어 둔 값은 그대로 둠. 다른 점은 보여 주기만 함 */
+  async function readFile(f){await pyZipLib();const zip=await JSZip.loadAsync(await f.arrayBuffer()),{path}=await swPaths(zip),sn=Object.keys(path).find(n=>/인원\s*현황/.test(n))||Object.keys(path)[0];
+    const x=new PyXS(await zip.file(path[sn]).async('string')),sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),V=ref=>String(swCellV(x,ref,sst)??'').trim();
+    let hd=0;for(const n of x.rows.keys())if(nk(V('B'+n))==='이름'){hd=n;break}
+    if(!hd||nk(V('N'+(hd+1)))!=='업무내용')throw new Error('인원현황 양식이 아닙니다 (「이름」「업무내용」 칸을 못 찾음)');
+    let fills=[],xfs=[];{const d=new DOMParser().parseFromString(await zip.file('xl/styles.xml').async('string'),'application/xml'),kid=(p,t)=>[...(d.getElementsByTagName(p)[0]?.children||[])].filter(c=>c.localName===t);fills=kid('fills','fill');xfs=kid('cellXfs','xf')}
+    const colorAt=ref=>{const c=[...(x.rows.get(+ref.slice(1))?.children||[])].find(c=>c.getAttribute('r')===ref),fg=fills[+(xfs[+(c?.getAttribute('s')||0)]?.getAttribute('fillId')||0)]?.getElementsByTagName('fgColor')[0];return fg?.getAttribute('rgb')==='FFFFF9B0'?'y':fg?.getAttribute('theme')==='5'?'o':''};
+    const L=people(),used=new Set(),ord=[],gone=[],diff=[];let filled=0,kept=0;
+    for(const n of [...x.rows.keys()].sort((a,b)=>a-b)){if(n<=hd+1)continue;const nm=V('B'+n);if(!nm)continue;
+      let c=L.filter(e=>nk(e.name)===nk(nm)&&!used.has(e));if(c.length>1)c=c.filter(e=>digitsOf(e.phone)===digitsOf(V('H'+n)));
+      const e=c.length===1?c[0]:null;if(!e){gone.push(nm);continue}
+      used.add(e);ord.push(e.id);const o=rec(e);if(!o.c){const cl=colorAt('C'+n);if(cl)o.c=cl}
+      [['nat','D'],['part','L'],['shift','M'],['job','N']].forEach(([k,cl])=>{const v=V(cl+n);if(!v)return;const has=k==='part'?o.part&&o.pd===dept(e):o[k];if(has){if(o[k]!==v)kept++;return}put(e,k,v);filled++});
+      const r=rowOf(e);[['C','출생년도'],['E','입사년도'],['F','입사일'],['H','전화번호'],['K','주소']].forEach(([cl,t])=>{const a=V(cl+n),b=r[cl];if(nk(a)!==nk(b))diff.push(`${esc(nm)} ${t}: 파일 「${esc(a||'빈칸')}」 / ERP 「${esc(b||'빈칸')}」`)});
+      if((V('I'+n)?'숙소':'자가')!==(r.I?'숙소':'자가'))diff.push(`${esc(nm)} 거주지: 파일 「${V('I'+n)?'숙소':'자가'}」 / ERP 「${r.I?'숙소':'자가'}」`)}
+    if(!ord.length)throw new Error('파일에서 대한전선 재직자 이름을 찾지 못했습니다');
+    M.ord=ord;touch();const add=L.filter(e=>!used.has(e)).map(e=>e.name);
+    note=`<b>파일에서 ${ord.length}명 읽음</b> · 빈칸 ${filled}곳 채움${kept?` · 이미 적어 둔 값과 다른 ${kept}곳은 그대로 둠`:''}${add.length?`<br>파일에 없는 ERP 재직자: ${esc(add.join(', '))} — 빼려면 체크를 끄세요`:''}${gone.length?`<br>ERP 재직자에 없는 파일 이름: ${esc(gone.join(', '))} — 엑셀에 안 들어갑니다`:''}${diff.length?`<details><summary>파일과 ERP가 다른 곳 ${diff.length}개 (엑셀은 ERP 값으로 나옴)</summary>${diff.join('<br>')}</details>`:''}`;draw()}
+
+  async function build(){await pyZipLib();const L=ordered().filter(e=>!isOff(e)),res=await fetch('tpl/daehan-roster.xlsx?v=erp261');if(!res.ok)throw new Error('인원현황 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
+    const zip=await JSZip.loadAsync(await res.arrayBuffer()),SP='xl/worksheets/sheet1.xml';let x=await zip.file(SP).async('string');
+    const cut=n=>x.match(new RegExp(`<row r="${n}"[\\s\\S]*?</row>`))[0],ty=cut(5),to=cut(20),last=4+L.length;
+    const co=ty.match(/<c r="A5"[\s\S]*?<\/c>/)[0],A=(n,i)=>i===0?co.replace('r="A5"',`r="A${n}"`):`<c r="A${n}" s="${i===L.length-1?16:15}"/>`;
+    const lines=L.map((e,i)=>{const n=5+i,r=rowOf(e);let t=(color(e)==='o'?to:ty).replace(/<c r="A\d+"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/,()=>A(n,i)).replace(/ r="([A-Z]*)(?:5|20)"/g,(m,c)=>` r="${c}${n}"`);
+      Object.entries(r).forEach(([c,v])=>{if(v==='')return;const re=new RegExp(`<c r="${c}${n}"( s="\\d+")/>`);
+        t=t.replace(re,(m,s)=>c==='G'?`<c r="G${n}"${s} t="str"><f>YEAR(TODAY())-VALUE(SUBSTITUTE(C${n},"년",""))&amp;"세"</f><v>${apfXml(v)}</v></c>`:`<c r="${c}${n}"${s} t="inlineStr"><is><t xml:space="preserve">${apfXml(v)}</t></is></c>`)});return t}).join('');
+    /* 5~30줄(사람)을 새 줄로 바꾸고, 그 아래 빈 줄은 사람 수만큼 밀거나 당김 */
+    const sh=last-30,i4=x.indexOf('</row>',x.indexOf('<row r="4"'))+6,i31=x.indexOf('<row r="31"'),iEnd=x.indexOf('</sheetData>');
+    const tail=x.slice(i31,iEnd).replace(/<(row|c) r="([A-Z]*)(\d+)"/g,(m,t,c,n)=>`<${t} r="${c}${+n+sh}"`);
+    x=x.slice(0,i4)+lines+tail+x.slice(iEnd);
+    x=x.replace(/<dimension ref="[^"]*"\/>/,`<dimension ref="A1:N${42+sh}"/>`);
+    x=L.length>1?x.replace('ref="A5:A30"',`ref="A5:A${last}"`):x.replace('<mergeCell ref="A5:A30"/>','').replace('<mergeCells count="11">','<mergeCells count="10">');
+    zip.file(SP,x);return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+
+  $('dhRosterBtn').onclick=open;$('drClose').onclick=$('drCancel').onclick=close;
+  $('drPick').onclick=()=>{$('drFile').value='';$('drFile').click()};
+  $('drFile').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{await readFile(f)}catch(e){alert('파일을 읽지 못했습니다: '+(e.message||e))}};
+  $('drBody').onchange=ev=>{const t=ev.target,id=t.dataset.drOn||t.dataset.dr,e=employees.find(x=>String(x.id)===id);if(!e)return;if(t.dataset.drOn)rec(e).off=!t.checked;else put(e,t.dataset.k,t.value);touch();draw()};
+  $('drGo').onclick=async()=>{const b=$('drGo');b.disabled=true;try{await flush();const d=localDateKey(today()).replace(/-/g,'');apfSave([{blob:await build(),name:`대한전선 협력사 인원현황_${d}.xlsx`}])}catch(e){alert('인원현황 만들기 실패: '+(e.message||e))}finally{b.disabled=false}};
+})();
 })();
