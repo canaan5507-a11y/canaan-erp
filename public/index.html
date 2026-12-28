@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp241">
+<link rel="stylesheet" href="styles.css?v=erp264">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -39,7 +39,7 @@
     <div class="nav-grp">노무</div>
     <button data-site="만료예정">근로계약 만료</button><button data-site="서류">서류 체크 <span id="navDocCount" class="nav-count hidden"></span></button><button data-site="서식">서류 양식</button><button data-site="공문" class="nt-nav">입퇴사 공문</button><button data-site="식비">식비 상세</button>
     <div class="nav-grp">급여</div>
-    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button><button data-site="대한근태" class="hidden">대한전선</button><button data-site="가불">가불</button><button data-site="기숙사비">기숙사 공제</button>
+    <button data-site="급여">세원</button><button data-site="삼우근태1" class="hidden">삼우1공장</button><button data-site="삼우근태2" class="hidden">삼우2공장</button><button data-site="대한근태" class="hidden">대한전선</button><button data-site="석문급여" class="hidden">석문</button><button data-site="충주급여" class="hidden">충주</button><button data-site="가불">가불</button><button data-site="기숙사비">기숙사 공제</button>
     <div class="nav-grp">도구</div>
     <button data-site="서명">서명 만들기</button>
     <div class="nav-grp">바로가기</div>
@@ -68,7 +68,7 @@
     <div class="stat exit-warning"><strong id="countExitScheduled">0</strong><span>퇴사 예정</span></div>
   </section>
   <section id="toolbarSection" class="toolbar">
-    <div id="searchRow" class="search-row"><input id="searchInput" placeholder="이름 · 전화번호 · 부서 검색"><button id="exportBtn" type="button" class="ghost" title="지금 보고 있는 목록(회사·검색 그대로)을 엑셀로">엑셀 내보내기</button></div>
+    <div id="searchRow" class="search-row"><input id="searchInput" placeholder="이름 · 전화번호 · 부서 검색"><button id="exportBtn" type="button" class="ghost" title="지금 보고 있는 목록(회사·검색 그대로)을 엑셀로">엑셀 내보내기</button><button id="dhRosterBtn" type="button" class="ghost hidden" title="대한전선에 내는 협력업체 인원 현황 양식으로 받기">협력사 인원현황</button></div>
   </section>
 
   <section id="dashboardView" class="dashboard-view hidden">
@@ -144,6 +144,26 @@
   <section id="gbView" class="py-view hidden"><!-- v181: 급여 가불·기숙사 공제 (모든 회사) -->
     <div class="view-head"><div><h2 id="gbTitle">가불</h2><p id="gbDesc"></p></div></div>
     <div class="py-bar gb-bar" id="gbBar"></div><p id="gbMsg" class="py-help hidden"></p><div id="gbOut"></div><div id="todoBox" class="todo-box hidden"></div><!-- v219: 대표님 확인 체크리스트 -->
+  </section>
+  <section id="smView" class="py-view hidden"><!-- v249: 석문(=삼일) — 업체 파일과 가치업 비교(다른 칸 노란색)·급여명세서 -->
+    <div class="view-head"><div><h2>석문 급여</h2><p>업체가 준 근무내역이나 도급비 파일과 가치업 근무기록을 넣으면, 다른 칸만 노란색으로 칠한 같은 파일을 받을 수 있습니다. 급여명세서도 여기서 만듭니다. 바꾼 것은 달마다 자동 저장됩니다.</p></div></div>
+    <div class="py-save"><b>저장된 달</b><select id="smSaved"><option value="">저장한 달 고르기</option></select><span id="smSaveMsg"></span></div>
+    <div class="py-drops">
+      <label class="ml-drop" id="smDropB"><input type="file" id="smFileB" accept=".xlsx,.xls" class="hidden"><b>① 업체가 준 파일</b><span id="smNameB"></span></label>
+      <label class="ml-drop" id="smDropG"><input type="file" id="smFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="smNameG"></span></label>
+    </div>
+    <div id="smMsg" class="ml-msg hidden"></div>
+    <div id="smBody" class="hidden"><div class="py-tabs" id="smTabs"><button type="button" data-smtab="cmp" class="on">① 업체 파일 비교</button><button type="button" data-smtab="slip">② 급여명세서</button></div><div id="smOut"></div></div>
+  </section>
+  <section id="cjView" class="py-view hidden"><!-- v253: 충주(=에쓰비씨리니어) — 근태 PDF와 가치업 비교 → 도급비 만들기 · v256: 급여명세서 -->
+    <div class="view-head"><div><h2>충주 급여</h2><p>업체가 보낸 근태 PDF와 가치업을 날마다 비교하고, 지난달 도급비 파일 모양 그대로 이번 달 도급비를 만듭니다. 다른 날은 보여만 드리고, 고른 대로 들어갑니다. 바꾼 것은 달마다 자동 저장됩니다.</p></div></div>
+    <div class="py-save"><b>저장된 달</b><select id="cjSaved"><option value="">저장한 달 고르기</option></select><span id="cjSaveMsg"></span></div>
+    <div class="py-drops">
+      <label class="ml-drop" id="cjDropP"><input type="file" id="cjFileP" accept="application/pdf,.pdf" multiple class="hidden"><b>① 업체 근태 PDF</b><span id="cjNameP"></span></label>
+      <label class="ml-drop" id="cjDropG"><input type="file" id="cjFileG" accept=".xlsx,.xls" multiple class="hidden"><b>② 가치업 근무기록</b><span id="cjNameG"></span></label>
+      <label class="ml-drop" id="cjDropT"><input type="file" id="cjFileT" accept=".xlsb" class="hidden"><b>③ 지난달 도급비</b><span id="cjNameT"></span></label>
+    </div>
+    <div id="cjMsg" class="ml-msg hidden"></div><div id="cjOut"></div>
   </section>
   <section id="payView" class="py-view hidden"><!-- v108: 세원 급여 — 가나안 근태 파일과 가치업 출퇴근 기록 맞춰보기·교통비 확인 -->
     <div class="view-head"><div><h2>급여 맞춰보기 (세원)</h2><p>세원 「N월 가나안」 근태 파일과 가치업 근무기록을 넣으면, 출퇴근 시간으로 날마다 잔업·특근·심야·공제·교통비를 계산해서 세원 파일과 다른 날을 빨강으로 보여줍니다. 「이 달 중간저장」을 누르면 넣은 파일 내용·고른 것·사람별 설정이 그 달 이름으로 저장되어, 나중에 불러와 이어서 할 수 있습니다.</p></div></div>
@@ -599,6 +619,16 @@
     <div class="modal-actions"><span id="apfMsg" class="bulk-msg"></span><button type="button" class="ghost" id="apfCancel">닫기</button><button type="button" class="primary" id="apfGo" disabled>엑셀 받기</button></div>
   </div>
 </div>
+<div id="drModal" class="modal hidden"><!-- v261: 대한전선 협력사 인원현황 양식으로 내려받기 -->
+  <div class="modal-card bulk-card dr-card">
+    <div class="modal-head"><h2>대한전선 협력사 인원현황</h2><button type="button" id="drClose" class="iconbtn" aria-label="닫기">×</button></div>
+    <p class="bulk-help">이름·출생년도·입사일·전화번호·거주지는 직원정보에서 자동으로 들어갑니다. ERP에 없는 아래 네 칸만 적으면 다음에도 기억합니다. 전에 만든 인원현황 파일을 한 번 넣으면 이 칸과 순서를 읽어 옵니다.</p>
+    <div class="apf-bar"><button type="button" class="ghost" id="drPick">전에 만든 파일 넣기</button><input type="file" id="drFile" accept=".xlsx" hidden><span id="drSum"></span></div>
+    <div id="drNote" class="dr-note"></div>
+    <div class="dr-wrap"><table class="dr-table"><thead><tr><th></th><th>이름</th><th>국적</th><th>파트</th><th>근무형태</th><th>업무내용</th></tr></thead><tbody id="drBody"></tbody></table></div><div id="drLists"></div>
+    <div class="modal-actions"><span id="drMsg" class="bulk-msg"></span><button type="button" class="ghost" id="drCancel">닫기</button><button type="button" class="primary" id="drGo">엑셀 받기</button></div>
+  </div>
+</div>
 <div id="leaveUseModal" class="modal hidden"><!-- v084: 연차 사용 내역 -->
   <div class="modal-card leave-use-card">
     <div class="modal-head"><h2 id="leaveUseTitle">연차 사용 내역</h2><button type="button" id="leaveUseClose" class="iconbtn" aria-label="닫기">×</button></div>
@@ -764,6 +794,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp241"></script>
+<script src="app.js?v=erp264"></script>
 
 </body></html>

@@ -2017,14 +2017,7 @@ body.site-locked .iv-nav{display:none!important}
 .sl-logo{position:absolute;left:403.5pt;top:486pt;width:61pt;height:60pt;object-fit:contain}
 @media print{
   @page{size:A4 landscape;margin:13mm 15mm 0 27mm}
-  html,body.print-slip{background:#fff!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  body.print-slip>*:not(#appView){display:none!important}
-  body.print-slip .erp-side,body.print-slip .topbar,body.print-slip main>*:not(#payView),body.print-slip #payView>*:not(#pyBody),body.print-slip #pyBody>*:not(#pyOut),body.print-slip #pyOut>*:not(.sl-wrap){display:none!important}
-  body.print-slip .erp-shell,body.print-slip .erp-body,body.print-slip main,body.print-slip #payView,body.print-slip #pyBody,body.print-slip #pyOut{display:block!important;margin:0!important;padding:0!important;width:auto!important;max-width:none!important;min-height:0!important;background:#fff!important;box-shadow:none!important;border:0!important}
-  body.print-slip .sl-wrap{display:block;overflow:visible;padding:0;gap:0}
-  body.print-slip .slip{box-shadow:none;zoom:.95;break-after:page;page-break-after:always}
-  body.print-slip .slip:last-child{break-after:auto;page-break-after:auto}
-  body.print-slip .sl-in.ed{color:inherit;font-weight:inherit}body.print-slip .sl-in:focus{background:none}
+  html{background:#fff!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
 /* v135: 퇴직금(세원) */
@@ -2032,6 +2025,7 @@ body.site-locked .iv-nav{display:none!important}
 .rt-h{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:13px;margin-bottom:6px}.rt-h b{font-size:15px}.rt-h label{display:flex;align-items:center;gap:4px;white-space:nowrap}.rt-h .dg-in{width:110px}
 .rt-t .dg-in{width:110px}.rt-t .dg-in.need{background:#fff3b0;border-color:#e2b100}.rt-t tr.miss td{background:#fff7ed}
 .rt-res{font-size:13px;margin-top:6px}.rt-res b.ok{color:#15803d;font-size:15px}
+.rt-act{color:#15803d;font-weight:700}
 /* v136: 퇴직금 지난 달 도급비 파일 넣기 */
 .rt-fbtn{cursor:pointer;display:inline-flex;align-items:center}
 .rt-files{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;margin:6px 0 10px;color:var(--muted,#666)}
@@ -2079,8 +2073,6 @@ body.site-locked .iv-nav{display:none!important}
   body.print-sws>*:not(#swsPrintHost){display:none!important}
   body.print-sws{background:#fff!important;margin:0!important;padding:0!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body.print-sws #swsPrintHost{display:block}
-  body.print-sws .sws-slip{box-shadow:none;width:auto;break-after:page;page-break-after:always;padding:0}
-  body.print-sws .sws-slip:last-child{break-after:auto;page-break-after:auto}
 }
 /* v172: 삼우 명세서 근무표 */
 .sws-days{border-collapse:collapse;table-layout:fixed;width:100%;font-size:10.5px;margin-top:-1px}
@@ -2303,3 +2295,34 @@ body.site-locked .iv-nav{display:none!important}
 .bk-dir{margin-top:12px;padding:10px 12px;border-radius:10px;background:#f0f9ff;border:1px solid #bae6fd;font-size:13.5px;line-height:1.7;color:#334155}.bk-dir b{color:#111827;margin-right:4px}.bk-dir small{color:#64748b}
 .bk-old{font-size:12.5px;color:#64748b}
 .bkd-nag{position:fixed;right:16px;bottom:16px;z-index:80;display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #f59e0b;border-radius:12px;padding:10px 12px;box-shadow:0 10px 30px #0002;font-size:13.5px;max-width:calc(100vw - 32px);flex-wrap:wrap}
+
+#modal .annual-leave-missed{grid-column:1/-1;width:100%;max-width:none;margin:10px 0 0;color:#b91c1c;font-size:13px;font-weight:600}
+/* v249: 석문 급여 */
+.sm-ng{color:#b91c1c}.sm-ok{color:#059669}.sm-lv{background:#fee2e2;color:#991b1b}
+.sm-t td.in input::placeholder{color:#94a3b8}.sm-t td.in input{min-width:58px}.sm-t td.in.two input{min-width:52px}
+/* v253: 충주 급여 */
+.cj-list{max-height:70vh;overflow:auto}.cj-list td{vertical-align:top}.cj-img{display:block;max-width:330px;width:100%;margin-top:4px;border:1px solid #e2e8f0;border-radius:4px}
+.cj-todo{background:#fff7ed}.cj-late{display:inline-block;margin-left:6px}.cj-man input{width:58px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;text-align:center}
+.cj-hol{border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:999px;padding:2px 9px;font-size:12.5px;cursor:pointer}
+.sm-t td.in input.cj-d{min-width:92px}.cj-days{margin-bottom:10px;min-width:1100px}.cj-days col.nm{width:70px}.cj-days td.cj-y{background:#ff0}
+#cjView .py-drops{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+/* v258: 급여명세서 인쇄(모든 회사) = 가로 A4 한 장에 한 사람, 여백 0(날짜·사이트 이름 안 나옴). slipPrint()가 .slip-pg로 감쌈 */
+@page slipA4{size:A4 landscape;margin:0}
+@media print{
+  body.print-sws #swsPrintHost,body.print-sws .slip-pg{page:slipA4}
+  body.print-sws .slip-pg{box-sizing:border-box;width:297mm;height:209mm;padding:13mm 16mm 0;overflow:hidden;break-after:page;break-inside:avoid}
+  body.print-sws .slip-pg.sl{padding:13mm 15mm 0 27mm} /* 세원: 원본 명세표 여백 */
+  body.print-sws .slip-pg:last-child{break-after:auto}
+  body.print-sws .slip-pg .sws-slip{width:auto;padding:0;box-shadow:none}
+  body.print-sws .slip-pg .slip{zoom:.95;box-shadow:none}
+  body.print-sws .slip-pg .sl-in.ed{color:inherit;font-weight:inherit}
+}
+/* v260: 대한전선 기숙사 — 비율로 나누는 방 */
+.gb-wt{font:inherit;font-size:11.5px;border:1px dashed #93c5fd;border-radius:8px;background:#fff;color:#1d4ed8;padding:1px 7px;cursor:pointer}.gb-wt.on{border-style:solid;background:#eff6ff}
+.swd-chip input.gb-w{width:38px;border:1px solid #93c5fd;border-radius:6px;background:#fff;color:#1e3a8a;font:inherit;font-size:12px;font-weight:600;text-align:center;padding:1px 2px;margin-left:4px}
+.gb-wtw{color:#c2410c;font-size:11.5px;margin-left:6px}.gb-wl{display:block;white-space:nowrap}
+
+/* v261: 대한전선 협력사 인원현황 */
+.dr-card{width:min(860px,100%)}.dr-note{font-size:13px;line-height:1.6;color:#334155}.dr-note:not(:empty){background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;margin:8px 0}.dr-note details{margin-top:4px}
+.dr-wrap{overflow:auto;max-height:46vh;border:1px solid #e2e8f0;border-radius:8px;margin-top:8px}.dr-table{width:100%;min-width:640px;border-collapse:collapse;font-size:14px}.dr-table th{position:sticky;top:0;background:#f1f5f9;text-align:left;padding:7px 8px;font-size:13px;z-index:1}.dr-table td{padding:4px 8px;border-top:1px solid #eef2f7}.dr-table .nm{white-space:nowrap;font-weight:600}.dr-table small{display:block;font-weight:400;color:#64748b}.dr-table small b{color:#b45309}
+.dr-table td input:not([type]){width:100%;min-width:104px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px}.dr-table td:last-child input{min-width:170px}.dr-table input.need{background:#fef9c3;border-color:#eab308}.dr-table tr.off{opacity:.45}#drSum{color:#475569}
