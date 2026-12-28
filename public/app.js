@@ -4931,6 +4931,15 @@ function pySlipDays(o){const Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),last=
       if(f){x.v[1]=f.잔업||'';x.v[2]=f.특근||'';x.v[3]=f.특근잔업||'';x.v[4]=f.심야||'';x.v[5]=f.시간공제?-f.시간공제:'';if(!o.r.hwa&&(f.tr||[]).length)x.v[6]=f.tr.join('/')}}
     out.push(x)}return out}
 const slN=(v,d=0)=>v===''||v==null?'':Number(v).toLocaleString('ko-KR',{minimumFractionDigits:d,maximumFractionDigits:d});
+/* v258: 급여명세서 인쇄(모든 회사 공통) — 가로 A4 한 장에 한 사람. wrap = 명세서들이 든 화면 요소, title = PDF로 저장할 때 파일 이름.
+   이름 붙인 페이지(slipA4, 여백 0)라 브라우저가 위아래에 붙이는 날짜·사이트 이름이 들어갈 자리가 없고, 공문·달력 인쇄에는 영향 없음. 줄이 많아 긴 명세서는 한 장에 맞게 줄임 */
+let slipDone=null;
+const slipWho=s=>s?.value?'_'+s.selectedOptions[0].textContent.trim():'';
+function slipPrint(wrap,title){if(!wrap)return;slipDone?.();$('swsPrintHost')?.remove();const h=document.createElement('div'),old=document.title;h.id='swsPrintHost';
+  wrap.querySelectorAll('.slip,.sws-slip').forEach(s=>{const pg=document.createElement('div'),c=s.cloneNode(true);pg.className='slip-pg'+(s.classList.contains('slip')?' sl':'');c.querySelectorAll('input.sws-lab').forEach(i=>i.replaceWith(document.createTextNode(i.value)));
+    if(!pg.classList.contains('sl')&&s.offsetHeight>715)c.style.zoom=(715/s.offsetHeight).toFixed(3);pg.appendChild(c);h.appendChild(pg)});
+  document.body.appendChild(h);document.title=title;document.body.classList.add('print-sws');const done=()=>{document.title=old;document.body.classList.remove('print-sws');h.remove();window.removeEventListener('afterprint',done);slipDone=null};slipDone=done;window.addEventListener('afterprint',done);
+  Promise.all([...h.querySelectorAll('img')].map(x=>x.decode().catch(()=>{}))).then(()=>window.print())}
 function pySlipHtml(o,i,X){const c=pySlipCalc(o),n=esc(o.r.name),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),pd=X.payDate||'',W='일월화수목금토';
   const inp=(k,v,cls='',num=1)=>`<input class="sl-in ${cls}" data-sln="${n}" data-k="${k}" value="${esc(v===''||v==null?'':String(v))}"${num?' inputmode="decimal"':''}>`;
   const money=(k,v,ed)=>ed?inp(k,v===0||v===''?'':v,'r'):`<span class="r">${slN(v)}</span>`;
@@ -4975,9 +4984,8 @@ $('payView').addEventListener('change',e=>{const t=e.target;
   else if(t.classList.contains('sl-in'))pyDgSave((P,ym)=>{const nm=t.dataset.sln,p=P.mon[ym][nm]=P.mon[ym][nm]||{},s=p.sl=p.sl||{},k=t.dataset.k,v=t.value.trim().replace(/,/g,'');
     if(v==='')delete s[k];else s[k]=/^l_/.test(k)?t.value.trim():(isFinite(+v)?+v:v)})});
 $('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.id==='slPrint'){document.body.classList.add('print-slip');setTimeout(()=>{window.print();setTimeout(()=>document.body.classList.remove('print-slip'),500)},50)}
+  if(t.id==='slPrint')slipPrint($('slWrap'),`세원 ${pyS.from.slice(5,7)}월 급여명세서${slipWho($('slWho'))}`);
   else if(t.id==='slXlsx')pySlipExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
-window.addEventListener('afterprint',()=>document.body.classList.remove('print-slip'));
 // 근태 칸(원래 파일은 그림) → PNG 그림으로 그려서 엑셀에 붙임
 function pySlipStripPng(o){const days=pySlipDays(o),lab=['요일','날짜','출근','잔업','특근','특근잔업','야간','지각,조퇴 외','기타'],W='일월화수목금토',k=3,Wd=707*k,Hd=163*k,lw=53*k,cw=(Wd-lw)/31,rh=Hd/9;
   const cv=document.createElement('canvas');cv.width=Wd;cv.height=Hd;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,Wd,Hd);g.textAlign='center';g.textBaseline='middle';
@@ -4990,7 +4998,7 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
   const rows=pySlipRows().filter((o,i)=>pySlipWho===''||String(i)===pySlipWho),X=pySlipX(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),pd=X.payDate;
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('명세표',{views:[{showGridLines:false}],properties:{defaultRowHeight:16.5}});
   ws.pageSetup={paperSize:9,orientation:'landscape',scale:95,fitToPage:false,margins:{left:2.7/2.54,right:1.5/2.54,top:1.3/2.54,bottom:0,header:0.8/2.54,footer:0.8/2.54},horizontalCentered:false,printArea:`A1:M${rows.length*34}`};
-  ws.columns=Array.from({length:13},(_,k)=>({width:k===9?9.38:8.38}));
+  ws.columns=Array.from({length:13},(_,k)=>({width:k===9?11.43:10.29})); // 원본 칸 너비(72·80px)
   let logo=null;try{const b=await (await fetch('erp-sign-logo.png')).arrayBuffer();logo=wb.addImage({buffer:b,extension:'png'})}catch(e){}
   const F='맑은 고딕',fnt=(sz=10,b=false)=>({name:F,size:sz,bold:b}),M2='medium',T='thin',HR='hair';
   const bd=(c,l,t,r,b)=>{const o={};if(l)o.left={style:l};if(t)o.top={style:t};if(r)o.right={style:r};if(b)o.bottom={style:b};c.border=o};
@@ -5030,9 +5038,9 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
     for(let n=12;n<=20;n++)for(const L of 'ABCDEFGHIJKL'){const left=L==='A'?M2:'ACEGIK'.includes(L)?T:0,right=L==='L'?M2:'BDFHJ'.includes(L)?T:0;bd(cell(L,n),left,n===12?M2:HR,right,n===20?M2:HR)}
     for(let n=11;n<=20;n++)bd(cell('M',n),M2);
     for(const L of 'ABCDEFGHIJKL')if(!cell(L,21).border?.top)bd(cell(L,21),0,M2);
-    try{const img=wb.addImage({base64:pySlipStripPng(o),extension:'png'});ws.addImage(img,{tl:{col:0,row:r(21)-1+0.05},ext:{width:707*96/72,height:163*96/72}})}catch(e){}
+    try{const img=wb.addImage({base64:pySlipStripPng(o),extension:'png'});ws.addImage(img,{tl:{col:0,row:r(21)-1+.05},br:{col:13,row:r(31)-1-.1}})}catch(e){}
     mg(`${A('E',31)}:${A('H',31)}`);Object.assign(cell('E',31),{value:'노고에 대단히 감사드립니다.',font:fnt(11,true)});mg(`${A('E',32)}:${A('H',32)}`);cell('E',32).value=pd?`${pd.slice(0,4)} 년  ${+pd.slice(5,7)}월  ${pd.slice(8,10)}일`:'';
-    if(logo!=null)ws.addImage(logo,{tl:{col:7.47,row:r(30)+0.1},ext:{width:61*96/72,height:60*96/72}});
+    if(logo!=null)ws.addImage(logo,{tl:{col:8,row:r(30)+0.1},ext:{width:61*96/72,height:60*96/72}});
     if(i<rows.length-1)ws.getRow(r(34)).addPageBreak()});
   const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download=`세원 ${M}월 급여명세서(생산,식당,프레스)${rows.length===1?'_'+rows[0].r.name:''}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
@@ -5309,16 +5317,15 @@ $('swView').addEventListener('change',e=>{const t=e.target;if(!swB||swTab!=='sli
   if(t.id==='swsWho'){swsWho=t.value;swsTab();return}
   if(t.id==='swsKor'){swsKorOnly=t.checked;swsTab();return}});
 $('swView').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||!swB||swTab!=='slip')return;
-  if(t.id==='swsPrint'){const w=$('swsWrap');if(!w)return;let h=$('swsPrintHost');if(h)h.remove();h=document.createElement('div');h.id='swsPrintHost';h.innerHTML=w.innerHTML;h.querySelectorAll('input.sws-lab').forEach(i=>{i.replaceWith(document.createTextNode(i.value))});document.body.appendChild(h);document.body.classList.add('print-sws');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('print-sws');h.remove()},500)},50);return}
+  if(t.id==='swsPrint'){slipPrint($('swsWrap'),`삼우${swB.plant}공장 ${swB.ym.slice(5)}월 급여명세서${slipWho($('swsWho'))}`);return}
   if(t.id==='swsXlsx'){if(!swsCache.R)return;t.disabled=true;try{await swsExcel(swsCache.R)}catch(er){alert('엑셀을 만들지 못했습니다: '+(er.message||er))}finally{t.disabled=false}return}
 });
-window.addEventListener('afterprint',()=>{document.body.classList.remove('print-sws');$('swsPrintHost')?.remove()});
 async function swsExcel(R){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');const S=swsGet(),pay=(S._||{}).pay||'',Y=+swB.ym.slice(0,4),MM=swB.ym.slice(5),M=+MM;
   const rows=R.rows.filter(o=>!swsWho||o.k===swsWho),wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('명세표',{views:[{showGridLines:false}]});
   ws.pageSetup={paperSize:9,orientation:'landscape',fitToPage:false,scale:88,horizontalCentered:true,margins:{left:0.4,right:0.4,top:0.3,bottom:0.2,header:0.1,footer:0.1}};
   ws.columns=Array.from({length:13},(_,k)=>({width:k===9?10:9}));let logo=null;try{logo=wb.addImage({buffer:await (await fetch('erp-sign-logo-zion.png')).arrayBuffer(),extension:'png'})}catch(e){}
   const F=(sz=10,b=false)=>({name:'맑은 고딕',size:sz,bold:b}),T={style:'thin'},MD={style:'medium'},CEN={horizontal:'center',vertical:'middle'},MON='#,##0',YEL={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};
-  let r0=1;const breaks=[];
+  let r0=1,most=34;
   rows.forEach((o,pi)=>{const c=swsCalc(o,R.H),{n,L,R:RR}=swsRowsOf(c),r=k=>r0+k,mg=(a,b,k1,k2)=>ws.mergeCells(r(k1),a,r(k2??k1),b),put=(k,col,v,o2={})=>{const cl=ws.getCell(r(k),col);cl.value=v;cl.font=o2.font||F();cl.alignment=CEN;if(o2.fmt)cl.numFmt=o2.fmt;if(o2.fill)cl.fill=o2.fill;return cl};
     const box=(k1,k2,c1,c2)=>{for(let k=k1;k<=k2;k++)for(let cc=c1;cc<=c2;cc++){const cl=ws.getCell(r(k),cc);cl.border={left:T,right:T,top:T,bottom:T}}};
     for(let k=0;k<n+26;k++)ws.getRow(r(k)).height=k===0?8:16.5;
@@ -5334,10 +5341,11 @@ async function swsExcel(R){if(!window.ExcelJS)throw new Error('엑셀 기능을 
       else{mg(9,13,k);if(y){put(k,9,y.a?Math.round(y.a):(y.k==='tax'?0:null),{fmt:MON,fill:y.yel?YEL:undefined});if(y.yel)[10,11,12,13].forEach(cc=>ws.getCell(r(k),cc).fill=YEL)}}});
     box(10,10+n,1,13);
     for(let k=1;k<=5;k++){ws.getCell(r(k),1).border={...ws.getCell(r(k),1).border,left:MD}}
-    let sh=0;try{const im=swsStripPng(o);if(im){const id=wb.addImage({base64:im.url,extension:'png'});ws.addImage(id,{tl:{col:0,row:r(11+n)-1+0.3},ext:{width:im.w*0.95,height:im.h*0.95}});sh=Math.ceil(im.h/22)+1}}catch(e){}
+    let sh=0;try{const im=swsStripPng(o);if(im){const id=wb.addImage({base64:im.url,extension:'png'});ws.addImage(id,{tl:{col:0,row:r(11+n)-1+.3},br:{col:13,row:r(11+n)-1+.3+im.h*.95/22}});sh=Math.ceil(im.h/22)+1}}catch(e){}
     const fk=12+n+sh;mg(4,8,fk);put(fk,4,'노고에 대단히 감사드립니다.',{font:F(11,true)});mg(4,8,fk+1);put(fk+1,4,pay?`${pay.slice(0,4)} 년 ${pay.slice(5,7)} 월 ${pay.slice(8,10)} 일`:'');
     if(logo!=null)ws.addImage(logo,{tl:{col:8.6,row:r(fk)-1},ext:{width:70,height:68}});
-    r0=r(fk+4);if(pi<rows.length-1)ws.getRow(r0-1).addPageBreak()});
+    most=Math.max(most,fk+4);r0=r(fk+4);if(pi<rows.length-1)ws.getRow(r0-1).addPageBreak()});
+  ws.pageSetup.printArea=`A1:M${r0-1}`;ws.pageSetup.scale=Math.min(88,Math.floor(19500/(most*5.82))); // 줄이 많은 달도 한 사람이 한 장(높이 195mm)을 안 넘게
   /* v172: 선지급 시트 = 가불 건별 + 한국인 상여, 기숙사비 시트 = 사람별 몫(왼쪽) + 방별 금액(오른쪽) */
   const s1=wb.addWorksheet('선지급');s1.columns=[{header:'성명',width:14},{header:'선지급',width:14},{header:'날짜',width:12},{header:'메모',width:20}];const nmOf=new Map(R.rows.map(o=>[o.k,o.name]));
   swaList().forEach(x=>{const rw=s1.addRow([nmOf.get(x.k)||x.nm||x.k,+x.a||0,x.d||'',x.m||'']);rw.getCell(2).numFmt=MON});
@@ -6498,7 +6506,7 @@ async function smExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 �
   const H={A:'No',B:'부서명',C:'성명',D:'구별',E:'입사일',F:'퇴사일',G:'시급',I:'평일\n근로시간',J:'결근\n무휴',L:'년차',M:'지각\n조퇴',N:'연장\n조.식근',O:'휴일\n근로',P:'휴일\n연장수당',Q:'심야\n수당',T:'기본급',V:'지각공제',W:'연장/식근\n조출수당',X:'휴일\n근로수당',Y:'휴일연장\n수당',Z:'심야수당',AC:'만근수당',AD:'만근 현금',AE:'기숙사비',AF:'직접비계'};
   Object.entries(H).forEach(([c,t])=>{const x=B.getCell(c+7);x.value=t;x.font=F(9,true);x.alignment=CEN;x.border=BX;x.fill=HD});B.getRow(7).height=30;['H','K','R','S','U','AA','AB'].forEach(c=>B.getColumn(c).hidden=true);
   let logo=null;try{logo=wb.addImage({buffer:await(await fetch('erp-sign-logo-zion.png')).arrayBuffer(),extension:'png'})}catch(e){}
-  B.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};ws.pageSetup={paperSize:9,orientation:'landscape',scale:88,horizontalCentered:true,margins:{left:.4,right:.4,top:.3,bottom:.2,header:.1,footer:.1}};ws.columns=Array.from({length:13},(_,k)=>({width:k===9?10:9}));
+  B.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};ws.pageSetup={paperSize:9,orientation:'landscape',scale:88,horizontalCentered:true,margins:{left:.4,right:.4,top:.3,bottom:.2,header:.1,footer:.1},printArea:`A1:M${L.length*34}`};ws.columns=Array.from({length:13},(_,k)=>({width:k===9?10:9}));
   const yy=d=>d?`${d.slice(2,4)}.${d.slice(5,7)}.${d.slice(8,10)}`:null;let r0=1;
   L.forEach((c,i)=>{const q=8+i,W=c.W,put=(a,v,fmt)=>{const x=B.getCell(a+q);x.value=v;x.font=F(9);x.alignment={horizontal:'center',vertical:'middle'};if(fmt)x.numFmt=fmt};Object.keys(H).forEach(a=>B.getCell(a+q).border=BX);
     put('A',i+1);put('B',c.b.emp.dept||'입출하');put('C',c.p.nm);put('D',c.b.emp.e?.gender||'남');put('E',yy(c.b.emp.hire));put('F',yy(c.b.emp.retire));put('G',W,MON);put('I',f(`${c.I/8}*8`,c.I),'0');put('J',c.b.lost.length||null);put('M',c.M||null);[['N',c.N],['O',c.O],['P',c.P],['Q',c.Q]].forEach(([a,v])=>put(a,v||null,'0.0'));
@@ -6514,7 +6522,7 @@ async function smExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 �
     [['기본급(H)','I','',c.I,1],['연장수당(H)','N','*1.5',c.N,1.5],['특근수당(H)','O','*1.5',c.O,1.5],['특근연장 수당(H)','P','*2',c.P,2],['심야수당(H)','Q','*0.5',c.Q,.5]].forEach(([l,b,m,v,x],z)=>{const k=12+z;mg('A',k,'B');mg('C',k,'D');mg('E',k,'F');P('A',k,l,{sh:1});P('C',k,f(S+b+q,v),{fmt:'0.0'});P('E',k,f(`${A('C',k)}*${A('K',5)}${m}`,v*W*x),{fmt:MON})});
     [['만근수당',f(S+'AC'+q,c.man)],['',c.cash?f(S+'AD'+q,c.cash):null],['기숙사비',f(S+'AE'+q,c.dormP)],[c.s.xl||null,c.xa||null]].forEach(([l,v],z)=>{const k=17+z;mg('A',k,'B');mg('C',k,'F');P('A',k,l,{sh:1});P('C',k,v,{fmt:MON})});
     D.forEach(([l,v],z)=>{const k=12+z;mg('G',k,'H');P('G',k,l,{sh:1});if(z===4){mg('I',k,'J');mg('K',k,'M');P('I',k,f(S+'M'+q,c.M),{fmt:'0.0'});P('K',k,f(`${A('I',k)}*${A('K',5)}`,c.late),{fmt:MON})}else{mg('I',k,'M');P('I',k,z===8?f(`ROUND(${A('A',9)}*0.033,-1)`,c.tax):z<3&&v&&c.sh?.n>1&&!c.sh.pp?f(`${+(v*c.sh.n).toFixed(2)}/${c.sh.n}`,v):v||null,{fmt:MON})}});box(11,20);['I','J','K','L','M'].forEach(z=>ws.getCell(A(z,16)).fill=YEL);
-    try{const id=wb.addImage({base64:smStripPng(c),extension:'png'});ws.addImage(id,{tl:{col:0,row:r(21)-1+.2},ext:{width:883,height:162}})}catch(e){}
+    try{const id=wb.addImage({base64:smStripPng(c),extension:'png'});ws.addImage(id,{tl:{col:0,row:r(21)-1+.2},br:{col:13,row:r(30)-1}})}catch(e){}
     mg('D',31,'H');P('D',31,'노고에 대단히 감사드립니다.',{font:F(11,true)});mg('D',32,'H');P('D',32,smDs());if(logo!=null)ws.addImage(logo,{tl:{col:8.6,row:r(31)-1},ext:{width:70,height:68}});
     if(i<L.length-1)ws.getRow(r(34)).addPageBreak();r0+=34});
   wb.views=[{activeTab:1}];smDown(await wb.xlsx.writeBuffer(),`석문 (주) ${M}월 급여명세서${sm.p.cash?'-현금지급 포함':''}${L.length<all.length?'_'+L[0].p.nm:''}.xlsx`)}
@@ -6550,7 +6558,7 @@ $('smView').addEventListener('click',async e=>{const t=e.target.closest('button'
   if(t.dataset.smpick){if(t.dataset.v==='g')sm.p.pick[t.dataset.smpick]='g';else delete sm.p.pick[t.dataset.smpick];smUi();smTouch();return}
   if(t.id==='smYellow'){t.disabled=true;try{const R=smCompare();smDown(await smYellow(sm.buf,R.marks),sm.fname)}catch(er){alert('파일을 만들지 못했습니다: '+(er.message||er))}finally{t.disabled=false}return}
   if(t.id==='smXlsx'){t.disabled=true;try{await smExcel()}catch(er){alert('엑셀을 만들지 못했습니다: '+(er.message||er))}finally{t.disabled=false}return}
-  if(t.id==='smPrint'){$('swsPrintHost')?.remove();const h=document.createElement('div');h.id='swsPrintHost';h.innerHTML=$('smWrap').innerHTML;document.body.appendChild(h);document.body.classList.add('print-sws');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('print-sws');h.remove()},500)},50)}});
+  if(t.id==='smPrint')slipPrint($('smWrap'),`석문 ${sm.ym.slice(5)}월 급여명세서${slipWho($('smWho'))}`)});
 /* ===================== v253: 급여 · 충주(=에쓰비씨리니어) =====================
    ① 업체가 보낸 근태 스캔 PDF(「출퇴근결과 조회」, 한 장=한 사람) ② 가치업 ③ 지난달 도급비(.xlsb) → 날마다 비교 → 지난달 파일 모양 그대로 이번 달 도급비
    시간 규칙은 26.6~11월 도급비 파일에서 확인: 주간 08:30~17:30 · 야간 20:30~05:30, 잔업 1시간 단위, 저녁 식사 30분 뺌(20:30 퇴근=2.5), 지각은 1시간 올림으로 잔업에서 먼저 뺌, 조퇴는 30분 단위
@@ -6840,7 +6848,7 @@ async function cjSlExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 
   const H={A:'No',B:'부서명',C:'성명',D:'구별',E:'입사일',F:'퇴사일',G:'시급',H:'직책\n시급',I:'평일\n근로시간',J:'결근\n무휴',L:'년차',M:'지각\n조퇴',N:'연장\n조.식근',O:'휴일\n근로',P:'휴일\n연장수당',Q:'심야\n수당',T:'기본급',U:'년차수당',V:'지각공제',W:'연장/식근\n조출수당',X:'휴일\n근로수당',Y:'휴일연장\n수당',Z:'심야수당',AA:'직책수당',AD:'전월소급분',AE:'기타\n수당',AF:'직접비계'};
   Object.entries(H).forEach(([c,t])=>{const x=B.getCell(c+7);x.value=t;x.font=F(9,true);x.alignment=CEN;x.border=BX;x.fill=fill('FFFFFF99')});B.getRow(7).height=30;['K','R','S','AB','AC'].forEach(c=>B.getColumn(c).hidden=true);Object.keys(H).forEach(c=>B.getColumn(c).width=c==='A'?5:/^(T|U|V|W|X|Y|Z|A[A-F]|C|E|F)$/.test(c)?11:8);
   let logo=null;try{logo=wb.addImage({buffer:await(await fetch('erp-sign-logo.png')).arrayBuffer(),extension:'png'})}catch(e){}
-  B.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};ws.pageSetup={paperSize:9,orientation:'landscape',scale:88,horizontalCentered:true,margins:{left:.4,right:.4,top:.3,bottom:.2,header:.1,footer:.1}};ws.columns=Array.from({length:13},(_,k)=>({width:k===9?10:9}));
+  B.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};ws.pageSetup={paperSize:9,orientation:'landscape',scale:88,horizontalCentered:true,margins:{left:.4,right:.4,top:.3,bottom:.2,header:.1,footer:.1},printArea:`A1:M${L.length*34}`};ws.columns=Array.from({length:13},(_,k)=>({width:k===9?10:9}));
   const yy=d=>d?d.replace(/-/g,'.'):null,cols='ABCDEFGHIJKLM'.split('');let r0=1;
   L.forEach((c,i)=>{const q=8+i,W=c.W,put=(a,v,fmt)=>{const x=B.getCell(a+q);x.value=v;x.font=F(9);x.alignment={horizontal:'center',vertical:'middle'};if(fmt)x.numFmt=fmt};Object.keys(H).forEach(a=>B.getCell(a+q).border=BX);
     put('A',i+1);put('B',c.p.dept||'CNC');put('C',c.p.nm);put('D',c.p.sex||'남');put('E',yy(c.p.hire));put('F',yy(c.p.retire));put('G',W,MON);put('H',c.H||null,MON);put('I',c.I,'0.##');put('J',c.o.nn||null);put('L',c.o.yc||null);[['M',c.M],['N',c.N],['O',c.O],['P',c.P],['Q',c.Q]].forEach(([a,v])=>put(a,v||null,'0.0'));
@@ -6855,7 +6863,7 @@ async function cjSlExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 
     [['기본급(H)','I','',c.I,1],['연장수당(H)','N','*1.5',c.N,1.5],['특근수당(H)','O','*1.5',c.O,1.5],['특근연장 수당(H)','P','*2',c.P,2],['심야수당(H)','Q','*0.5',c.Q,.5]].forEach(([l,b,m,v,x],z)=>{const k=12+z;mg('A',k,'B');mg('C',k,'D');mg('E',k,'F');P('A',k,l,{sh:1});P('C',k,f(S+b+q,v),{fmt:'0.0'});P('E',k,f(`${A('C',k)}*${A('K',5)}${m}`,v*W*x),{fmt:MON})});
     [[c.pos?'직책수당':'',c.pos?f(S+'AA'+q,c.pos):null],['소급분',c.ad?f(S+'AD'+q,c.ad):null],[c.lv?'연차수당':'',c.lv?f(S+'U'+q,c.lv):null],[c.xa?c.s.xl||'기타':'',c.xa?f(S+'AE'+q,c.xa):null]].forEach(([l,v],z)=>{const k=17+z;mg('A',k,'B');mg('C',k,'F');P('A',k,l,{sh:1});P('C',k,v,{fmt:MON})});
     D.forEach(([l,v],z)=>{const k=12+z;mg('G',k,'H');P('G',k,l,{sh:1});if(z===4){mg('I',k,'J');mg('K',k,'M');P('I',k,f(S+'M'+q,c.M),{fmt:'0.0'});P('K',k,f(`${A('I',k)}*${A('K',5)}`,c.late),{fmt:MON})}else{mg('I',k,'M');P('I',k,z===8&&!smHas(c.s.tax)?f(`ROUND(${A('A',9)}*0.033,-1)`,c.tax):v||null,{fmt:MON})}});box(11,20);['I','J','K','L','M'].forEach(z=>[16,17].forEach(k=>ws.getCell(A(z,k)).fill=fill('FFFFFF00')));
-    try{const id=wb.addImage({base64:smStripPng(c,cjSlStrip(c)),extension:'png'});ws.addImage(id,{tl:{col:0,row:r(21)-1+.2},ext:{width:883,height:162}})}catch(e){}
+    try{const id=wb.addImage({base64:smStripPng(c,cjSlStrip(c)),extension:'png'});ws.addImage(id,{tl:{col:0,row:r(21)-1+.2},br:{col:13,row:r(30)-1}})}catch(e){}
     mg('D',31,'H');P('D',31,'노고에 대단히 감사드립니다.',{font:F(11,true)});mg('D',32,'H');P('D',32,cjSlDs());if(logo!=null)ws.addImage(logo,{tl:{col:8.6,row:r(31)-1},ext:{width:70,height:68}});
     if(i<L.length-1)ws.getRow(r(34)).addPageBreak();r0+=34});
   wb.views=[{activeTab:1}];smDown(await wb.xlsx.writeBuffer(),`에스비씨리니어 ${String(M).padStart(2,'0')}월 급여명세서${L.length<all.length?'_'+L[0].p.nm:''}.xlsx`)}
@@ -6866,5 +6874,6 @@ $('cjView').addEventListener('change',e=>{const t=e.target,n=v=>{const x=v.trim(
   else return;cjUi();cjTouch()});
 $('cjView').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||!cj.T)return;
   if(t.id==='cjSlXlsx'){t.disabled=true;try{await cjSlExcel()}catch(er){alert('엑셀을 만들지 못했습니다: '+(er.message||er))}finally{t.disabled=false}}
-  if(t.id==='cjSlPrint'){$('swsPrintHost')?.remove();const h=document.createElement('div');h.id='swsPrintHost';h.innerHTML=$('cjSlWrap').innerHTML;document.body.appendChild(h);document.body.classList.add('print-sws');setTimeout(()=>{window.print();setTimeout(()=>{document.body.classList.remove('print-sws');h.remove()},500)},50)}});
+  if(t.id==='cjSlPrint')slipPrint($('cjSlWrap'),`에스비씨리니어 ${cj.ym.slice(5)}월 급여명세서${slipWho($('cjSlWho'))}`)});
+
 })();
