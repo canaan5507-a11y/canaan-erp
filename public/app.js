@@ -5463,14 +5463,18 @@ async function gbImport(file){if(!window.ExcelJS)throw new Error('엑셀 기능�
   touched.forEach(k=>gbDirty.add(k));if(touched.size)gbSaveLater();
   return`가불대장에서 ${add}건을 넣었습니다.${skip?` 이미 있는 ${skip}건은 건너뛰었어요.`:''}${bad?` 이름·금액·공제월이 없는 ${bad}줄은 뺐어요.`:''}${Y0?` (공제월은 파일 이름대로 ${Y0}년)`:''}`}
 /* v250: 「가불대장」 시트 모양 (엑셀 받기·매일 백업 같이 씀) */
-function gbAdvSheet(wb,rows,name){
-  const ws=wb.addWorksheet(name||'가불',{pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}}),F=(sz=11,b=false,color)=>({name:'새굴림',size:sz,bold:b,...(color?{color:{argb:color}}:{})});
-  ws.columns=[5,25.4,9.1,10.3,11.3,10.3,17,10.6,20.3,28.6,6.7,10,13.9,22.3].map(w=>({width:w}));['A','D','K'].forEach(c=>ws.getColumn(c).hidden=true);
+function gbAdvSheet(wb,rows,name){/* v257: 원본 「가불대장 26년 1월이후.xlsx」 가불 시트 칸·테두리·글꼴·여백 그대로 */
+  const ws=wb.addWorksheet(name||'가불',{pageSetup:{paperSize:9,orientation:'landscape',margins:{left:0.2,right:0.22,top:0.21,bottom:0.18,header:0.315,footer:0.315}},properties:{defaultRowHeight:16.5}}),F=(sz=11,b=false,color,nm='새굴림')=>({name:nm,size:sz,bold:b,...(color?{color:{argb:color}}:{})});
+  ws.columns=[5,25.43,9.14,10.29,11.29,10.29,17,10.57,20.29,28.57,6.71,10,13.86,22.29,9.14].map(w=>({width:w,style:{font:F(10)}}));['A','D','K'].forEach(c=>ws.getColumn(c).hidden=true);
   ws.mergeCells('A1:K1');const t=ws.getCell('A1');t.value='가불자 명단';t.font={...F(24,true),underline:true};t.alignment={horizontal:'center',vertical:'middle'};ws.getRow(1).height=31.5;ws.getRow(2).height=17.25;
-  const H=['NO.','성명','업체','입사일','지급일','공제일','가불금','급여계좌번호','','','비고','구분','공제월'],th={style:'thin'},hb={style:'hair'};ws.mergeCells('H3:J3');
-  H.forEach((h,i)=>{const c=ws.getCell(3,i+1);if(h)c.value=h;c.font=F(i===1||i===10?11:10,true,i===6?'FFFF0000':undefined);c.alignment={horizontal:'center',vertical:'middle'};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFB7DEE8'}};c.border={top:th,bottom:th,left:i===0||i===11?{style:'medium'}:hb,right:hb}});
+  const H=['NO.','성명','업체','입사일','지급일','공제일','가불금','급여계좌번호','','','비고','구분','공제월'],md={style:'medium'},th={style:'thin'},hb={style:'hair'},no=undefined;ws.mergeCells('H3:J3');
+  const L=[md,hb,hb,hb,hb,hb,hb,hb,no,no,no,md,hb],R=[hb,hb,hb,hb,hb,hb,no,hb,no,hb,md,no,no],B=[hb,hb,hb,hb,hb,hb,hb,th,th,th,th,no,no];
+  H.forEach((h,i)=>{const c=ws.getCell(3,i+1),bd={top:md};if(L[i])bd.left=L[i];if(R[i])bd.right=R[i];if(B[i])bd.bottom=B[i];c.border=bd;if(i===8||i===9)return;
+    c.value=h;c.font=F(i===1||i===2||i===10?11:10,true,i===6?'FFFF0000':undefined);c.alignment={horizontal:i===6?'right':'center',vertical:'middle'};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFB7DEE8'}};if(i===3||i===4)c.numFmt='mm-dd-yy';if(i===6)c.numFmt='#,##0_ '});
+  ws.getCell('H3').border={top:md,left:hb,right:hb,bottom:th};ws.getCell('N3').font=F(10);
   rows.forEach((x,j)=>{const r=4+j,dd=x.d?x.d.replace(/-/g,'.'):'',v=[null,x.nm,GB_SHORT[x.co]||x.co,null,dd,null,+x.a||0,x.bank||'',x.acct||'',x.acm||'',null,x.ded?'공제':null,`${x.ym.slice(5)}월 급여`,x.m||null];
-    v.forEach((val,i)=>{const c=ws.getCell(r,i+1);if(val!=null&&val!=='')c.value=val;c.font=F(11,false,i===6?'FFFF0000':undefined);c.alignment={horizontal:i===6?'right':'center',vertical:'middle'};if(i===6)c.numFmt='#,##0_ ';if(i===8)c.numFmt='@';if(i===11&&x.ded)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})});
+    v.forEach((val,i)=>{if(val==null||val==='')return;const c=ws.getCell(r,i+1);c.value=val;c.font=F(11,false,i===6?'FFFF0000':undefined,i===12||i===13?'맑은 고딕':'새굴림');if(i!==13)c.alignment={horizontal:i===6?'right':'center',vertical:'middle'};
+      if(i===4)c.numFmt='mm-dd-yy';if(i===6)c.numFmt='#,##0_ ';if(i===8)c.numFmt='@';if(i===11)c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}})});
   ws.autoFilter={from:'A3',to:`M${3+Math.max(1,rows.length)}`};ws.views=[{state:'frozen',ySplit:3}];
   return ws}
 async function gbExport(cos){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');await gbLoadAll(true);const Y=gbYm.slice(0,4),M2=+gbYm.slice(5),want=gbAdvCo==='전체'?null:gbAdvCo;
@@ -5836,14 +5840,14 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
 /* v209: 매일 10시 30분 백업 (계정 관리 화면). DB가 pg_cron으로 매일 01:30 UTC(한국 10:30)에 erp_backup 스키마로 백업.
    새 줄 추가·바뀐 줄 덮어쓰기·지워진 줄은 '지워짐' 표시만. 엑셀은 백업본에서 만듦(가불·기숙사 공제는 읽기 쉬운 시트로 따로).
    PC 자동 백업: 설치 파일(.bat)이 윈도우 예약 작업(매일 10:40)을 만들어 바탕화면 「3. 근로자 급여\ERP백업」에 엑셀을 덮어씀 */
-const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계약',sewon_calendar_events:'공유달력',sewon_birthday_checks:'생일 체크',erp_pay_months:'급여 저장(가불·기숙사 원본)',erp_pay_hist:'지난 급여파일 값',erp_departments:'부서',erp_uniform_items:'피복 품목',erp_uniform_sizes:'피복 사이즈',erp_interview_db:'면접DB',erp_signatures:'서명',erp_doc_folders:'서류양식 폴더',erp_doc_forms:'서류양식',erp_accounts:'계정',erp_user_access:'계정 회사',파일목록:'사진·서류 파일목록'};
+const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계약',sewon_calendar_events:'공유달력',sewon_birthday_checks:'생일 체크',erp_pay_months:'급여 저장(가불·기숙사 원본)',erp_pay_hist:'지난 급여파일 값',erp_departments:'부서',erp_uniform_items:'피복 품목',erp_uniform_sizes:'피복 사이즈',erp_interview_db:'면접DB',erp_signatures:'서명',erp_doc_folders:'서류양식 폴더',erp_doc_forms:'서류양식',erp_accounts:'계정',erp_user_access:'계정 회사',erp_cal_feeds:'휴대폰 달력 링크',erp_adv_checks:'가불 확인 체크',erp_todo:'체크리스트',erp_link_state:'가나안요청 연동 상태',erp_link_records:'가나안요청 연동 기록',erp_link_name_map:'가나안요청 이름 맞춤',erp_interview_companies:'면접 회사',파일목록:'사진·서류 파일목록'};
 /* v242: 직원 목록 시트 (직원정보 표를 읽기 쉬운 칸 이름으로) */
 const BK_EMP=[['site','소속'],['name','성명'],['gender','성별'],['nationality','내/외국인'],['department','부서'],['hourly_wage','시급'],['visa','비자'],['resident_no','주민번호'],['phone','전화번호'],['address','주소'],['interview_route','면접경로'],['locker_room','락커룸'],['tax_type','4대보험/3.3%'],['work_history','근무이력'],['hire_date','입사일'],['handover_date','인계일'],['termination_date','퇴사일'],['employment_status','재직상태'],['bank','은행'],['account_no','계좌번호'],['account_holder','예금주'],['notes','특이사항'],['photo_url','사진 파일'],['id_doc_path','신분증 파일']];
 const BK_ADV=[['ym','공제월'],['co','업체'],['nm','성명'],['d','지급일'],['a','가불금'],['bank','은행'],['acct','계좌번호'],['acm','계좌 메모'],['ded','구분'],['m','비고']];
 const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['who','사는 사람']];
 let bkStat=null,bkErr='',bkBusy=false;
 const bkT=s=>s?fmtDT(s):'',bkF=s=>{if(!s)return'';const d=new Date(s);return ymdLocal(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
-const bkName=t=>BK_NAMES[t]||t;
+const bkName=t=>BK_NAMES[t]||(/^erp_v(\d+)_/.test(t)?`작업기록 v${RegExp.$1}`:/^erp_backup/.test(t)?'백업 기록':`기타 표 ${String(t).replace(/^(erp|sewon)_/,'')}`);/* v257: 영어 표 이름 안 보이게 */
 async function bkLoad(){try{bkStat=await api('/api/backup/status',{});bkErr=''}catch(e){bkStat=null;bkErr=e.message||String(e)}}
 function bkNext(){const n=new Date(),k=new Date(n.getTime()+9*3600e3);let t=Date.UTC(k.getUTCFullYear(),k.getUTCMonth(),k.getUTCDate(),1,30);if(t<=n.getTime())t+=864e5;return new Date(t)}
 async function bkRender(){const box=$('bkBox');if(!box)return;if(myAccount?.role!=='관리자'){show(box,false);return}show(box,true);
@@ -6231,20 +6235,41 @@ async function bkdEmpXlsx(dir,say){if(!employees.length)return;
   for(const [co,l] of Object.entries(g)){l.sort((a,b)=>(isTerminated(a)-isTerminated(b))||String(a.hire_date||'').localeCompare(String(b.hire_date||''))||String(a.name||'').localeCompare(String(b.name||''),'ko'));
     const buf=await buildEmployeeExcel(l,co+' 직원 목록',(i,n)=>{if(i%10===0||i===n)say(`직원 목록 엑셀 ${co} ${i}/${n}`)});
     await bkdWrite(dir,'직원목록/'+String(co).replace(/[<>:"\\/|?*]/g,'_')+'_직원목록.xlsx',new Blob([buf]))}}
+/* v257: 사진·서류 파일 이름을 사람이 알아보게 — 「직원 사진·서류\회사_이름\이름_근로계약서 2차_2026-12-01.jpg」, 서류 양식은 「서류 양식\회사_폴더\원래 파일 이름」
+   무슨 파일인지는 직원정보(사진·신분증·통장사본·기숙사 계약서)·근로계약(차수) 칸에 적힌 경로로 알아냄. 지금 안 쓰는 옛 파일은 「(예전)」 */
+function bkdNamer(tabs){const T=n=>(tabs.find(t=>t.tbl===n)||{rows:[]}).rows.map(r=>r.data||{}),ed=bkdEmpDirs(tabs),ref={},used={};
+  const safe=x=>String(x||'').replace(/[<>:"\\/|?*\u0000-\u001f]/g,'_').replace(/[. ]+$/,'').trim()||'이름없음';
+  const put=(b,p,id,lab)=>{if(p&&id&&!ref[b+'/'+p])ref[b+'/'+p]={id:String(id),lab}};
+  for(const e of T('sewon_employees')){put(PHOTO_BUCKET,photoPathFromUrl(e.photo_url),e.id,'사진');put(PHOTO_BUCKET,photoPathFromUrl(e.id_document_url),e.id,'신분증');put(PRIVATE_BUCKET,e.id_doc_path,e.id,'신분증');put(PRIVATE_BUCKET,e.bank_doc_path,e.id,'통장사본');put(PRIVATE_BUCKET,e.dorm_doc_path,e.id,'기숙사 계약서')}
+  for(const c of T('sewon_contract_history'))put(PRIVATE_BUCKET,c.doc_path,c.employee_id,c.sequence_no?`근로계약서 ${c.sequence_no}차`:'근로계약서');
+  const fo={},forms={};for(const x of T('erp_doc_folders'))fo[x.id]=[x.company,x.name].filter(Boolean).join('_');for(const x of T('erp_doc_forms'))if(x.file_path)forms[x.file_path]=x;
+  const uniq=p=>{const m=p.match(/^(.*?)(\.[^./]*)?$/);let q=p,k=2;while(used[q])q=`${m[1]} (${k++})${m[2]||''}`;used[q]=1;return q};
+  return(b,n)=>{const segs=n.split('/'),base=segs[segs.length-1],ext=(base.match(/\.[A-Za-z0-9]{1,5}$/)||[''])[0].toLowerCase(),tm=n.match(/(?:^|[-_/])(1[5-9]\d{11})(?=[-_.])/),day=tm?ymdLocal(new Date(+tm[1])):'';
+    if(b===FORMS_BUCKET){const x=forms[n];return uniq(`서류 양식/${safe(x?fo[x.folder_id]||'폴더없음':'기타')}/${safe(x?x.file_name:base)}`)}
+    const r=ref[b+'/'+n],id=r?r.id:segs.find(x=>ed[x]),who=id&&ed[id]?ed[id]:'직원 못 찾음',nm=who.includes('_')?who.slice(who.indexOf('_')+1):who;
+    const lab=r?r.lab:(/^contract-(\d+)/.test(base)?`근로계약서 ${RegExp.$1}차`:/^id-/.test(base)||segs[0]==='id-documents'?'신분증':/^bank-/.test(base)?'통장사본':/^dorm-/.test(base)?'기숙사 계약서':b===PHOTO_BUCKET?'사진':'서류')+' (예전)';
+    if(!(id&&ed[id]))return uniq(`직원 사진·서류/직원 못 찾음/${safe(segs.join('_'))}`);
+    return uniq(`직원 사진·서류/${safe(who)}/${safe(nm)}_${lab}${day?'_'+day:''}${ext}`)}}
+/* v257: 가불대장 = 원본 파일처럼 해마다 한 파일 「가불대장\가불대장 26년.xlsx」 (시트 「가불」, 공제월 순) */
+async function bkdGbFiles(dir,tabs,say){const pay=tabs.find(t=>t.tbl==='erp_pay_months'),g=bkGbRows(pay&&pay.rows),by={};
+  g.adv.filter(x=>!x._st&&x.ym).forEach(x=>{(by[x.ym.slice(0,4)]=by[x.ym.slice(0,4)]||[]).push({...x,ded:!!x.ded})});
+  for(const[y,L]of Object.entries(by)){say(`가불대장 ${y.slice(2)}년 저장 중…`);L.sort((a,b)=>a.ym.localeCompare(b.ym)||String(a.d||'').localeCompare(String(b.d||'')));
+    const wb=new ExcelJS.Workbook();wb.creator='가나안ERP';gbAdvSheet(wb,L);await bkdWrite(dir,`가불대장/가불대장 ${y.slice(2)}년.xlsx`,new Blob([await wb.xlsx.writeBuffer()]))}}
 async function bkdSave(dir,why){if(bkdBusy)return;bkdBusy=true;const say=t=>bkdMsg(`<b>PC 저장 중</b> ${esc(t)}`);
   try{const {buf,st,tabs}=await bkBuild(t=>say(t?'받는 중… '+bkName(t):'엑셀 만드는 중…'));
     say('엑셀 저장 중…');await bkdWrite(dir,'ERP백업_최신.xlsx',new Blob([buf]));
     const raw={backup_at:((st.runs||[])[0]||{}).finished_at||'',saved_at:new Date().toISOString(),tables:Object.fromEntries(tabs.map(t=>[t.tbl,t.rows]))};
     await bkdWrite(dir,'ERP백업_최신.json',new Blob([JSON.stringify(raw)],{type:'application/json'}));
     await bkdEmpXlsx(dir,say);
-    let idx={};const f=await bkdRead(dir,'사진·서류/_받은목록.json');if(f){try{idx=JSON.parse(await f.text())||{}}catch(e){}}
-    const ed=bkdEmpDirs(tabs);const files=(tabs.find(t=>t.tbl==='파일목록')||{rows:[]}).rows.filter(r=>!r.deleted_at);let nNew=0,nSame=0,nBad=0,i=0;
-    for(const r of files){i++;const d=r.data||{},b=String(d['보관함']||''),n=String(d['파일']||'');if(!b||!n||n.endsWith('/')||/\.emptyFolderPlaceholder$/.test(n))continue;
-      const key=b+'/'+n,stamp=String(d.updated_at||'')+'|'+String(d['크기']||''),path='사진·서류/'+(BKD_BN[b]||b)+'/'+n.split('/').map(x=>ed[x]||x.replace(/[<>:"\\|?*]/g,'_')).join('/');
-      if(idx[key]===stamp&&await bkdRead(dir,path)){nSame++;continue}
+    await bkdGbFiles(dir,tabs,say);
+    const IDX='직원 사진·서류/_받은목록.json';let idx={};const f=await bkdRead(dir,IDX);if(f){try{idx=JSON.parse(await f.text())||{}}catch(e){}}
+    const files=(tabs.find(t=>t.tbl==='파일목록')||{rows:[]}).rows.filter(r=>!r.deleted_at).map(r=>r.data||{}).filter(d=>{const n=String(d['파일']||'');return d['보관함']&&n&&!n.endsWith('/')&&!/\.emptyFolderPlaceholder$/.test(n)}).sort((a,b)=>(a['보관함']+'/'+a['파일']).localeCompare(b['보관함']+'/'+b['파일']));
+    const namer=bkdNamer(tabs);let nNew=0,nSame=0,nBad=0,i=0;
+    for(const d of files){i++;const b=String(d['보관함']),n=String(d['파일']),key=b+'/'+n,stamp=String(d.updated_at||'')+'|'+String(d['크기']||''),path=namer(b,n);
+      if(idx[key]===stamp+'|'+path&&await bkdRead(dir,path)){nSame++;continue}
       if(i%5===0||nNew<3)say(`사진·서류 ${i}/${files.length}`);
-      try{await bkdWrite(dir,path,await bkdFile(key));idx[key]=stamp;nNew++}catch(e){nBad++;console.warn('백업 파일 못 받음',key,e)}}
-    await bkdWrite(dir,'사진·서류/_받은목록.json',new Blob([JSON.stringify(idx)],{type:'application/json'}));
+      try{await bkdWrite(dir,path,await bkdFile(key));idx[key]=stamp+'|'+path;nNew++}catch(e){nBad++;console.warn('백업 파일 못 받음',key,e)}}
+    await bkdWrite(dir,IDX,new Blob([JSON.stringify(idx)],{type:'application/json'}));
     const rows=tabs.reduce((t,x)=>t+x.rows.length,0),last={at:new Date().toISOString(),why,tables:tabs.length,rows,nNew,nSame,nBad,folder:dir.name};
     try{localStorage.setItem(BKD_LS,JSON.stringify(last))}catch(e){}
     bkdShow();return last}
