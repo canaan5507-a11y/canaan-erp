@@ -413,7 +413,15 @@
         <label><input type="radio" name="nationalityType" id="nationalityForeign" value="foreign"> 외국인</label>
       </div>
       <label>부서<input id="department" list="deptOptions" autocomplete="off"><datalist id="deptOptions"></datalist></label>
-      <label id="empJobField" class="hidden">업무내용 <small>(협력사 인원현황에 나옴)</small><input id="empJob" list="empJobOptions" autocomplete="off" maxlength="60"><datalist id="empJobOptions"></datalist></label>
+      <div class="wide doc-choice emp-job-box hidden" id="empJobBox"><!-- v267: 대한전선만 -->
+        <strong>협력사 인원현황에 들어갈 내용</strong>
+        <div class="emp-job-grid">
+        <label>업무내용<input id="empJob" list="empJobOptions" placeholder="예: 산업전선" autocomplete="off" maxlength="60"><datalist id="empJobOptions"></datalist></label>
+        <label>파트<input id="empPart" list="empPartOptions" placeholder="비우면 부서 그대로" autocomplete="off" maxlength="60"><datalist id="empPartOptions"></datalist></label>
+        <label>근무형태<input id="empShift" list="empShiftOptions" placeholder="비우면 주간" autocomplete="off" maxlength="60"><datalist id="empShiftOptions"></datalist></label>
+        <label>국적<input id="empNat" list="empNatOptions" placeholder="외국인만 적기" autocomplete="off" maxlength="60"><datalist id="empNatOptions"></datalist></label>
+        </div><span class="doc-choice-note hidden" id="empJobNote"></span>
+      </div>
       <label>시급<input id="hourlyWage" type="number" min="0" step="10" inputmode="numeric"></label>
       <label id="visaField" class="hidden">비자<input id="visa" placeholder="외국인 비자 입력"></label>
       <label class="wide">특이사항<textarea id="notes" class="auto-grow" rows="1"></textarea></label>
@@ -623,8 +631,8 @@
 <div id="drModal" class="modal hidden"><!-- v261: 대한전선 협력사 인원현황 양식으로 내려받기 -->
   <div class="modal-card bulk-card dr-card">
     <div class="modal-head"><h2>대한전선 협력사 인원현황</h2><button type="button" id="drClose" class="iconbtn" aria-label="닫기">×</button></div>
-    <p class="bulk-help">전에 만든 인원현황 파일을 한 번 넣으면 그 내용과 순서 그대로 나옵니다. 그 뒤 새로 들어온 사람과 ERP에서 고친 내용만 직원정보에서 자동으로 들어갑니다.</p>
-    <div class="apf-bar"><button type="button" class="ghost" id="drPick">전에 만든 파일 넣기</button><input type="file" id="drFile" accept=".xlsx" hidden><span id="drSum"></span></div>
+    <p class="bulk-help">직원정보로 만듭니다. 업무내용·파트·근무형태·국적은 여기나 직원 상세에서 적으면 되고, 양쪽이 같은 내용입니다.</p>
+    <div class="apf-bar"><button type="button" class="ghost" id="drPick">전 파일에서 빈칸 채우기</button><input type="file" id="drFile" accept=".xlsx" hidden><span id="drSum"></span></div>
     <div id="drNote" class="dr-note"></div>
     <div class="dr-wrap"><table class="dr-table"><thead><tr><th></th><th>이름</th><th>국적</th><th>파트</th><th>근무형태</th><th>업무내용</th></tr></thead><tbody id="drBody"></tbody></table></div><div id="drLists"></div>
     <div class="modal-actions"><span id="drMsg" class="bulk-msg"></span><button type="button" class="ghost" id="drCancel">닫기</button><button type="button" class="primary" id="drGo">엑셀 받기</button></div>
