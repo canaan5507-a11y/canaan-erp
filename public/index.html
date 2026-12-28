@@ -413,6 +413,7 @@
         <label><input type="radio" name="nationalityType" id="nationalityForeign" value="foreign"> 외국인</label>
       </div>
       <label>부서<input id="department" list="deptOptions" autocomplete="off"><datalist id="deptOptions"></datalist></label>
+      <label id="empJobField" class="hidden">업무내용 <small>(협력사 인원현황에 나옴)</small><input id="empJob" list="empJobOptions" autocomplete="off" maxlength="60"><datalist id="empJobOptions"></datalist></label>
       <label>시급<input id="hourlyWage" type="number" min="0" step="10" inputmode="numeric"></label>
       <label id="visaField" class="hidden">비자<input id="visa" placeholder="외국인 비자 입력"></label>
       <label class="wide">특이사항<textarea id="notes" class="auto-grow" rows="1"></textarea></label>
