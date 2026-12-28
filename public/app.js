@@ -3792,15 +3792,15 @@ function pyEmp(name){return(typeof employees!=='undefined'?employees:[]).find(e=
 function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-1,last=new Date(y,m+1,0).getDate(),hol=pyRes.hol;
   // 9월 청구서로 맞춘 규칙: 만근 인정일 = 그달 날수 − 토요일(9월 26일). 인정일 = 일한 날·연차·유급·공휴일 + 주휴(일요일, 그 주에 결근·무급·입사 전·퇴사 후가 있으면 없음)
   const hire=emp?.hire_date||'',term=emp?.termination_date||'',kt=new Map();r.cells.forEach(x=>{if(x)kt.set(x.d,x.pick==='g'&&!x.c.none?'':x.s.근태||'')}); // 「기록대로」 고른 날은 출근으로 봄
-  let full=0,miss=0,work=0,why=[];const out=k=>(hire&&k<hire)||(term&&k>term);
+  let full=0,miss=0,work=0,why=[];const lostD=new Set(),out=k=>(hire&&k<hire)||(term&&k>term);
   for(let d=1;d<=last;d++){const dt=new Date(y,m,d),w=dt.getDay(),k=pyYmd(dt);if(w===6)continue;full++;
     if(w===0){let lost=false;for(let j=1;j<=6;j++){const q=new Date(y,m,d-j),qk=pyYmd(q);if(q.getDay()===6||hol.has(qk))continue;if(out(qk)||/(결근|무급|무휴)/.test(kt.get(qk)||''))lost=true}
-      if(out(k))lost=true;if(lost){miss++;why.push(`${m+1}/${d} 주휴`)}continue}
-    if(out(k)){miss++;why.push(`${m+1}/${d} ${hire&&k<hire?'입사 전':'퇴사 후'}`);continue}
-    if(!hol.has(k)&&/(결근|무급|무휴)/.test(kt.get(k)||'')){miss++;why.push(`${m+1}/${d} ${(kt.get(k).match(/결근|무급|무휴/)||[''])[0]}`);continue}
+      if(out(k))lost=true;if(lost){miss++;lostD.add(d);why.push(`${m+1}/${d} 주휴`)}continue}
+    if(out(k)){miss++;lostD.add(d);why.push(`${m+1}/${d} ${hire&&k<hire?'입사 전':'퇴사 후'}`);continue}
+    if(!hol.has(k)&&/(결근|무급|무휴)/.test(kt.get(k)||'')){miss++;lostD.add(d);why.push(`${m+1}/${d} ${(kt.get(k).match(/결근|무급|무휴/)||[''])[0]}`);continue}
     work++}
-  const rec=full-miss,half=rec*2>full,I=half?209-8*miss:8*work;
-  return{I,full,miss,work,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+work+'일'}`:'만근 209'}}
+  const rec=full-miss,half=rec*2>=full,I=half?209-8*miss:8*rec; // v254: 반 이하로 다닌 달도 주휴(일요일)를 셈 — 11/1~6 = 48시간, 3/1~13 = 96시간 (25~26년 실제 도급비 반 이하 67명 중 66명 일치. 딱 반(13/26일)은 105시간)
+  return{I,full,miss,work,lostD,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+rec+'일'}`:'만근 209'}}
 function pyPrevWage(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return pyRtHist[y]?.sum?.[nm]?.G||pyRtCache[y]?.[nm]?.G||null}
 function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P.mon||{})[ym]||{},tr=new Map(pyTrRows().map(o=>[o.r.name,o]));
   return pyRes.rows.map((r,i)=>{const emp=pyEmp(r.name),pp=per[r.name]||{},mm=mon[r.name]||{},t=tr.get(r.name);
@@ -5040,8 +5040,30 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
 // 기타=기능수당+교통비+전월소급+기타수당+직책수당(연차수당 뺌, 10월 주금란·김주해로 확인), 공제=지각조퇴. 달 총액 10원 반올림. 퇴직금=ROUND(합계/총일수×근무일수/365×30,-1)+미지급연차(시급×8×일수)
 // 지난 달 값은 그 달 중간저장(data.dgsum)에서 가져오고, 없으면 화면에서 직접 넣음. 설정은 mon[ym]._.rt[이름]
 function pyDgSum(){try{const tr=new Map(pyTrRows().map(o=>[o.r.name,o])),o={};pyDgRows().forEach(r=>{const t=tr.get(r.r.name)||{};
-  o[r.r.name]={G:r.G,I:r.I,T:r.T,N:r.N,O:r.O,P:r.P,Q:r.Q,M:r.M,W:r.W,X:r.X,Y:r.Y,Z:r.Z,V:r.V,AA:r.AA,AB:r.AB,AC:r.AC,AD:r.AD,AE:r.AE,U:r.U,hire:r.hire,term:r.term,dept:r.dept,
+  o[r.r.name]={G:r.G,I:r.I,T:r.T,N:r.N,O:r.O,P:r.P,Q:r.Q,M:r.M,W:r.W,X:r.X,Y:r.Y,Z:r.Z,V:r.V,AA:r.AA,AB:r.AB,AC:r.AC,AD:r.AD,AE:r.AE,U:r.U,hire:r.hire,term:r.term,dept:r.dept,H:r.H,day:rtDaysOf(r),
     tr:{조:t.c?.조||0,정:t.c?.정||0,잔:t.c?.잔||0,night:t.amt||0}}});return o}catch(e){return null}}
+// v254: 세원 퇴직금 첫 달이 중간부터면(예 8/7~8/31) 날짜 비율 대신 그날부터 실제 근무한 것으로 계산 (사용자 12-28 「실제로 근무한 날 기준」). 25~26년 실제 퇴직금 파일로 맞춘 규칙:
+// 기본급 = 그 기간 인정일(토요일 빼고 결근·무급·무휴 뺌)뺌)이 그달 반 이상이면 209−8×빠진 날, 아니면 8×인정일 · 연장·지각 = 그 기간 시간만 · 야간교통비 = 온전한 주 10만, 잘린 주는 야간 1일 2만 · 조정잔 = 그 기간 횟수 · 전월소급 = 전부 · 기타수당(AE) = 날짜를 알 수 없어 뺌(화면에 표시)
+// 하루 기록 D[일] = [k,잔업,특근,특근잔업,심야,지각,'조정잔'] — k: n 야간, d 주간, l 유급·주휴·연차, x 결근·무급·무휴·기록 없음
+const rtK=t=>/(결근|무급|무휴|퇴사)/.test(t)||!t?'x':t==='야'?'n':t==='주'?'d':'l';
+function rtDaysOf(r){try{const o={};r.r.cells.forEach(x=>{if(!x||x.d.slice(0,7)!==pyS.from.slice(0,7))return;const d=+x.d.slice(8),w=new Date(x.d+'T00:00:00').getDay(),f=pyFinal(x)||{},T=x.s.근태||'';
+  const worked=x.c.none?!!(x.s.기본||x.s.잔업||x.s.심야):true,k=r.bh.lostD.has(d)?'x':w===0||pyRes.hol.has(x.d)||/(년차|연차|유급|경조|휴가|주휴)/.test(T)||!worked?'l':(x.c.none?f.night:x.c.night)?'n':'d';
+  o[d]=[k,f.잔업||0,f.특근||0,f.특근잔업||0,f.심야||0,-(f.시간공제||0),(f.tr||[]).join('')]});
+  const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7),last=new Date(y,m,0).getDate();for(let d=1;d<=last;d++)if(!o[d])o[d]=[r.bh.lostD.has(d)?'x':'l',0,0,0,0,0,''];return o}catch(e){return null}}
+function rtFileDays(sh){const out={};sh.filter(x=>/^근태표\d*\s*$/.test(x.name)).forEach(x=>{const R=x.rows,num=r=>{const c=[];for(let k=7;k<38;k++){const v=r[k];if(v!=null&&v!==''&&+v>=1&&+v<=31)c.push([k,+v])}return c};
+  const cols=R.filter(r=>r&&/^(날짜|요일)$/.test(String(r[6]??'').trim())).map(num).find(c=>c.length>27);if(!cols)return; // 8·10·11월 파일은 「날짜」「요일」 줄이 서로 바뀌어 있음
+  R.forEach((r,i)=>{if(!r||String(r[6]??'').trim()!=='출근')return;const nm=String(r[1]??'').trim();if(!nm||out[nm])return;const L={};for(let k=1;k<8;k++){const q=R[i+k];if(!q||String(q[6]??'').trim()==='출근')break;L[String(q[6]??'').replace(/[\s,]/g,'')]=q}
+    const o={};let any=false;cols.forEach(([c,d])=>{const n=k=>pyNum(L[k]?.[c]),t=String(r[c]??'').trim();if(t)any=true;o[d]=[rtK(t),n('잔업'),n('특근'),n('특근잔업'),n('야간'),n('지각조퇴외'),String(L.기타?.[c]??'').replace(/[^조정잔]/g,'')]});if(any)out[nm]=o})});return out}
+function rtPart(D,ym,from,S){const y=+ym.slice(0,4),m=+ym.slice(5),last=new Date(y,m,0).getDate(),d0=+from.slice(8),wd=d=>new Date(y,m-1,d).getDay(),g=d=>D[d]||['x',0,0,0,0,0,''],G=S.G,H=S.H||0;
+  let full=0,rec=0;const h=[0,0,0,0,0];for(let d=1;d<=last;d++){if(wd(d)!==6)full++;if(d<d0)continue;const q=g(d);if(wd(d)!==6&&q[0]!=='x')rec++;for(let k=0;k<5;k++)h[k]+=+q[k+1]||0}
+  const I=rec*2>=full?209-8*(full-rec):8*rec,[N,O,P,Q,M]=h;
+  let nightAll=0,night=0,alt=0;for(let d=1;d<=last;d++){if(d>1&&wd(d)!==1)continue;const w=[];for(let e=d;e<=last&&(e===d||wd(e)!==1);e++)if(wd(e)>0&&wd(e)<6)w.push(e);if(w.length<3)continue;
+    const n=w.filter(e=>g(e)[0]==='n').length,dd=w.filter(e=>g(e)[0]==='d').length,a=!n?0:dd?n*20000:PY_NIGHT_WEEK;nightAll+=a;if(w[0]>=d0){night+=a;alt+=a}else{night+=Math.min(a,w.filter(e=>e>=d0&&g(e)[0]==='n').length*20000);alt+=n*20000}}
+  const cnt=(tr,a)=>{const c={조:0,정:0,잔:0};for(let d=a;d<=last;d++)for(const k of tr(d))c[k]++;return c},won_=c=>c.조*PY_TR.조+c.정*PY_TR.정+c.잔*PY_TR.잔,bill=(S.AB||0)+(S.AC||0);
+  const t1=d=>g(d)[6]||'',t2=d=>{const q=g(d);return q[0]!=='n'&&((wd(d)===6&&q[2]>=8&&!q[4])||(q[0]==='d'&&q[1]>=2.5))?'잔':''};
+  const fit=t=>[nightAll,alt].includes(bill-won_(cnt(t,1))),t=fit(t1)?t1:fit(t2)?t2:t1,chk=!fit(t),c=cnt(t,d0),tr=won_(c);
+  const AA=xr((I+(N+O)*1.5+P*2)*H,-1);
+  return{part:true,G,H,I,N,O,P,Q,M,T:G*I,V:-G*M,W:G*N*1.5,X:G*O*1.5,Y:G*P*2,Z:G*Q*0.5,AA,AB:0,AC:night+tr,AD:S.AD||0,AE:0,tr:{...c,night},cutAE:S.AE||0,chk,rec,full}}
 const pyRtCache={},pyRtHist={};let pyRtBusy=false;
 const ymAdd=(ym,k)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5,7)-1+k,1);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
 async function pyRtLoad(yms){const need=yms.filter(y=>!(y in pyRtCache));if(!need.length||pyRtBusy)return;pyRtBusy=true;
@@ -5060,11 +5082,11 @@ function pyRtPerson(nm,ym,C,rows,cur){const o=rows.find(r=>r.r.name===nm),emp=o?
   const term=s.term||o?.term||emp?.termination_date||'',base=s.base||o?.hire||emp?.hire_date||'';
   const S=term?rtStart(term):'',months=[];
   if(S){for(let y=S.slice(0,7);y<=term.slice(0,7);y=ymAdd(y,1)){const md=new Date(+y.slice(0,4),+y.slice(5,7),0).getDate(),mS=y+'-01',mE=`${y}-${String(md).padStart(2,'0')}`,from=S>mS?S:mS,to=term<mE?term:mE;
-    const fs=C.file[y]?.sum?.[nm]||pyRtHist[y]?.sum?.[nm],ss=y===ym?cur[nm]:pyRtCache[y]?.[nm],src=(y===ym?ss||fs:fs||ss),m=(s.m||{})[y]||{},days=rtDays(from,to),first=from>mS;
-    const r=first&&src?days/md:1,v={T:src?src.T*r:null,ext:src?(src.W+src.X+src.Y+src.Z)*r:null,etc:src?(src.AA+src.AB+src.AC+src.AD+src.AE)*r:null,ded:src?(src.V||0)*r:null};
+    const fs=C.file[y]?.sum?.[nm]||pyRtHist[y]?.sum?.[nm],ss=y===ym?cur[nm]:pyRtCache[y]?.[nm],src=(y===ym?ss||fs:fs||ss),m=(s.m||{})[y]||{},days=rtDays(from,to),first=from>mS,dsrc=first&&[fs,ss].find(z=>z?.day);
+    const act=dsrc?rtPart(dsrc.day,y,from,dsrc):null,r=first&&src&&!act?days/md:1,src2=act||src,v=act?{T:act.T,ext:act.W+act.X+act.Y+act.Z,etc:act.AA+act.AC+act.AD,ded:act.V}:{T:src?src.T*r:null,ext:src?(src.W+src.X+src.Y+src.Z)*r:null,etc:src?(src.AA+src.AB+src.AC+src.AD+src.AE)*r:null,ded:src?(src.V||0)*r:null};
     ['T','ext','etc','ded'].forEach(k=>{if(m[k]!=null&&m[k]!==''&&!(k!=='ded'&&+m[k]<0))v[k]=+m[k]}); // v168: 기본급·연장·기타에 음수 직접 입력(마우스 휠로 잘못 바뀐 값)은 무시
-    const ok=v.T!=null,tot=ok?xr((v.T||0)+(v.ext||0)+(v.etc||0)+(v.ded||0),-1):0,pro=first&&src&&['T','ext','etc','ded'].some(k=>m[k]==null||m[k]==='');
-    months.push({ym:y,from,to,days,md,first,src,v,m,ok,tot,pro,from_:(y===ym&&ss?'이번 달':src===fs&&fs?'도급비 파일':src?'중간저장':(Object.keys(m).length?'직접 입력':''))})}}
+    const ok=v.T!=null,tot=ok?xr((v.T||0)+(v.ext||0)+(v.etc||0)+(v.ded||0),-1):0,pro=first&&src&&!act&&['T','ext','etc','ded'].some(k=>m[k]==null||m[k]==='');
+    months.push({ym:y,from,to,days,md,first,src:src2,act,v,m,ok,tot,pro,from_:(act?(dsrc===fs?'도급비 파일':'중간저장'):y===ym&&ss?'이번 달':src===fs&&fs?'도급비 파일':src?'중간저장':(Object.keys(m).length?'직접 입력':''))})}}
   const work=term&&base?rtDays(base,term):0,dsum=months.reduce((a,x)=>a+x.days,0),sum=months.reduce((a,x)=>a+x.tot,0);
   const bonus=+s.bonus||0,leave=+s.leave||0,avg=sum+bonus/4+leave/4,ann=+s.ann||0,day=G*8;
   const L25=dsum&&work?xr(avg/dsum*work/365*30,-1):0,K27=L25+day*ann,tax=(+s.tax1||0)+(+s.tax2||0);
@@ -5078,7 +5100,7 @@ const rtLab=m=>`${m.from.slice(2,4)}.${m.from.slice(5,7)}/${m.from.slice(8)}~${m
 const rtWon=v=>v==null||v===''?'':won(v);
 function pyRtRender(){const L=pyRtList(),ym=pyS.from.slice(0,7),rows=pyDgRows(),inL=new Set(L.map(x=>x.nm));
   const f=(nm,k,v,t='number',ph='')=>`<input type="${t}" class="dg-in" data-rtn="${esc(nm)}" data-k="${k}" value="${esc(v??'')}" placeholder="${esc(ph)}">`;
-  $('pyOut').innerHTML=`<p class="py-help">이번 달 퇴사자는 자동으로 나옵니다. 퇴사한 달을 포함한 앞 3개월로 계산합니다. 지난 달 값은 [지난 달 도급비 엑셀 넣기]로 그 달 세원 도급비 파일(청구내역서)을 넣으면 거기서 가져오고, 없으면 그 달 중간저장에서 가져옵니다. 둘 다 없는 달은 노란 칸에 직접 넣어 주세요. 계산한 퇴직금은 ④ 도급비 청구내역서 퇴직금 줄과 표지(퇴직금)에 자동으로 들어갑니다.</p>
+  $('pyOut').innerHTML=`<p class="py-help">이번 달 퇴사자는 자동으로 나옵니다. 퇴사한 달을 포함한 앞 3개월로 계산합니다. 지난 달 값은 [지난 달 도급비 엑셀 넣기]로 그 달 세원 도급비 파일(청구내역서)을 넣으면 거기서 가져오고, 없으면 그 달 중간저장에서 가져옵니다. 첫 달이 중간부터면(예 8/7~8/31) 그 날부터 실제 근무한 날로 계산합니다. 둘 다 없는 달은 노란 칸에 직접 넣어 주세요. 계산한 퇴직금은 ④ 도급비 청구내역서 퇴직금 줄과 표지(퇴직금)에 자동으로 들어갑니다.</p>
   <div class="py-bar"><label>이름 골라 보기 <select id="rtAdd"><option value="">고르기</option>${pyRtPick(inL)}</select></label><span>퇴직금 합계 <b>${won(L.filter(x=>!x.short).reduce((a,x)=>a+x.net,0))}</b>원 · ${L.filter(x=>!x.short).length}명</span><label class="ghost sm rt-fbtn">지난 달 도급비 엑셀 넣기<input type="file" id="rtFile" accept=".xls,.xlsx" multiple hidden></label>${L.some(x=>!x.short)?'<button type="button" class="primary sm" id="rtXlsx">퇴직금 엑셀 받기</button>':''}</div>
   ${pyRtSkip.length?`<div class="ml-msg">이번 달 퇴사자 중 근무 1년이 안 돼 뺀 사람: ${pyRtSkip.map(x=>`${esc(x.nm)}(${x.work}일)`).join(', ')}</div>`:''}
   ${(()=>{const F=pyRtCfg().file,k=Object.keys(F).sort();return k.length?`<div class="rt-files">넣은 도급비 파일: ${k.map(y=>`<span>${+y.slice(5)}월 · ${esc(F[y].file||'')} · ${Object.keys(F[y].sum||{}).length}명 <button type="button" class="ghost sm" data-rtfdel="${y}">빼기</button></span>`).join('')}</div>`:''})()}
@@ -5088,11 +5110,11 @@ function pyRtRender(){const L=pyRtList(),ym=pyS.from.slice(0,7),rows=pyDgRows(),
     <label>미지급 연차(일) ${f(x.nm,'ann',x.s.ann)}</label><label>상여금 ${f(x.nm,'bonus',x.s.bonus)}</label><label>연차 내역 ${f(x.nm,'leave',x.s.leave)}</label><label>퇴직소득세 ${f(x.nm,'tax1',x.s.tax1)}</label><label>퇴직주민세 ${f(x.nm,'tax2',x.s.tax2)}</label></div>
     ${x.short?`<div class="ml-msg bad">근무일수 ${x.work}일 — 1년이 안 돼 퇴직금 대상이 아닙니다(직접 고른 사람이라 보여 줌). 엑셀·도급비에는 안 들어갑니다.</div>`:''}
     <div class="py-wrap"><table class="py-list rt-t"><thead><tr><th>기간</th><th>일수</th><th>기본급</th><th>연장근로수당</th><th>기타수당</th><th>공제(조퇴)</th><th>지급총액</th><th>값 출처</th></tr></thead><tbody>
-    ${x.months.map(m=>`<tr class="${m.ok?'':'miss'}"><td>${rtLab(m)}</td><td>${m.days}</td>${['T','ext','etc','ded'].map(k=>`<td><input type="number" class="dg-in${m.src?'':' need'}" data-rtn="${esc(x.nm)}" data-m="${m.ym}" data-k="${k}" value="${m.m[k]??''}" placeholder="${m.v[k]!=null?Math.round(m.v[k]):''}"></td>`).join('')}<td><b>${m.ok?won(m.tot):''}</b></td><td>${m.from_||'<span class="ng">값 없음</span>'}${m.pro?' <span class="ng">· 날짜 비율 '+m.days+'/'+m.md+' (확인)</span>':''}</td></tr>`).join('')}
+    ${x.months.map(m=>`<tr class="${m.ok?'':'miss'}"><td>${rtLab(m)}</td><td>${m.days}</td>${['T','ext','etc','ded'].map(k=>`<td><input type="number" class="dg-in${m.src?'':' need'}" data-rtn="${esc(x.nm)}" data-m="${m.ym}" data-k="${k}" value="${m.m[k]??''}" placeholder="${m.v[k]!=null?Math.round(m.v[k]):''}"></td>`).join('')}<td><b>${m.ok?won(m.tot):''}</b></td><td>${m.from_||'<span class="ng">값 없음</span>'}${m.pro?` <span class="ng">· 날짜 비율 ${m.days}/${m.md} — 위 [지난 달 도급비 엑셀 넣기]로 ${+m.ym.slice(5)}월 도급비 파일을 넣으면 실제 근무한 날로 계산합니다</span>`:''}${m.act?` <span class="rt-act">· 실제 근무한 날 기준</span>${m.act.chk?'<span class="ng"> · 교통비가 그 달 청구서와 안 맞음 (확인)</span>':''}${m.act.cutAE?`<span class="ng"> · 그 달 기타수당 ${won(m.act.cutAE)}원은 뺌 (확인)</span>`:''}`:''}</td></tr>`).join('')}
     </tbody><tfoot><tr><td>합계</td><td>${x.dsum}</td><td colspan="4"></td><td><b>${won(x.sum)}</b></td><td></td></tr></tfoot></table></div>
     <div class="rt-res">근무일수 <b>${x.work}</b>일 · 3개월 평균임금 ${won(x.avg)} ÷ ${x.dsum} × ${x.work} ÷ 365 × 30 = <b>${won(x.L25)}</b>${x.ann?` + 미지급 연차 ${won(x.day)}×${x.ann}`:''} → 퇴직금 <b class="ok">${won(x.K27)}</b>${x.tax?` · 공제 ${won(x.tax)} · 지급 <b>${won(x.net)}</b>`:''}${x.miss?` <span class="ng">(${x.miss}달 값 없음)</span>`:''}</div></div>`).join(''):'<div class="ml-msg">이번 달 퇴사자가 없습니다. 위에서 사람을 더할 수 있습니다.</div>'}`}
 // v136: 지난 달 세원 도급비 엑셀(원본 .xls 또는 ERP 최종본)의 청구내역서에서 사람별 값 읽기 → 이 달 설정(mon[ym]._.rtFile)에 넣어 중간저장과 같이 저장
-const RT_COL={G:6,M:12,N:13,O:14,P:15,Q:16,T:19,V:21,W:22,X:23,Y:24,Z:25,AA:26,AB:27,AC:28,AD:29,AE:30};
+const RT_COL={G:6,H:7,M:12,N:13,O:14,P:15,Q:16,T:19,V:21,W:22,X:23,Y:24,Z:25,AA:26,AB:27,AC:28,AD:29,AE:30};
 function pyRtFileYm(name,sh,ym){let mo=null;const t=String(name).normalize('NFC').match(/(\d{1,2})\s*월/);if(t)mo=+t[1];
   if(!mo)for(const x of sh.filter(x=>/표지|근태표$/.test(x.name)))for(const r of x.rows.slice(0,15))for(const c of r||[]){const m=String(c??'').match(/(?:^|\D)(\d{1,2})\s*월/);if(m&&+m[1]>=1&&+m[1]<=12){mo=+m[1];break}}
   if(!mo||mo>12)return'';for(let k=1;k<=12;k++){const y=ymAdd(ym,-k);if(+y.slice(5)===mo)return y}return''}
@@ -5101,7 +5123,8 @@ function pyRtParse(sh){const x=sh.find(x=>/^청구내역서/.test(x.name.trim())
   const H=x.rows[hr].map(v=>String(v??'').replace(/\s/g,''));if(!/기본급/.test(H[19])||!/시급/.test(H[6]))throw new Error('청구내역서 칸 순서가 세원 도급비 양식과 다릅니다');
   const o={};let blank=0;for(const r of x.rows.slice(hr+1)){const nm=String(r?.[2]??'').trim();if(!nm){if(++blank>5)break;continue}blank=0;
     if(/합계|소계|일용직|^계$/.test(nm))continue;const v={};for(const k in RT_COL)v[k]=pyNum(r[RT_COL[k]]);if(!v.T&&!v.W&&!v.X)continue;o[nm]=v}
-  if(!Object.keys(o).length)throw new Error('청구내역서에서 사람을 못 찾았습니다');return o}
+  if(!Object.keys(o).length)throw new Error('청구내역서에서 사람을 못 찾았습니다');
+  try{const D=rtFileDays(sh);Object.keys(o).forEach(n=>{if(D[n])o[n].day=D[n]})}catch(e){console.warn('근태표 날짜별 읽기 실패',e)}return o}
 async function pyRtFiles(fs){const ym=pyS?.from?.slice(0,7);if(!ym||!fs.length)return;const ok=[],bad=[];
   for(const f of fs){try{const sh=await pyRows(f),y=pyRtFileYm(f.name,sh,ym);if(!y)throw new Error('몇 월 파일인지 모르겠습니다. 파일 이름에 "N월"을 넣어 주세요');
     const sum=pyRtParse(sh);pyDgSave((P,m)=>{const x=P.mon[m]._=P.mon[m]._||{};(x.rtFile=x.rtFile||{})[y]={file:f.name.normalize('NFC'),sum}});ok.push(`${+y.slice(5)}월 ${Object.keys(sum).length}명`)}
