@@ -5822,7 +5822,8 @@ $('apfOneBtn').onclick=()=>{if(currentEmployee)apfRun([currentEmployee],'',$('ap
     try{await api('/api/calfeed/revoke',{id:f.id});cfFeeds=cfFeeds.filter(x=>x!==f);drawList();msg('끊었어요.')}catch(err){msg(err.message||'끊지 못했습니다.',true)}
   };
   // 바탕화면 아이콘 꾹 → 「공유달력」 바로가기 (manifest shortcuts: ./?tab=달력)
-  try{if(new URLSearchParams(location.search).get('tab')==='달력'){currentTab='달력';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.site==='달력'))}}catch(e){}
+  // v266: 위젯 「오늘 가불·체크」 제목 → ./?tab=가불 로 바로 가불 화면
+  try{const t=new URLSearchParams(location.search).get('tab');if(t==='달력'||t==='가불'){currentTab=t;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.site===t))}}catch(e){}
 })();
 // ----- v213: 대표님(총괄 「가나안」) 대시보드 「오늘 가불 확인」 + 휴대폰 위젯에 가불 (worker /api/advcheck/*) -----
 (()=>{

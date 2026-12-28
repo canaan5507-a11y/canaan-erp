@@ -82,5 +82,7 @@ object Api {
 
     fun setAdv(c: Context, id: String, on: Boolean) { authed(c, "/api/advcheck/set", JSONObject().put("id", id).put("on", on)) }
     fun setAdvMany(c: Context, ids: List<String>, on: Boolean) { authed(c, "/api/advcheck/setmany", JSONObject().put("ids", org.json.JSONArray(ids)).put("on", on)) }
+    fun delTodo(c: Context, id: Long) { authed(c, "/api/todo/del", JSONObject().put("id", id)) } // v243
+    fun addTodo(c: Context, text: String) { authed(c, "/api/todo/add", JSONObject().put("text", text)) } // v243
     fun setTodo(c: Context, id: Long, on: Boolean) { authed(c, "/api/todo/check", JSONObject().put("id", id).put("on", on)) }
 }

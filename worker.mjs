@@ -366,7 +366,7 @@ async function widgetToday(req, env) {
     const t = await todoRows(env, new Date(Date.parse(kst + 'T00:00:00+09:00')).toISOString());
     todo = t.map(x => ({ id: x.id, text: x.text, by: x.done_by || null, at: x.done_at || null, made: x.created_by || null }));
   } catch (e) { todoErr = e.message || '체크리스트를 못 불러옴'; }
-  return json({ today: kst, me: me.name, adv, todo, todoErr });
+  return json({ today: kst, me: me.name, mgr: me.role === '관리자', adv, todo, todoErr }); // v243: mgr = 체크리스트 모두 지울 수 있음 (아니면 내가 적은 것만)
 }
 // v218: ERP 달력처럼 직원 정보의 입사일·퇴사일도 위젯에 (이름·입사/퇴사만. 생일은 주민번호라 안 보냄)
 async function hireExitEvents(env, from, to, site) {
