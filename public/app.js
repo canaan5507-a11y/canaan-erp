@@ -6897,10 +6897,11 @@ let empJobLoad=async()=>{},empJobSave=async()=>{};
 // 틀 5줄 = 노란 칸(출생년도·국적·만 나이) 줄, 20줄 = 주황 칸 줄. 사람 수만큼 그 줄 모양을 복사해 넣음. 만 나이는 원래 파일 수식 그대로(올해 − 출생년도).
 // v267(사용자 12-28): 전에 만든 파일을 따라가지 않고 직원정보만으로 만듦. 직원 표에 없는 네 칸(업무내용·파트·근무형태·국적)은 직원 상세(대한전선만)에서 적고
 // erp_pay_months site '인원현황·대한전선' 한 줄에 둠(DB 변경 없음). data = {p:{직원 id:{nat,part,pd(그때 ERP 부서),shift,job,off,okp}}, x:{id:파일에서 따로 넣은 사람}}
+// v269(사용자 12-28): f = 전 파일 내용 {name,at,rows}. 파일을 넣거나 엑셀을 받으면 저절로 저장, 창을 열면 저절로 불러와 비교. 엑셀 만들 때는 쓰지 않음
 // v269: x = 대한전선 재직자 명단에 없는데 넣는 사람(사용자 12-28). {ref:1}이면 그 id의 ERP 직원정보(퇴사자·다른 회사), 아니면 파일에 있던 칸 값 그대로. or=파일에서 주황 줄
 (()=>{
   const SITE='대한전선',KEY='인원현황·대한전선',KEY_YM='2000-01',COLS=[['nat','국적'],['part','파트'],['shift','근무형태'],['job','업무내용']];
-  let M={p:{},x:{}},ready=false,timer=null,F=null; // F = 이번에 읽은 전 파일
+  let M={p:{},x:{}},ready=false,timer=null,F=null; // F = 지금 견주는 전 파일(M.f에서 저절로 불러옴)
   const nk=v=>String(v||'').replace(/\s+/g,''),dept=e=>String(e.department||'').trim(),isX=e=>!!M.x[e.id]&&(!!e._x||siteOf(e)!==SITE||isTerminated(e)),isPack=e=>deptParent(SITE,isX(e)?val(e,'part'):dept(e))==='포장';
   const msg=(t,bad)=>{const m=$('drMsg');m.textContent=t||'';m.classList.toggle('bad',!!bad)};
   const people=()=>employees.filter(e=>siteOf(e)===SITE&&!isTerminated(e));
@@ -6928,7 +6929,7 @@ let empJobLoad=async()=>{},empJobSave=async()=>{};
   const deptDiff=()=>ordered().filter(e=>!isX(e)&&!isOff(e)&&nk(val(e,'part'))!==nk(dept(e))&&M.p[e.id]?.okp!==dept(e)+'|'+val(e,'part'));
   const LACK={C:'주민번호',F:'입사일',H:'전화번호',K:'주소'};
 
-  async function load(){ready=false;try{const {data,error}=await sb.from('erp_pay_months').select('data').eq('site',KEY).eq('ym',KEY_YM).maybeSingle();if(error)throw error;const d=data?.data||{};M={p:d.p||{},x:d.x||{}};ready=true;msg('')}
+  async function load(){ready=false;try{const {data,error}=await sb.from('erp_pay_months').select('data').eq('site',KEY).eq('ym',KEY_YM).maybeSingle();if(error)throw error;const d=data?.data||{};M={p:d.p||{},x:d.x||{},...(d.f?.rows?{f:d.f}:{})};ready=true;msg('')}
     catch(e){msg('기억해 둔 내용을 못 불러왔습니다. 받기는 되지만 여기서 고친 것은 저장되지 않습니다.',true)}}
   async function flush(){clearTimeout(timer);if(!timer||!ready)return;timer=null;
     try{const {error}=await sb.from('erp_pay_months').upsert({site:KEY,ym:KEY_YM,data:M,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;msg('저장됨')}
@@ -6943,10 +6944,14 @@ let empJobLoad=async()=>{},empJobSave=async()=>{};
   function whyGone(r){const c=sameName(r.v.B);if(!c.length)return 'ERP 직원 목록에 없음';return c.map(e=>isTerminated(e)?`ERP에 퇴사자로 있음${e.termination_date?` (${fmtDate(e.termination_date)})`:''}`:siteOf(e)!==SITE?`ERP에 ${siteOf(e)||'다른 회사'} 직원으로 있음`:'같은 이름이 있어 누구인지 못 정함').join(', ')}
   function fileNote(){if(!F)return '';const P=people(),X=extras(),gone=F.rows.map((r,i)=>({r,i})).filter(({r})=>!r.id&&!X.some(e=>nk(e.name)===nk(r.v.B))),ids=new Set(F.rows.map(r=>r.id)),add=P.filter(e=>!ids.has(e.id)).map(e=>e.name);
     const diff=F.rows.map(r=>{const e=r.id&&P.find(x=>x.id===r.id);if(!e)return null;const n=rowOf(e),d=FC.filter(([c])=>nk(r.v[c])!==nk(n[c])).map(([c,t])=>[t,r.v[c],n[c]]);if(homeOf(r.v)!==homeOf(n))d.push(['거주지',homeOf(r.v),homeOf(n)]);return d.length?{e,d}:null}).filter(Boolean);
-    return `<b>파일에서 ${F.rows.length-F.rows.filter(r=>!r.id).length}명 찾음</b> · 빈칸 ${F.filled}곳 채움${F.kept.length?`<br>여기 적어 둔 값과 파일이 달라 그대로 둔 곳: ${F.kept.join(', ')}`:''}${add.length?`<br>파일에 없는 ERP 재직자: ${esc(add.join(', '))} — 빼려면 체크를 끄세요`:''}`
+    return `<b>전 파일: ${esc(F.name)}</b><br>${esc(fmtDate(F.at))} 저장 · ${F.rows.length}명${F.kept?` · 빈칸 ${F.filled}곳 채움`:''}${F.kept?.length?`<br>여기 적어 둔 값과 파일이 달라 그대로 둔 곳: ${F.kept.join(', ')}`:''}${add.length?`<br>파일에 없는 ERP 재직자: ${esc(add.join(', '))} — 빼려면 체크를 끄세요`:''}`
       +(gone.length?`<div class="dr-sec"><b>대한전선 재직자 명단에 없는 사람 ${gone.length}명</b> — 넣으려면 단추를 누르세요</div>${gone.map(({r,i})=>`<div class="dr-diff"><b>${esc(r.v.B)}</b> ${esc(whyGone(r))}<div class="dr-fix"><button type="button" data-dr-add="${i}">${esc(r.v.B)} 넣기</button></div></div>`).join('')}`:'')
       +(diff.length?`<div class="dr-sec"><b>직원정보가 파일과 다른 사람 ${diff.length}명</b> — 엑셀은 직원정보대로 나옵니다</div>${diff.map(({e,d})=>`<div class="dr-diff"><b>${esc(e.name)}</b>${d.map(([t,a,b])=>`<br>${t}: 파일 「${esc(a||'빈칸')}」 / 직원정보 「${esc(b||'빈칸')}」`).join('')}<div class="dr-fix"><button type="button" data-dr-emp="${esc(e.id)}">직원정보 열어 고치기</button></div></div>`).join('')}`:'<br>직원정보는 파일과 모두 같습니다')}
   /* 명단에 없는 사람 넣기: 같은 이름·출생년도의 ERP 직원(퇴사자·다른 회사)이 한 명이면 그 직원정보로, 아니면 파일 값으로 */
+  /* 전 파일 줄 ↔ 재직자 짝짓기: 이름, 같은 이름이 여럿이면 전화번호까지 */
+  function link(rows){const L=people(),used=new Set();rows.forEach(r=>{let c=L.filter(e=>nk(e.name)===nk(r.v.B)&&!used.has(e));if(c.length>1)c=c.filter(e=>digitsOf(e.phone)===digitsOf(r.v.H));r.id=c.length===1?c[0].id:undefined;if(r.id)used.add(c[0])});return used}
+  const recall=()=>{F=M.f?{name:M.f.name,at:M.f.at,rows:M.f.rows.map(r=>({v:{...r.v},or:!!r.or}))}:null;if(F)link(F.rows)};
+  const keep=(name,rows)=>{M.f={name,at:localDateKey(today()),rows:rows.map(r=>({v:r.v,or:r.or?1:0}))}};
   function addGone(r){const y=yearOf(r.v.C),c=sameName(r.v.B).filter(e=>y&&String(birth(e))===y),id=c.length===1?String(c[0].id):'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     M.x[id]=c.length===1?{ref:1}:Object.fromEntries('BCEFHIJK'.split('').map(k=>[k,r.v[k]]));if(r.or)M.x[id].or=1;
     const o=M.p[id]={...M.p[id],off:false,pd:c.length===1?dept(c[0]):''};[['nat','D'],['part','L'],['shift','M'],['job','N']].forEach(([k,cl])=>{if(r.v[cl])o[k]=r.v[cl]})}
@@ -6959,7 +6964,7 @@ let empJobLoad=async()=>{},empJobSave=async()=>{};
     $('drSum').textContent=`${n}명${need?` · 빈칸 있는 사람 ${need}명(노란 칸)`:''}`;$('drGo').disabled=!n;
     const P=deptDiff();$('drNote').innerHTML=fileNote()
       +(P.length?`<details open><summary><b>ERP 부서와 파트가 다른 사람 ${P.length}명</b> — 맞는 쪽을 눌러 고치세요</summary>${P.map(e=>{const a=dept(e),b=String(val(e,'part')).trim();return `<div class="dr-diff"><b>${esc(e.name)}</b> ERP 부서 「${esc(a||'빈칸')}」 / 파트 「${esc(b||'빈칸')}」<div class="dr-fix">${a?`<button type="button" data-dr-fix="part" data-id="${esc(e.id)}">파트를 ${esc(a)}(으)로</button>`:''}${b?`<button type="button" data-dr-fix="dept" data-id="${esc(e.id)}">ERP 부서를 ${esc(b)}(으)로</button>`:''}<button type="button" data-dr-fix="ok" data-id="${esc(e.id)}">그대로 두기</button></div></div>`}).join('')}</details>`:'')}
-  async function open(){$('drBody').innerHTML='';show($('drModal'));msg('불러오는 중…');await load();draw()}
+  async function open(){$('drBody').innerHTML='';show($('drModal'));msg('불러오는 중…');await load();recall();draw()}
   async function close(){await flush();show($('drModal'),false)}
 
   /* 전에 만든 파일에서 빈칸(업무내용·근무형태·국적)만 채움. 나머지 칸은 직원정보와 비교해 보여 주기만 함(fileNote) */
@@ -6967,15 +6972,14 @@ let empJobLoad=async()=>{},empJobSave=async()=>{};
     const raw=await zip.file(path[sn]).async('string'),x=new PyXS(raw),sst=pySst(await zip.file('xl/sharedStrings.xml')?.async('string')),V=ref=>String(swCellV(x,ref,sst)??'').trim();
     let hd=0;for(const n of x.rows.keys())if(nk(V('B'+n))==='이름'){hd=n;break}
     if(!hd||nk(V('N'+(hd+1)))!=='업무내용')throw new Error('인원현황 양식이 아닙니다 (「이름」「업무내용」 칸을 못 찾음)');
-    const L=people(),used=new Set(),rows=[],kept=[],style=n=>x.rows.has(n)?(raw.match(new RegExp(`<c r="C${n}"[^>]*? s="(\\d+)"`))||[])[1]:'';let filled=0;
-    for(const n of [...x.rows.keys()].sort((a,b)=>a-b)){if(n<=hd+1||!V('B'+n))continue;const v=Object.fromEntries('BCDEFHIJKLMN'.split('').map(c=>[c,V(c+n)])),r={v,n};rows.push(r);
-      let c=L.filter(e=>nk(e.name)===nk(v.B)&&!used.has(e));if(c.length>1)c=c.filter(e=>digitsOf(e.phone)===digitsOf(v.H));
-      const e=c.length===1?c[0]:null;if(!e)continue;
-      used.add(e);r.id=e.id;const o=rec(e);
-      [['nat','D'],['part','L'],['shift','M'],['job','N']].forEach(([k,cl])=>{const w=v[cl];if(!w)return;const has=k==='part'?o.part&&o.pd===dept(e):o[k];if(has){if(nk(o[k])!==nk(w))kept.push(`${esc(v.B)} ${COLS.find(c=>c[0]===k)[1]}: 지금 「${esc(o[k])}」 / 파일 「${esc(w)}」`);return}if(k==='part'){if(nk(w)!==nk(dept(e))){o.part=w;o.pd=dept(e)}return}filled++;o[k]=w})}
+    const rows=[],kept=[],style=n=>(raw.match(new RegExp(`<c r="C${n}"[^>]*? s="(\\d+)"`))||[])[1];let filled=0;
+    for(const n of [...x.rows.keys()].sort((a,b)=>a-b))if(n>hd+1&&V('B'+n))rows.push({n,v:Object.fromEntries('BCDEFHIJKLMN'.split('').map(c=>[c,V(c+n)]))});
+    const used=link(rows);
     if(!used.size)throw new Error('파일에서 대한전선 재직자 이름을 찾지 못했습니다');
     const packS=new Set(rows.filter(r=>/^(포장|마킹)/.test(r.v.L)).map(r=>style(r.n)));rows.forEach(r=>r.or=!!style(r.n)&&packS.has(style(r.n))); // 포장 줄과 같은 칸 모양 = 주황
-    touch();F={rows,filled,kept};draw()}
+    rows.forEach(({id,v})=>{const e=id&&people().find(x=>x.id===id);if(!e)return;const o=rec(e);
+      [['nat','D'],['part','L'],['shift','M'],['job','N']].forEach(([k,cl])=>{const w=v[cl];if(!w)return;const has=k==='part'?o.part&&o.pd===dept(e):o[k];if(has){if(nk(o[k])!==nk(w))kept.push(`${esc(v.B)} ${COLS.find(c=>c[0]===k)[1]}: 지금 「${esc(o[k])}」 / 파일 「${esc(w)}」`);return}if(k==='part'){if(nk(w)!==nk(dept(e))){o.part=w;o.pd=dept(e)}return}filled++;o[k]=w})});
+    keep(f.name,rows);F={name:f.name,at:M.f.at,rows,filled,kept};touch();draw()}
 
   async function build(){await pyZipLib();const L=ordered().filter(e=>!isOff(e)),res=await fetch('tpl/daehan-roster.xlsx?v=erp261');if(!res.ok)throw new Error('인원현황 틀 파일을 불러오지 못했습니다. 새로고침 후 다시 해 주세요.');
     const zip=await JSZip.loadAsync(await res.arrayBuffer()),SP='xl/worksheets/sheet1.xml';let x=await zip.file(SP).async('string');
@@ -7024,6 +7028,7 @@ let empJobLoad=async()=>{},empJobSave=async()=>{};
       e.department=v;delete x.part;delete x.pd;render()}
     touch();draw()};
   $('drGo').onclick=async()=>{const no=ordered().filter(e=>!isOff(e)&&COLS.some(([k])=>!val(e,k))).map(e=>e.name);if(no.length&&!confirm(`업무내용이나 국적이 빈 사람이 ${no.length}명 있습니다.\n${no.slice(0,8).join(', ')}${no.length>8?' …':''}\n\n빈칸인 채로 받을까요?`))return;
-    const b=$('drGo');b.disabled=true;try{await flush();const d=localDateKey(today()).replace(/-/g,'');apfSave([{blob:await build(),name:`대한전선 협력사 인원현황_${d}.xlsx`}])}catch(e){alert('인원현황 만들기 실패: '+(e.message||e))}finally{b.disabled=false}};
+    const b=$('drGo');b.disabled=true;try{await flush();const name=`대한전선 협력사 인원현황_${localDateKey(today()).replace(/-/g,'')}.xlsx`,rows=ordered().filter(e=>!isOff(e)).map(e=>{const {G,...v}=rowOf(e);return {v,or:color(e)==='o'}});
+      apfSave([{blob:await build(),name}]);keep(name,rows);recall();touch();draw();await flush()}catch(e){alert('인원현황 만들기 실패: '+(e.message||e))}finally{b.disabled=false}};
 })();
 })();
