@@ -2308,3 +2308,9 @@ body.site-locked .iv-nav{display:none!important}
 /* v249: 석문 급여 */
 .sm-ng{color:#b91c1c}.sm-ok{color:#059669}.sm-lv{background:#fee2e2;color:#991b1b}
 .sm-t td.in input::placeholder{color:#94a3b8}.sm-t td.in input{min-width:58px}.sm-t td.in.two input{min-width:52px}
+/* v253: 충주 급여 */
+.cj-list{max-height:70vh;overflow:auto}.cj-list td{vertical-align:top}.cj-img{display:block;max-width:330px;width:100%;margin-top:4px;border:1px solid #e2e8f0;border-radius:4px}
+.cj-todo{background:#fff7ed}.cj-late{display:inline-block;margin-left:6px}.cj-man input{width:58px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;text-align:center}
+.cj-hol{border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:999px;padding:2px 9px;font-size:12.5px;cursor:pointer}
+.sm-t td.in input.cj-d{min-width:92px}.cj-days{margin-bottom:10px;min-width:1100px}.cj-days col.nm{width:70px}.cj-days td.cj-y{background:#ff0}
+#cjView .py-drops{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
