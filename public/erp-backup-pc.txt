@@ -251,7 +251,7 @@ try {
 
   # 가불·기숙사 공제: 급여 저장 표(erp_pay_months)의 '공제·회사' 줄을 읽기 쉽게
   $advCols = @(@('ym','공제월'), @('co','업체'), @('nm','성명'), @('d','지급일'), @('a','가불금'), @('bank','은행'), @('acct','계좌번호'), @('acm','계좌 메모'), @('ded','구분'), @('m','비고'))
-  $roomCols = @(@('ym','공제월'), @('co','업체'), @('nm','방'), @('n','인실'), @('rent','월세'), @('gas','가스'), @('elec','전기'), @('water','수도'), @('mg','관리비'), @('stay','숙소이용료'), @('who','사는 사람'))
+  $roomCols = @(@('ym','공제월'), @('co','업체'), @('nm','방'), @('n','인실'), @('rent','월세'), @('gas','가스'), @('elec','전기'), @('water','수도'), @('mg','관리비'), @('stay','숙소이용료'), @('sup','지원비'), @('who','사는 사람'))
   $adv = New-Object System.Collections.ArrayList
   $room = New-Object System.Collections.ArrayList
   $h = New-Object System.Collections.ArrayList; foreach ($c in $advCols) { [void]$h.Add($c[1]) }; [void]$h.Add('백업 상태'); [void]$adv.Add($h.ToArray())
