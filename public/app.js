@@ -5373,10 +5373,10 @@ async function gbLoad1(co,ym,force){const k=gbKey(co,ym);if(gbMem[k]&&!force)ret
       if((o._a||[]).length)d.adv=o._a.map(x=>({id:x.id||gbId(),d:x.d||'',nm:x.nm||x.k,a:+x.a||0,m:x.m||''}));
       if((o._r||[]).length)d.rooms=o._r.map(r=>({id:r.id||gbId(),nm:r.nm||'',n:r.n??'',rent:r.rent??'',gas:r.gas??'',elec:r.elec??'',water:r.water??'',m:(r.m||[]).map(x=>({nm:x.nm||x.k,d:x.d||''}))}));
       if(d.adv.length||d.rooms.length)gbDirty.add(k)}
-    if(!gbMem[k])gbMem[k]=d;delete gbBusy[k];if(gbDirty.has(k))gbSaveLater();return gbMem[k]})();return gbBusy[k]}
+    if(co===GB_DH)gbDhFix(d);if(!gbMem[k])gbMem[k]=d;delete gbBusy[k];if(gbDirty.has(k))gbSaveLater();return gbMem[k]})();return gbBusy[k]}
 /* 가불 기록 전체(모든 회사·모든 달) — 계좌 자동 기입·엑셀 받기에 씀 */
 async function gbLoadAll(force){if(!force&&Date.now()-gbAllAt<60000)return;try{const {data,error}=await sb.from('erp_pay_months').select('site,ym,data').like('site','공제·%');if(error)throw error;
-  (Array.isArray(data)?data:[]).forEach(r=>{const co=String(r.site||'').replace(/^공제·/,''),k=gbKey(co,r.ym);if(!gbDirty.has(k))gbMem[k]=gbNorm(r.data)});gbAllAt=Date.now()}catch(e){gbMsg(gbErrText(e),true)}}
+  (Array.isArray(data)?data:[]).forEach(r=>{const co=String(r.site||'').replace(/^공제·/,''),k=gbKey(co,r.ym);if(!gbDirty.has(k)){gbMem[k]=gbNorm(r.data);if(co===GB_DH)gbDhFix(gbMem[k])}});gbAllAt=Date.now()}catch(e){gbMsg(gbErrText(e),true)}}
 function gbSave(co,ym,fn){const k=gbKey(co,ym),d=gbMem[k]=gbData(co,ym);fn(d);gbDirty.add(k);gbSaveLater()}
 function gbSaveLater(){clearTimeout(gbTimer);if(gbMsgPlain())gbMsg('저장 중…');gbTimer=setTimeout(gbFlush,700)}
 async function gbFlush(){const ks=[...gbDirty];gbDirty.clear();let bad='';
@@ -5394,12 +5394,21 @@ function gbEmpOf(name,ym,cos){const k=swNorm(name),L=employees.filter(e=>swNorm(
 /* ---------- 명세서에서 쓰는 값 ---------- */
 function gbAdvSum(co,ym,name){const k=swNorm(name);return gbData(co,ym).adv.reduce((t,x)=>t+(swNorm(x.nm)===k?(+x.a||0):0),0)}
 function gbRoomN(r){return(+r.n||0)>0?+r.n:r.m.length}
+/* v260(사용자 12-28): 대한전선 = 지원비(방마다 5만)·가스비·지난달 관리비. 사람 몫 = (가스비 + 관리비 − 지원비) ÷ 인실.
+   예외 방은 「비율로」를 눌러 사람마다 비율(방의 wt=1, 사람의 w)을 넣음 → 비율대로. 지원비가 더 크면 0원.
+   예전 「숙소이용료」(stay)에 넣은 값은 가스비(gas) 칸으로 보여 줌 */
+const GB_DH='대한전선',GB_SUP=50000,gbHas=v=>v!==''&&v!=null;
+function gbDhFix(d){const mv=o=>{if(gbHas(o.stay)&&!gbHas(o.gas)){o.gas=o.stay;delete o.stay}};d.rooms.forEach(r=>{mv(r);if(!gbHas(r.sup))r.sup=GB_SUP});Object.values(d.pp).forEach(mv);return d}
+const gbWtOk=r=>!!r.wt&&r.m.length>0&&r.m.every(x=>+x.w>0);
+/* 이 방에서 x가 내는 비율(1 = 방 전체) */
+function gbPart(r,x){if(gbWtOk(r))return +x.w/r.m.reduce((t,y)=>t+ +y.w,0);const n=gbRoomN(r);return n?1/n:0}
 const GB_KS=['rent','gas','elec','water','mg','stay'];
 function gbShares(co,ym){const m=new Map(),st=gbDormCo(co),num=v=>v===''||v==null?null:(+v||0);let D=gbData(st,ym),rooms=D.rooms,pp=D.pp||{},mine=x=>st!==GB_DJK||(x.co||'')===co;
   /* 당진 표가 아직 비었으면 예전(v181) 회사별로 넣은 값 */
   if(st===GB_DJK&&!rooms.length&&!Object.keys(pp).length){const C=gbData(co,ym);rooms=C.rooms;pp=C.pp||{};mine=()=>true}
-  rooms.forEach(r=>{const n=gbRoomN(r);if(!r.m.length||!n)return;r.m.forEach(x=>{if(!mine(x))return;const k=swNorm(x.nm);if(m.has(k))return;const o={room:gbRN(r)||'방',d:x.d||'',nm:x.nm};GB_KS.forEach(f=>{const v=num(gbRoomVal(r,f));o[f]=v==null?null:v/n});m.set(k,o)})});
-  Object.entries(pp).forEach(([k,p])=>{if(!mine(p))return;const o=m.get(k)||{room:'',d:'',nm:p.nm};GB_KS.forEach(f=>{if(p[f]!==undefined&&p[f]!=='')o[f]=num(p[f])});o.pp=1;m.set(k,o)});return m}
+  rooms.forEach(r=>{const n=gbRoomN(r);if(!r.m.length||!n)return;r.m.forEach(x=>{if(!mine(x))return;const k=swNorm(x.nm);if(m.has(k))return;const o={room:gbRN(r)||'방',d:x.d||'',nm:x.nm};const q=gbPart(r,x);GB_KS.forEach(f=>{const v=num(gbRoomVal(r,f));o[f]=v==null?null:v*q});if(st===GB_DH)o.sup=(+r.sup||0)*q;m.set(k,o)})});
+  Object.entries(pp).forEach(([k,p])=>{if(!mine(p))return;const o=m.get(k)||{room:'',d:'',nm:p.nm};GB_KS.forEach(f=>{if(p[f]!==undefined&&p[f]!=='')o[f]=num(p[f])});o.pp=1;m.set(k,o)});
+  if(st===GB_DH)m.forEach(o=>{o.sup=-Math.min(o.sup||0,Math.max(0,(o.gas||0)+(o.mg||0)))||0});/* 빼는 돈이라 마이너스 */return m}
 /* ---------- 화면 공통 ---------- */
 function gbCos(){const L=currentTab==='가불'?GB_ADV_CO:GB_DORM_CO,ok=c=>lockedSite?lockedSite===c:currentCompany==='전체'?pickOk(c):currentCompany===c;return L.filter(ok)}
 function renderGbView(){if(!gbIsTab(currentTab))return;showErpView('gbView');show($('addBtn'),false);const cos=gbCos(),adv=currentTab==='가불';if(!gbYm)gbYm=gbDefYm();
@@ -5485,13 +5494,13 @@ async function gbExport(cos){if(!window.ExcelJS)throw new Error('엑셀 기능�
   a.download=`가불대장 ${Y.slice(2)}년 1월~${M2}월${want?' '+(GB_SHORT[want]||want):''}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return rows.length}
 /* ---------- 기숙사 공제 ----------
    사용자 12-03: 엑셀 올리기 말고 화면에 바로 기입. 「기숙사 인원현황」 월 시트처럼 기숙사명·호실·인실·월세·전기세·가스비를 방마다 넣으면 ÷인실 → 사람마다 자기 회사 명세서.
-   당진(삼우1·삼우2·석문)은 한 표(site '공제·기숙사')에 같이 넣음 — 한 방에 1공장·2공장·석문 사람이 섞여 삶. 대한전선은 따로(숙소이용료·지난달 관리비).
+   당진(삼우1·삼우2·석문)은 한 표(site '공제·기숙사')에 같이 넣음 — 한 방에 1공장·2공장·석문 사람이 섞여 삶. 대한전선은 따로(지원비·가스비·지난달 관리비, v260).
    방 월세는 rr(방 이름→월세)에 저장, 다음 달은 지난달 방·사람·월세를 이어 받고 전기·가스·수도만 새로. 「개인납부」 = 월세 0 */
 const GB_DJ=['삼우1공장','삼우2공장','석문'],GB_DJK='기숙사';
 const gbDormCo=co=>GB_DJ.includes(co)?GB_DJK:co,gbStCos=st=>st===GB_DJK?GB_DJ:[st];
 function gbRoomName(dorm,ho){dorm=String(dorm||'').replace(/\s+/g,' ').trim();ho=String(ho||'').replace(/\s+/g,' ').trim();const m=ho.match(/^(\S+동)\s/);if(m&&dorm.endsWith(' '+m[1]))dorm=dorm.slice(0,-m[1].length).trim();return`${dorm} ${ho}`.trim()}
 function gbRN(r){return r.dorm!=null?gbRoomName(r.dorm,r.ho):String(r.nm||'')}
-const GB_F={'대한전선':[['stay','숙소이용료'],['mg','지난달 관리비']]};
+const GB_F={'대한전선':[['sup','지원비'],['gas','가스비'],['mg','지난달 관리비']]};
 function gbFields(st){return GB_F[st]||[['rent','월세'],['elec','전기세'],['gas','가스비'],['water','수도·TV']]}
 const gbBlank=()=>({rent:'',self:false,elec:'',gas:'',water:'',stay:'',mg:''});
 function gbRoomVal(r,f){return f==='rent'&&r.self?0:r[f]}
@@ -5506,28 +5515,28 @@ function gbInitRooms(st,ym){const k=gbKey(st,ym),D=gbData(st,ym);if(D.rooms.leng
   const alive=x=>{const e=gbEmpOf(x.nm,ym,cos);return !e||gbEmpIn(e,ym)};
   gbSave(st,ym,d=>{d.rr={...(P.rr||{}),...(d.rr||{})};
     if(old.length){old.forEach(r=>d.rooms.push({...gbBlank(),...r,id:gbId(),dorm:r.dorm??r.nm??'',ho:r.ho??''}));src='old';cnt=old.length}
-    else if(P.rooms.length){P.rooms.forEach(r=>d.rooms.push({id:gbId(),dorm:r.dorm??r.nm??'',ho:r.ho??'',n:'',...gbBlank(),rent:r.rent??'',self:!!r.self,stay:r.stay??'',m:r.m.filter(alive).map(x=>({nm:x.nm,...(x.co?{co:x.co}:{})}))}));src='prev';cnt=P.rooms.length}
-    else{const {rooms}=gbErpRooms(st,ym);rooms.forEach((m,key)=>{const [dorm,ho]=key.split('\u0001');d.rooms.push({id:gbId(),dorm,ho,n:'',...gbBlank(),rent:d.rr[gbRoomName(dorm,ho)]??'',m})});if(rooms.size){src='erp';cnt=rooms.size}}});
-  if(!src)gbDirty.delete(k);else gbMsg(src==='prev'?`${+gbPrevYm(ym).slice(5)}월 방 ${cnt}개와 사는 사람·월세를 이어 받았습니다. 이번 달 전기세·가스비·수도만 넣어 주세요.`:src==='old'?`회사별로 넣어 두었던 방 ${cnt}개를 이 표로 옮겼습니다.`:`ERP 직원 기숙사 주소로 방 ${cnt}개를 채웠습니다. 방마다 월세·전기세·가스비를 넣어 주세요.`)}
+    else if(P.rooms.length){P.rooms.forEach(r=>d.rooms.push({id:gbId(),dorm:r.dorm??r.nm??'',ho:r.ho??'',n:'',...gbBlank(),rent:r.rent??'',self:!!r.self,...(st===GB_DH?{sup:r.sup??GB_SUP,...(r.wt?{wt:1}:{})}:{}),m:r.m.filter(alive).map(x=>({nm:x.nm,...(x.co?{co:x.co}:{}),...(x.w?{w:x.w}:{})}))}));src='prev';cnt=P.rooms.length}
+    else{const {rooms}=gbErpRooms(st,ym);rooms.forEach((m,key)=>{const [dorm,ho]=key.split('\u0001');d.rooms.push({id:gbId(),dorm,ho,n:'',...gbBlank(),rent:d.rr[gbRoomName(dorm,ho)]??'',...(st===GB_DH?{sup:GB_SUP}:{}),m})});if(rooms.size){src='erp';cnt=rooms.size}}});
+  if(!src)gbDirty.delete(k);else gbMsg(st===GB_DH?(src==='prev'?`${+gbPrevYm(ym).slice(5)}월 방 ${cnt}개와 사는 사람·지원비를 이어 받았습니다. 이번 달 가스비·관리비를 넣어 주세요.`:`ERP 직원 기숙사 주소로 방 ${cnt}개를 채웠습니다. 방마다 가스비·관리비를 넣어 주세요.`):src==='prev'?`${+gbPrevYm(ym).slice(5)}월 방 ${cnt}개와 사는 사람·월세를 이어 받았습니다. 이번 달 전기세·가스비·수도만 넣어 주세요.`:src==='old'?`회사별로 넣어 두었던 방 ${cnt}개를 이 표로 옮겼습니다.`:`ERP 직원 기숙사 주소로 방 ${cnt}개를 채웠습니다. 방마다 월세·전기세·가스비를 넣어 주세요.`)}
 function gbSyncErp(st,ym){const {rooms,no}=gbErpRooms(st,ym);let mv=0,nw=0;
-  gbSave(st,ym,d=>{rooms.forEach((m,key)=>{const [dorm,ho]=key.split('\u0001'),nm=gbRoomName(dorm,ho);let r=d.rooms.find(x=>gbRN(x)===nm);if(!r){r={id:gbId(),dorm,ho,n:'',...gbBlank(),rent:(d.rr||{})[nm]??'',m:[]};d.rooms.push(r);nw++}
+  gbSave(st,ym,d=>{rooms.forEach((m,key)=>{const [dorm,ho]=key.split('\u0001'),nm=gbRoomName(dorm,ho);let r=d.rooms.find(x=>gbRN(x)===nm);if(!r){r={id:gbId(),dorm,ho,n:'',...gbBlank(),rent:(d.rr||{})[nm]??'',...(st===GB_DH?{sup:GB_SUP}:{}),m:[]};d.rooms.push(r);nw++}
     m.forEach(x=>{const k=swNorm(x.nm);if(r.m.some(y=>swNorm(y.nm)===k))return;d.rooms.forEach(o=>{o.m=o.m.filter(y=>swNorm(y.nm)!==k)});r.m.push(x);mv++})})});
   gbMsg(`ERP 기숙사 주소와 맞췄습니다: 새 방 ${nw}개, 옮기거나 넣은 사람 ${mv}명.${no.length?` 주소가 없는 기숙사 사람 ${no.length}명(${no.join(', ')})은 손으로 방에 넣어 주세요.`:''}`)}
 function gbDormHtml(){const st=gbCo,ym=gbYm,dj=st===GB_DJK,cos=gbStCos(st),D=gbData(st,ym),rooms=D.rooms,F=gbFields(st),PR=gbData(st,gbPrevYm(ym)),dh=st==='대한전선';
   const P=cos.flatMap(co=>gbPeople(co,ym).map(p=>({...p,co}))),inP=new Set(P.map(x=>swNorm(x.nm))),used=new Set(rooms.flatMap(r=>r.m.map(x=>swNorm(x.nm)))),free=P.filter(x=>x.e.uses_dorm&&!used.has(swNorm(x.nm)));/* v187: 「+ 사람」은 직원 정보 「기숙사 사용」 체크한 사람만 */
   const sh=c=>GB_SHORT[c]||c,fv=(r,k)=>k==='dorm'||k==='ho'?(r[k]??''):k==='rent'&&r.self?'개인납부':r[k]==null||r[k]===''?'':slN(r[k]);
-  const inp=(r,k)=>{const pv=k==='rent'?(PR.rooms.find(x=>gbRN(x)===gbRN(r))?.rent??(D.rr||{})[gbRN(r)]):k==='stay'?PR.rooms.find(x=>gbRN(x)===gbRN(r))?.stay:null;
+  const inp=(r,k)=>{const pv=k==='rent'?(PR.rooms.find(x=>gbRN(x)===gbRN(r))?.rent??(D.rr||{})[gbRN(r)]):null;
     return`<input class="swd-in" data-r="${r.id}" data-k="${k}" value="${esc(fv(r,k))}"${k==='dorm'?' placeholder="기숙사명"':k==='ho'?' placeholder="호실"':k==='n'?` inputmode="decimal" placeholder="${r.m.length}" title="비워 두면 사는 사람 수"`:` inputmode="decimal"${pv!=null&&pv!==''?` placeholder="${slN(pv)}"`:''}${k==='rent'?' title="본인이 직접 내면 「개인납부」라고 쓰기"':''}`}>`};
   /* v183: 회사는 ERP 직원 정보에서 자동(글자로만 표시). 직원 목록에서 못 찾은 이름만 고르는 칸 */
   const coSel=(r,x)=>x.co?`<span class="gb-mtag">${esc(sh(x.co))}</span>`:`<select class="gb-mco bad" data-r="${r.id}" data-p="${esc(x.nm)}"><option value="">회사?</option>${GB_DJ.map(c=>`<option value="${esc(c)}"${c===x.co?' selected':''}>${esc(sh(c))}</option>`).join('')}</select>`;
   const fC=dj&&gbDjF!=='전체'?gbDjF:'',vis=fC?rooms.filter(r=>!r.m.length||r.m.some(x=>x.co===fC)):rooms,freeV=fC?free.filter(o=>o.co===fC):free;
   const diffs=[];
-  const body=vis.map(r=>{const n=gbRoomN(r),one=n?F.reduce((t,[k])=>t+(+gbRoomVal(r,k)||0),0)/n:0;
-    const chips=r.m.map(x=>{const ok=inP.has(swNorm(x.nm)),ea=gbAddrDiff(r,x,ym,cos);if(ea)diffs.push(`${x.nm}(ERP: ${ea})`);return`<span class="swd-chip${ok?'':' gone'}${ea?' addr':''}"${!ok?' title="이 달 직원 명단에 없음"':ea?` title="ERP 직원 정보 기숙사 주소: ${esc(ea)}"`:''}>${ea?'⚠ ':''}${esc(x.nm)}${dj?coSel(r,x):''}${dh?'':`<input class="swd-d" data-r="${r.id}" data-p="${esc(x.nm)}" value="${esc(x.d||'')}" placeholder=" " title="달 중간에 들어왔으면 눌러서 입실일 (예 7/26)">`}<button type="button" class="swd-x" data-r="${r.id}" data-p="${esc(x.nm)}" title="이 방에서 빼기">×</button></span>`}).join('');
-    const add='';
-    return`<tr><td class="in nm">${inp(r,'dorm')}</td><td class="in ho">${inp(r,'ho')}</td><td class="l swd-mem">${chips}${add}${r.m.length?'':` <button type="button" class="swd-del" data-r="${r.id}">방 지우기</button>`}</td><td class="in n">${inp(r,'n')}</td>${F.map(([k])=>`<td class="in">${inp(r,k)}</td>`).join('')}<td class="r">${n&&r.m.length?slN(one):''}</td></tr>`}).join('');
+  const body=vis.map(r=>{const n=gbRoomN(r),net=dh?Math.max(0,(+r.gas||0)+(+r.mg||0)-(+r.sup||0)):F.reduce((t,[k])=>t+(+gbRoomVal(r,k)||0),0),one=n?net/n:0;
+    const chips=r.m.map(x=>{const ok=inP.has(swNorm(x.nm)),ea=gbAddrDiff(r,x,ym,cos);if(ea)diffs.push(`${x.nm}(ERP: ${ea})`);return`<span class="swd-chip${ok?'':' gone'}${ea?' addr':''}"${!ok?' title="이 달 직원 명단에 없음"':ea?` title="ERP 직원 정보 기숙사 주소: ${esc(ea)}"`:''}>${ea?'⚠ ':''}${esc(x.nm)}${dj?coSel(r,x):''}${dh?'':`<input class="swd-d" data-r="${r.id}" data-p="${esc(x.nm)}" value="${esc(x.d||'')}" placeholder=" " title="달 중간에 들어왔으면 눌러서 입실일 (예 7/26)">`}${dh&&r.wt?`<input class="gb-w" data-r="${r.id}" data-p="${esc(x.nm)}" value="${esc(x.w||'')}" inputmode="decimal" placeholder="비율" title="예: 7 과 3 을 넣으면 70%와 30%">`:''}<button type="button" class="swd-x" data-r="${r.id}" data-p="${esc(x.nm)}" title="이 방에서 빼기">×</button></span>`}).join('');
+    const add=dh&&(r.m.length>1||r.wt)?`<button type="button" class="gb-wt${r.wt?' on':''}" data-r="${r.id}" title="${r.wt?'누르면 다시 똑같이 나눔':'사람마다 다르게 나누는 방이면 누르기'}">${r.wt?'비율로 나눔 ×':'비율로'}</button>${r.wt&&!gbWtOk(r)?'<span class="gb-wtw">비율을 모두 넣어 주세요. 그 전까지는 똑같이 나눠요</span>':''}`:'';
+    return`<tr><td class="in nm">${inp(r,'dorm')}</td><td class="in ho">${inp(r,'ho')}</td><td class="l swd-mem">${chips}${add}${r.m.length?'':` <button type="button" class="swd-del" data-r="${r.id}">방 지우기</button>`}</td><td class="in n">${inp(r,'n')}</td>${F.map(([k])=>`<td class="in">${inp(r,k)}</td>`).join('')}<td class="r">${dh&&gbWtOk(r)?r.m.map(x=>`<span class="gb-wl">${esc(x.nm)} ${slN(net*gbPart(r,x))}</span>`).join(''):n&&r.m.length?slN(one):''}</td></tr>`}).join('');
   const tot=k=>vis.reduce((t,r)=>t+(+gbRoomVal(r,k)||0),0),pm=String(+gbPrevYm(ym).slice(5)).padStart(2,'0');
-  const note=dh?`대한전선 명세서처럼 「${pm}월 관리비」(지난달분)와 「숙소이용료」를 방마다 넣으면 같은 방 사람 수로 나눕니다. 대한전선 명세서는 아직 ERP에 없어서 만들 때 연결해요.`
+  const note=dh?`1인 몫 = (가스비 + ${pm}월 관리비 − 지원비) ÷ 인실(비워 두면 사는 사람 수). 지원비는 방마다 ${slN(GB_SUP)}원이 자동으로 들어가고, 그 방만 다르면 고치면 됩니다(안 주는 방은 0). 가스비·관리비를 더해도 지원비보다 적으면 0원입니다.<br>사람마다 다르게 내는 방은 「비율로」를 누르고 이름 옆에 비율을 넣으세요(예: 7과 3). 지원비를 뺀 금액을 비율대로 나누고, 지원비와 비율은 다음 달에도 이어집니다. 대한전선 명세서는 아직 ERP에 없어서 만들 때 연결해요.`
     :`삼우 사람은 그 공장 명세서 기숙사비·가스비·전기세·수도세(1공장은 티비수신료)로 들어갑니다. 석문 사람은 「급여 · 석문」 명세서로 들어갑니다. 달 중간에 들어온 사람도 그 달 몫을 다 냅니다(선불). 중간에 들어온 사람만 이름 옆 회사 글씨 오른쪽 빈칸을 눌러 입실일을 넣으면 명세서에 "${ym.slice(5)}월 기숙사비(7/26입실)"처럼 붙어요.`;
   const cntOf=c=>rooms.reduce((t,r)=>t+r.m.filter(x=>c==='전체'||x.co===c).length,0),fBar=dj?`<span class="gb-cos gb-djfs">${['전체',...GB_DJ].map(c=>`<button type="button" class="gb-djf${c===gbDjF?' on':''}" data-c="${esc(c)}">${esc(c==='전체'?'전체':sh(c))} ${cntOf(c)}</button>`).join('')}</span>`:'';
   /* v186: 방마다 있던 「+ 사람」 대신 위에 하나: 사람 고르고 → 방 고르면 들어감 */
@@ -5536,21 +5545,21 @@ function gbDormHtml(){const st=gbCo,ym=gbYm,dj=st===GB_DJK,cos=gbStCos(st),D=gbD
   return`<div class="sws-card"><div class="py-bar">${fBar}${pick}<button type="button" class="ghost sm" id="swdAddRoom">+ 방 추가</button><button type="button" class="ghost sm" id="swdPrev">지난달 방·사람 가져오기</button><span class="sws-sum">방 <b>${vis.length}</b>개 · <b>${fC?cntOf(fC):used.size}</b>명</span></div>
     <div class="sws-scroll"><table class="sws-ded swd-t"><thead><tr><th>기숙사명</th><th>호실</th><th>사는 사람${dj?' (회사)':''} · × 누르면 빼기</th><th>인실</th>${F.map(([,l])=>`<th>${l}</th>`).join('')}<th>1인 몫</th></tr></thead><tbody>${body||`<tr><td colspan="${5+F.length}">방이 없습니다. 「+ 방 추가」로 만들거나 ERP 직원 정보에 기숙사 주소를 넣어 주세요.</td></tr>`}</tbody>
     ${vis.length?`<tfoot><tr><td class="l" colspan="4">합계</td>${F.map(([k])=>`<td class="r">${slN(tot(k))}</td>`).join('')}<td></td></tr></tfoot>`:''}</table></div>
-    <p class="sws-note">방마다 그 달 금액을 넣으면 인실(비워 두면 사는 사람 수)로 나눕니다. 월세는 저장돼서 다음 달에 그대로 이어지고(흐린 숫자 = 지난달 월세), 전기세·가스비·수도는 매달 새로 넣어요. 본인이 직접 내는 방은 월세에 「개인납부」.<br>${note}<br>${diffs.length?`<b class="gb-addr-w">⚠ ERP 직원 정보 기숙사 주소와 방이 다른 사람 ${diffs.length}명: ${diffs.map(esc).join(', ')}</b> (자동으로 바꾸지 않아요. 맞는 쪽으로 고쳐 주세요)<br>`:''}방에 없는 사람 ${freeV.length}명: ${freeV.map(o=>esc(o.nm)+(dj?`(${esc(sh(o.co))})`:'')).join(', ')||'-'}</p></div>
+    <p class="sws-note">${dh?'':'방마다 그 달 금액을 넣으면 인실(비워 두면 사는 사람 수)로 나눕니다. 월세는 저장돼서 다음 달에 그대로 이어지고(흐린 숫자 = 지난달 월세), 전기세·가스비·수도는 매달 새로 넣어요. 본인이 직접 내는 방은 월세에 「개인납부」.<br>'}${note}<br>${diffs.length?`<b class="gb-addr-w">⚠ ERP 직원 정보 기숙사 주소와 방이 다른 사람 ${diffs.length}명: ${diffs.map(esc).join(', ')}</b> (자동으로 바꾸지 않아요. 맞는 쪽으로 고쳐 주세요)<br>`:''}방에 없는 사람 ${freeV.length}명: ${freeV.map(o=>esc(o.nm)+(dj?`(${esc(sh(o.co))})`:'')).join(', ')||'-'}</p></div>
   ${gbPpHtml(st,ym,F)}`}
 /* 사람별 (명세서에 들어가는 값): 방 몫이 기본, 칸에 넣거나 붙여넣으면 그 값 */
 function gbPpHtml(st,ym,F){const dj=st===GB_DJK,cos=gbStCos(st).filter(c=>!dj||gbDjF==='전체'||c===gbDjF),D=gbData(st,ym),rows=[],sums=[];
   cos.forEach(co=>{const inP=new Set(gbPeople(co,ym).map(x=>swNorm(x.nm))),m=gbShares(co,ym);let n=0,t=0;m.forEach((o,k)=>{const s=F.reduce((a,[f])=>a+(+o[f]||0),0);rows.push({k,o,co,ok:inP.has(k),s});n++;t+=s});if(n)sums.push([co,n,t])});
-  const cell=(x,f)=>{const p=(D.pp||{})[x.k]||{},v=p[f],own=v!==undefined&&v!=='',r=gbRoomShare(st,ym,x.k,f),df=own&&r!=null&&Math.abs(r-(+v||0))>1;
+  const cell=(x,f)=>{if(f==='sup')return`<td class="r">${slN(x.o.sup||0)}</td>`;const p=(D.pp||{})[x.k]||{},v=p[f],own=v!==undefined&&v!=='',r=gbRoomShare(st,ym,x.k,f),df=own&&r!=null&&Math.abs(r-(+v||0))>1;
     return`<td class="in${df?' diff':''}"${df?` title="방으로 나눈 값 ${slN(r)}과 다름"`:''}><input class="gb-pp${own?'':' rm'}" data-p="${esc(x.k)}" data-nm="${esc(x.o.nm)}" data-co="${esc(x.co)}" data-f="${f}" inputmode="decimal" value="${own?esc(slN(+v||0)):''}" placeholder="${r!=null?slN(r):''}"></td>`};
-  return`<div class="sws-card"><div class="sws-h"><b>사람별 공제 (명세서에 들어가는 값)</b> <span>회색 = 방 금액 ÷ 인실. 한 사람만 다르게 하려면 그 칸에 넣으세요.</span></div>
+  return`<div class="sws-card"><div class="sws-h"><b>사람별 공제 (명세서에 들어가는 값)</b> <span>${st===GB_DH?'회색 = 방 금액을 나눈 값. 지원비는 자동으로 빠집니다. 한 사람만 다르게 하려면 지원비 빼기 전 금액을 그 칸에 넣으세요.':'회색 = 방 금액 ÷ 인실. 한 사람만 다르게 하려면 그 칸에 넣으세요.'}</span></div>
     <div class="sws-scroll"><table class="sws-ded"><thead><tr><th>No</th><th>성명</th>${dj?'<th>회사</th>':''}<th>방</th>${F.map(([,l])=>`<th>${l}</th>`).join('')}<th>합계</th></tr></thead><tbody>
     ${rows.map((x,i)=>`<tr${x.ok?'':' class="miss" title="이 달 직원 명단에 없음"'}><td>${i+1}</td><td class="l">${esc(x.o.nm)}</td>${dj?`<td>${esc(GB_SHORT[x.co]||x.co)}</td>`:''}<td class="l">${esc(x.o.room||'')}${x.o.d?` <span class="sws-tag">${esc(x.o.d)} 입실</span>`:''}</td>${F.map(([f])=>cell(x,f)).join('')}<td class="r">${slN(x.s)}</td></tr>`).join('')||`<tr><td colspan="${5+F.length}">아직 없습니다.</td></tr>`}</tbody>
     ${sums.length?`<tfoot>${sums.map(([c,n,t])=>`<tr><td class="l" colspan="${dj?4:3}">${esc(c)} ${n}명 → ${c==='대한전선'?'기록만':'명세서'}</td>${F.map(([f])=>`<td class="r">${slN(rows.filter(x=>x.co===c).reduce((a,x)=>a+(+x.o[f]||0),0))}</td>`).join('')}<td class="r">${slN(t)}</td></tr>`).join('')}</tfoot>`:''}</table></div></div>`}
 /* v188: 방에 넣은 사람의 ERP 기숙사 주소가 이 방과 다르면 그 주소(표시만, 자동으로 안 바꿈). 주소가 없으면 '' */
 function gbAddrKey(v){const q=parseDormAddress(v);return(q.dorm+' '+q.room).replace(/\s+/g,'').replace(/마을/g,'').replace(/빌라/g,'빌').toLowerCase()}
 function gbAddrDiff(r,x,ym,cos){const e=gbEmpOf(x.nm,ym,cos);if(!e)return'';const a=String(dormAddressOf(e)||'').trim();if(!a||!gbRN(r))return'';return gbAddrKey(a)===gbAddrKey(gbRN(r))?'':a}
-function gbRoomShare(st,ym,k,f){for(const r of gbData(st,ym).rooms){if(r.m.some(x=>swNorm(x.nm)===k)){const n=gbRoomN(r),v=gbRoomVal(r,f);return n&&v!==''&&v!=null?(+v||0)/n:null}}return null}
+function gbRoomShare(st,ym,k,f){for(const r of gbData(st,ym).rooms){const x=r.m.find(x=>swNorm(x.nm)===k);if(x){const q=gbPart(r,x),v=gbRoomVal(r,f);return q&&v!==''&&v!=null?(+v||0)*q:null}}return null}
 /* 붙여넣기(보조): 머리줄 있으면 칸 이름으로, 없으면 No·부서명·성명·기숙사비·가스비·전기세·수도세 순서 */
 async function gbPaste(text){const L=text.replace(/\r/g,'').split('\n').map(l=>l.split('\t')).filter(c=>c.some(x=>x.trim()));if(!L.length)return;
   let H=null,s=0;const hi=L.findIndex(c=>c.some(x=>/성\s*명|이\s*름/.test(x)));if(hi>=0){H=L[hi].map(x=>x.replace(/\s+/g,''));s=hi+1}
@@ -5559,7 +5568,7 @@ async function gbPaste(text){const L=text.replace(/\r/g,'').split('\n').map(l=>l
   const val=v=>{v=String(v??'').trim();if(v==='')return undefined;if(/^-+$/.test(v)||/개인/.test(v))return 0;const n=+v.replace(/[,\s원]/g,'');return isFinite(n)?Math.round(n):undefined};
   const ym=gbYm,tally=new Map(),miss=[];let n=0;
   for(const c of L.slice(s)){const nm=String(c[iN]||'').trim();if(!nm||/^(합\s*계|계)$/.test(nm))continue;const e=gbEmpOf(nm,ym,GB_DORM_CO),co=e?siteOf(e):'',st=co?gbDormCo(co):gbCo;if(!e)miss.push(nm);await gbLoad1(st,ym);
-    gbSave(st,ym,D=>{const k=swNorm(nm),p=D.pp[k]=D.pp[k]||{nm};if(co)p.co=co;map.forEach(([i,f])=>{let v=val(c[i]);if(v===undefined)return;if(st==='대한전선'&&f==='rent')f='stay';p[f]=v})});tally.set(co||'회사 모름',(tally.get(co||'회사 모름')||0)+1);n++}
+    gbSave(st,ym,D=>{const k=swNorm(nm),p=D.pp[k]=D.pp[k]||{nm};if(co)p.co=co;map.forEach(([i,f])=>{let v=val(c[i]);if(v===undefined)return;if(st===GB_DH&&(f==='rent'||f==='stay'))f='gas';p[f]=v})});tally.set(co||'회사 모름',(tally.get(co||'회사 모름')||0)+1);n++}
   gbMsg(`붙여넣은 ${n}명을 넣었습니다: ${[...tally].map(([c,x])=>`${c} ${x}명`).join(', ')}.${miss.length?` 직원 목록에 없는 이름 ${miss.length}명(${miss.join(', ')})은 명세서로 가지 않아요. 이름을 확인해 주세요.`:''}`,!!miss.length);renderGbView()}
 function gbRefocus(fn){const a=document.activeElement,f=a&&a.dataset?[a.className,a.dataset.r||'',a.dataset.k||'',a.dataset.p||'',a.dataset.f||'',a.dataset.id||'',a.id]:null;fn();if(f){const el=f[6]?$(f[6]):[...document.querySelectorAll('#gbOut input')].find(x=>x.className===f[0]&&(x.dataset.r||'')===f[1]&&(x.dataset.k||'')===f[2]&&(x.dataset.p||'')===f[3]&&(x.dataset.f||'')===f[4]&&(x.dataset.id||'')===f[5]);if(el){el.focus();try{el.select()}catch(e){}}}}
 const gbNum=v=>{const n=String(v).trim().replace(/,/g,'');return n===''?'':(isFinite(+n)?+n:null)};
@@ -5572,7 +5581,8 @@ $('gbView').addEventListener('change',e=>{const t=e.target,co=gbCo,ym=gbYm;
     const i=h.k.lastIndexOf('|');gbSave(h.k.slice(0,i),h.ym,D=>{const x=D.adv.find(y=>y.id===t.dataset.id);if(x)x[f]=v});gbRefocus(renderGbView);return}
   if(t.classList.contains('gb-pp')){const v=gbNum(t.value);if(v===null){gbMsg('숫자만 넣어 주세요.',true);return}gbSave(co,ym,D=>{const k=t.dataset.p,p=D.pp[k]=D.pp[k]||{nm:t.dataset.nm};if(co===GB_DJK&&t.dataset.co)p.co=t.dataset.co;if(v==='')delete p[t.dataset.f];else p[t.dataset.f]=v;if(!GB_KS.some(f=>p[f]!==undefined))delete D.pp[k]});gbRefocus(renderGbView);return}
   if(t.classList.contains('swd-in')){const k=t.dataset.k,txt=k==='nm'||k==='dorm'||k==='ho',self=k==='rent'&&/개인/.test(t.value),v=txt?t.value.trim():self?0:gbNum(t.value);if(v===null){gbMsg('숫자만 넣어 주세요.'+(k==='rent'?' (본인이 내면 「개인납부」)':''),true);return}
-    gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(!r)return;if(r.dorm==null&&(k==='dorm'||k==='ho')){r.dorm=r.nm||'';r.ho=''}r[k]=v;if(k==='rent'){r.self=self;d.rr=d.rr||{};if(v!==''&&gbRN(r)&&!self)d.rr[gbRN(r)]=v}});gbRefocus(renderGbView);return}
+    gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(!r)return;if(k==='sup'){r.sup=v===''?GB_SUP:Math.abs(v);return}if(r.dorm==null&&(k==='dorm'||k==='ho')){r.dorm=r.nm||'';r.ho=''}r[k]=v;if(k==='rent'){r.self=self;d.rr=d.rr||{};if(v!==''&&gbRN(r)&&!self)d.rr[gbRN(r)]=v}});gbRefocus(renderGbView);return}
+  if(t.classList.contains('gb-w')){const v=gbNum(t.value);if(v===null||v<0){gbMsg('비율은 숫자로 넣어 주세요. (예: 7)',true);return}gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r),m=r&&r.m.find(x=>x.nm===t.dataset.p);if(m){if(v)m.w=v;else delete m.w}});gbRefocus(renderGbView);return}
   if(t.classList.contains('gb-mco')){gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r),m=r&&r.m.find(x=>x.nm===t.dataset.p);if(m)m.co=t.value});renderGbView();return}
   if(t.classList.contains('swd-d')){const v=t.value.trim();gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r),m=r&&r.m.find(x=>x.nm===t.dataset.p);if(m){if(v)m.d=v;else delete m.d}});gbRefocus(renderGbView);return}
   if(t.id==='gbAddP'){gbPick=t.value;renderGbView();if(gbPick)$('gbAddR')?.focus();return}
@@ -5594,9 +5604,10 @@ $('gbView').addEventListener('click',e=>{const t=e.target.closest('button');if(!
   if(t.classList.contains('gb-ded')){const h=gbFindAdv(t.dataset.co,t.dataset.id);if(!h)return;const i=h.k.lastIndexOf('|');gbSave(h.k.slice(0,i),h.ym,D=>{const x=D.adv.find(y=>y.id===t.dataset.id);if(x)x.ded=!x.ded});renderGbView();return}
   if(t.classList.contains('swa-del')){const h=gbFindAdv(t.dataset.co,t.dataset.id);if(!h)return;const i=h.k.lastIndexOf('|');gbSave(h.k.slice(0,i),h.ym,D=>{D.adv=D.adv.filter(x=>x.id!==t.dataset.id)});renderGbView();return}
   if(t.id==='gbSync'){gbSyncErp(co,ym);renderGbView();return}
-  if(t.id==='swdAddRoom'){gbSave(co,ym,d=>d.rooms.push({id:gbId(),dorm:'',ho:'',n:'',...gbBlank(),m:[]}));renderGbView();const ins=document.querySelectorAll('#gbOut .swd-in[data-k="dorm"]'),el=ins[ins.length-1];if(el){el.focus();el.select()}return}
+  if(t.id==='swdAddRoom'){gbSave(co,ym,d=>d.rooms.push({id:gbId(),dorm:'',ho:'',n:'',...gbBlank(),...(co===GB_DH?{sup:GB_SUP}:{}),m:[]}));renderGbView();const ins=document.querySelectorAll('#gbOut .swd-in[data-k="dorm"]'),el=ins[ins.length-1];if(el){el.focus();el.select()}return}
   if(t.id==='swdPrev'){const P=gbData(co,gbPrevYm(ym)),M=+gbPrevYm(ym).slice(5);if(!P.rooms.length){gbMsg(`${M}월에 넣은 방이 없습니다.`,true);return}if(gbData(co,ym).rooms.length){gbMsg('이번 달에 이미 방이 있어서 가져오지 않았습니다. (방이 하나도 없을 때만 가져와요. ERP와 맞추려면 「ERP 기숙사 주소와 맞추기」)',true);return}
-    const here=new Set(gbStCos(co).flatMap(c=>gbPeople(c,ym)).map(x=>swNorm(x.nm)));gbSave(co,ym,d=>{d.rr={...(P.rr||{}),...(d.rr||{})};P.rooms.forEach(r=>d.rooms.push({id:gbId(),dorm:r.dorm??r.nm??'',ho:r.ho??'',n:'',...gbBlank(),rent:r.rent??'',self:!!r.self,stay:r.stay??'',m:r.m.filter(x=>here.has(swNorm(x.nm))).map(x=>({nm:x.nm,...(x.co?{co:x.co}:{})}))}))});gbMsg(`${M}월 방 ${P.rooms.length}개를 가져왔습니다.`);renderGbView();return}
+    const here=new Set(gbStCos(co).flatMap(c=>gbPeople(c,ym)).map(x=>swNorm(x.nm)));gbSave(co,ym,d=>{d.rr={...(P.rr||{}),...(d.rr||{})};P.rooms.forEach(r=>d.rooms.push({id:gbId(),dorm:r.dorm??r.nm??'',ho:r.ho??'',n:'',...gbBlank(),rent:r.rent??'',self:!!r.self,...(co===GB_DH?{sup:r.sup??GB_SUP,...(r.wt?{wt:1}:{})}:{}),m:r.m.filter(x=>here.has(swNorm(x.nm))).map(x=>({nm:x.nm,...(x.co?{co:x.co}:{}),...(x.w?{w:x.w}:{})}))}))});gbMsg(`${M}월 방 ${P.rooms.length}개를 가져왔습니다.`);renderGbView();return}
+  if(t.classList.contains('gb-wt')){gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(r){if(r.wt)delete r.wt;else r.wt=1}});renderGbView();const el=document.querySelector(`#gbOut .gb-w[data-r="${t.dataset.r}"]`);if(el)el.focus();return}
   if(t.classList.contains('swd-x')){gbSave(co,ym,d=>{const r=d.rooms.find(x=>x.id===t.dataset.r);if(r)r.m=r.m.filter(x=>x.nm!==t.dataset.p)});renderGbView();return}
   if(t.classList.contains('swd-del')){gbSave(co,ym,d=>{d.rooms=d.rooms.filter(x=>!(x.id===t.dataset.r&&!x.m.length))});renderGbView();return}});
 /* ---------- 삼우 명세서가 쓰는 값 (예전 v172 함수 이름 그대로) ---------- */
@@ -5844,7 +5855,7 @@ const BK_NAMES={sewon_employees:'직원정보',sewon_contract_history:'근로계
 /* v242: 직원 목록 시트 (직원정보 표를 읽기 쉬운 칸 이름으로) */
 const BK_EMP=[['site','소속'],['name','성명'],['gender','성별'],['nationality','내/외국인'],['department','부서'],['hourly_wage','시급'],['visa','비자'],['resident_no','주민번호'],['phone','전화번호'],['address','주소'],['interview_route','면접경로'],['locker_room','락커룸'],['tax_type','4대보험/3.3%'],['work_history','근무이력'],['hire_date','입사일'],['handover_date','인계일'],['termination_date','퇴사일'],['employment_status','재직상태'],['bank','은행'],['account_no','계좌번호'],['account_holder','예금주'],['notes','특이사항'],['photo_url','사진 파일'],['id_doc_path','신분증 파일']];
 const BK_ADV=[['ym','공제월'],['co','업체'],['nm','성명'],['d','지급일'],['a','가불금'],['bank','은행'],['acct','계좌번호'],['acm','계좌 메모'],['ded','구분'],['m','비고']];
-const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['who','사는 사람']];
+const BK_ROOM=[['ym','공제월'],['co','업체'],['nm','방'],['n','인실'],['rent','월세'],['gas','가스'],['elec','전기'],['water','수도'],['mg','관리비'],['stay','숙소이용료'],['sup','지원비'],['who','사는 사람']];
 let bkStat=null,bkErr='',bkBusy=false;
 const bkT=s=>s?fmtDT(s):'',bkF=s=>{if(!s)return'';const d=new Date(s);return ymdLocal(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
 const bkName=t=>BK_NAMES[t]||(/^erp_v(\d+)_/.test(t)?`작업기록 v${RegExp.$1}`:/^erp_backup/.test(t)?'백업 기록':`기타 표 ${String(t).replace(/^(erp|sewon)_/,'')}`);/* v257: 영어 표 이름 안 보이게 */
