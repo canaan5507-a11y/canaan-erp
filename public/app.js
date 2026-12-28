@@ -6242,10 +6242,12 @@ function bkdNamer(tabs){const T=n=>(tabs.find(t=>t.tbl===n)||{rows:[]}).rows.map
   const put=(b,p,id,lab)=>{if(p&&id&&!ref[b+'/'+p])ref[b+'/'+p]={id:String(id),lab}};
   for(const e of T('sewon_employees')){put(PHOTO_BUCKET,photoPathFromUrl(e.photo_url),e.id,'사진');put(PHOTO_BUCKET,photoPathFromUrl(e.id_document_url),e.id,'신분증');put(PRIVATE_BUCKET,e.id_doc_path,e.id,'신분증');put(PRIVATE_BUCKET,e.bank_doc_path,e.id,'통장사본');put(PRIVATE_BUCKET,e.dorm_doc_path,e.id,'기숙사 계약서')}
   for(const c of T('sewon_contract_history'))put(PRIVATE_BUCKET,c.doc_path,c.employee_id,c.sequence_no?`근로계약서 ${c.sequence_no}차`:'근로계약서');
-  const fo={},forms={};for(const x of T('erp_doc_folders'))fo[x.id]=[x.company,x.name].filter(Boolean).join('_');for(const x of T('erp_doc_forms'))if(x.file_path)forms[x.file_path]=x;
+  const fo={},forms={};for(const x of T('erp_doc_folders'))fo[x.id]=[x.company,x.name].filter(Boolean).join('_').normalize('NFC');for(const x of T('erp_doc_forms'))if(x.file_path)forms[x.file_path]=x;
   const uniq=p=>{const m=p.match(/^(.*?)(\.[^./]*)?$/);let q=p,k=2;while(used[q])q=`${m[1]} (${k++})${m[2]||''}`;used[q]=1;return q};
   return(b,n)=>{const segs=n.split('/'),base=segs[segs.length-1],ext=(base.match(/\.[A-Za-z0-9]{1,5}$/)||[''])[0].toLowerCase(),tm=n.match(/(?:^|[-_/])(1[5-9]\d{11})(?=[-_.])/),day=tm?ymdLocal(new Date(+tm[1])):'';
-    if(b===FORMS_BUCKET){const x=forms[n];return uniq(`서류 양식/${safe(x?fo[x.folder_id]||'폴더없음':'기타')}/${safe(x?x.file_name:base)}`)}
+    if(b===FORMS_BUCKET){const x=forms[n];if(!x)return uniq(`서류 양식/목록에 없는 파일/서류양식${day?'_'+day:''}${ext}`);
+      let fn=String(x.file_name||'').normalize('NFC').trim()||'이름없는 양식';if(ext&&!/\.[A-Za-z0-9]{1,6}$/.test(fn))fn+=ext;if(x.hidden_at)fn=fn.replace(/(\.[A-Za-z0-9]{1,6})?$/,' (지운 양식)$1');
+      return uniq(`서류 양식/${safe(fo[x.folder_id]||'폴더 없음')}/${safe(fn)}`)}
     const r=ref[b+'/'+n],id=r?r.id:segs.find(x=>ed[x]),who=id&&ed[id]?ed[id]:'직원 못 찾음',nm=who.includes('_')?who.slice(who.indexOf('_')+1):who;
     const lab=r?r.lab:(/^contract-(\d+)/.test(base)?`근로계약서 ${RegExp.$1}차`:/^id-/.test(base)||segs[0]==='id-documents'?'신분증':/^bank-/.test(base)?'통장사본':/^dorm-/.test(base)?'기숙사 계약서':b===PHOTO_BUCKET?'사진':'서류')+' (예전)';
     if(!(id&&ed[id]))return uniq(`직원 사진·서류/직원 못 찾음/${safe(segs.join('_'))}`);
