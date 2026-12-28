@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=erp212">
 <link rel="icon" type="image/png" href="erp-icon-192.png?v=2">
 <link rel="apple-touch-icon" href="erp-apple-touch-icon.png?v=2">
-<link rel="stylesheet" href="styles.css?v=erp267">
+<link rel="stylesheet" href="styles.css?v=erp269">
 </head>
 <body>
 <div id="loginView" class="center-screen">
@@ -631,8 +631,8 @@
 <div id="drModal" class="modal hidden"><!-- v261: 대한전선 협력사 인원현황 양식으로 내려받기 -->
   <div class="modal-card bulk-card dr-card">
     <div class="modal-head"><h2>대한전선 협력사 인원현황</h2><button type="button" id="drClose" class="iconbtn" aria-label="닫기">×</button></div>
-    <p class="bulk-help">직원정보로 만듭니다. 업무내용·파트·근무형태·국적은 여기나 직원 상세에서 적으면 되고, 양쪽이 같은 내용입니다.</p>
-    <div class="apf-bar"><button type="button" class="ghost" id="drPick">전 파일에서 빈칸 채우기</button><input type="file" id="drFile" accept=".xlsx" hidden><span id="drSum"></span></div>
+    <p class="bulk-help">직원정보로 만듭니다. 업무내용·파트·근무형태·국적은 여기나 직원 상세에서 적으면 되고, 양쪽이 같은 내용입니다. 전 파일은 한 번 넣거나 엑셀을 받으면 저절로 저장되고, 다음에 열 때 저절로 불러와 달라진 곳을 보여 줍니다.</p>
+    <div class="apf-bar"><button type="button" class="ghost" id="drPick">전 파일 넣기</button><input type="file" id="drFile" accept=".xlsx" hidden><span id="drSum"></span></div>
     <div id="drNote" class="dr-note"></div>
     <div class="dr-wrap"><table class="dr-table"><thead><tr><th></th><th>이름</th><th>국적</th><th>파트</th><th>근무형태</th><th>업무내용</th></tr></thead><tbody id="drBody"></tbody></table></div><div id="drLists"></div>
     <div class="modal-actions"><span id="drMsg" class="bulk-msg"></span><button type="button" class="ghost" id="drCancel">닫기</button><button type="button" class="primary" id="drGo">엑셀 받기</button></div>
@@ -803,6 +803,6 @@
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js?v=pt-supabase-rebind-1"></script>
-<script src="app.js?v=erp267"></script>
+<script src="app.js?v=erp269"></script>
 
 </body></html>
