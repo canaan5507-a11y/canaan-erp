@@ -90,7 +90,7 @@
     const o = st.today; const L = [];
     if (o) {
       const t = o.today || kst(), dd = new Date(t + 'T00:00:00Z');
-      L.push(`<div class="sec">💰 오늘 가불 ${+t.slice(5, 7)}/${+t.slice(8)}(${'일월화수목금토'[dd.getUTCDay()]})</div>`);
+      L.push(`<div class="sec gb" data-open-gb title="ERP 가불 화면 열기">💰 오늘 가불 ${+t.slice(5, 7)}/${+t.slice(8)}(${'일월화수목금토'[dd.getUTCDay()]}) <span class="go">가불 화면 ›</span></div>`);
       const adv = o.adv || [];
       if (!adv.length) L.push('<div class="empty">오늘 가불 없음</div>');
       if (adv.length >= 2) { const left = adv.filter(a => !a.at).length;
@@ -117,6 +117,7 @@
   $('list').onclick = async e => {
     const cp = e.target.closest('.cp');
     if (cp) { e.stopPropagation(); try { await navigator.clipboard.writeText(cp.dataset.acct); } catch { const t = document.createElement('textarea'); t.value = cp.dataset.acct; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); } toast(`${cp.dataset.nm} 계좌번호 복사됨`); return; }
+    if (e.target.closest('[data-open-gb]')) { window.open('/?tab=%EA%B0%80%EB%B6%88', '_blank'); return; } // v266: 가불 제목 → ERP 가불 화면
     const del = e.target.closest('.del');
     if (del) { e.stopPropagation(); const x = (st.today?.todo || []).find(t => String(t.id) === del.dataset.del); if (!x || !confirm(`「${x.text}」 지울까요?`)) return;
       st.today.todo = st.today.todo.filter(t => t !== x); drawList();

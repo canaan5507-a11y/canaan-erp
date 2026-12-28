@@ -63,7 +63,10 @@ class TodayWidget : AppWidgetProvider() {
                 v.setOnClickPendingIntent(R.id.refresh, PendingIntent.getBroadcast(c, 2, Intent(c, TodayWidget::class.java).setAction(ACT_REFRESH).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
                 val open = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                v.setOnClickPendingIntent(R.id.title, open)
+                // v266: 제목·남은 개수 누르면 ERP 「가불」 화면 바로 (로그인 전이면 앱)
+                val gaBul = PendingIntent.getActivity(c, 6, Intent(Intent.ACTION_VIEW, Uri.parse(Api.HOST + "/?tab=%EA%B0%80%EB%B6%88")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                v.setOnClickPendingIntent(R.id.title, if (Api.loggedIn(c)) gaBul else open)
+                v.setOnClickPendingIntent(R.id.count, if (Api.loggedIn(c)) gaBul else open)
                 // v243: 위젯에서 체크리스트 추가 (작은 입력창 → ERP 가불 탭 체크리스트와 같은 목록, 모두 공유)
                 v.setOnClickPendingIntent(R.id.add, if (Api.loggedIn(c)) PendingIntent.getActivity(c, 5, Intent(c, AddTodoActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE) else open)
