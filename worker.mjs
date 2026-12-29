@@ -357,6 +357,8 @@ async function advSetMany(env, me, ids, on) {
 async function widgetToday(req, env) {
   const me = await requireUser(req, env);
   const kst = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  // v270 (사용자 12-29): 대한전선 계정 위젯엔 가불·대표님 체크리스트 안 보임
+  if (me.lockedSite === '대한전선') return json({ today: kst, me: me.name, mgr: false, noAdv: true, adv: [], todo: [], todoErr: null });
   const rows = await advRows(env, addDay(kst, -31), kst, me.lockedSite || '전체');
   const ck = await advChecks(env, rows.map(r => r.id));
   const adv = rows.map(r => ({ id: r.id, d: r.d, nm: r.nm, a: r.a, co: r.co, ym: r.ym, bank: r.bank, acct: r.acct, acm: r.acm, by: ck.get(r.id)?.checked_by || null, at: ck.get(r.id)?.checked_at || null }))

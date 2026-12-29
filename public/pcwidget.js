@@ -88,6 +88,9 @@
   // ---- 오늘 가불·체크리스트 ----
   function drawList() {
     const o = st.today; const L = [];
+    const hide = !!(o && o.noAdv); // v270: 대한전선 계정은 가불·체크리스트 칸 없이 달력만
+    document.querySelector('.side').style.display = hide ? 'none' : ''; document.querySelector('.cal').style.borderRight = hide ? '0' : '';
+    if (hide) { clearTimeout(drawList.t); drawList.t = setTimeout(drawCal, 50); return; }
     if (o) {
       const t = o.today || kst(), dd = new Date(t + 'T00:00:00Z');
       L.push(`<div class="sec gb" data-open-gb title="ERP 가불 화면 열기">💰 오늘 가불 ${+t.slice(5, 7)}/${+t.slice(8)}(${'일월화수목금토'[dd.getUTCDay()]}) <span class="go">가불 화면 ›</span></div>`);
