@@ -3799,7 +3799,7 @@ function pyGAsk(c){return new Promise(ok=>{const hm=t=>t?`${String(t.getHours())
   let res=null;const done=v=>{res=v;el.close()};el.addEventListener('close',()=>{el.remove();ok(res)});
   el.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.all)el.querySelectorAll(`input[type=radio][value=${t.dataset.all}]`).forEach(r=>r.checked=true);
     else if('x' in t.dataset)done(null);
-    else if('go' in t.dataset){const keep=new Set();let left=0;c.diff.forEach((x,i)=>{const v=el.querySelector(`input[name=pyg${i}]:checked`)?.value;if(!v)left++;else if(v==='o')keep.add(x.nm+'|'+x.d)});
+    else if('go' in t.dataset){const keep=new Set();let left=0;c.diff.forEach((x,i)=>{const v=el.querySelector(`input[name=pyg${i}]:checked`)?.value;if(!v)left++;else if(v==='o')keep.add((x.k||x.nm)+'|'+x.d)});
       if(left){const m=el.querySelector('.pyg-e');m.hidden=false;m.textContent=`아직 안 고른 날이 ${left}건 있습니다.`;return}done({keep,drop:!!el.querySelector('#pygDrop')?.checked})}});
   document.body.appendChild(el);el.showModal()})}
 /* 이 기기에 모아 둔 가치업 파일 중 세원 것만 뺌 (삼우·대한전선 등 다른 회사 파일은 그대로) */
@@ -4185,7 +4185,7 @@ async function autoSaveNow(kind){
   if(kind==='py'){if(!pyS||pyDelBusy||pySavedErr||pySaved===null||currentTab!=='급여')return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();if(AUTO.sig[key]===sig)return;
     if(pySaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){pySaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
     return pySaveMonth(true)}
-  if(!isSwTab()||!swB||!swG||swSavedErr||swSaved===null||swGenBusy||swBusy||swSavedSite!==swSite())return;const P=swB.plant||swPlantNow();if(P!==swPlantNow())return;
+  if(!isSwTab()||!swB||!swG||swDelBusy||swGP!==swPlantNow()||swSavedErr||swSaved===null||swGenBusy||swBusy||swSavedSite!==swSite())return;const P=swB.plant||swPlantNow();if(P!==swPlantNow())return;
   const ym=swB.ym,key=swSite()+'|'+ym,sig=swSig();if(AUTO.sig[key]===sig)return;
   if(swSaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){swSaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
   return swSaveMonth(true)}
@@ -4193,7 +4193,8 @@ async function autoSaveNow(kind){
 function pyHash(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))|0;return h}
 function pyGHash(){return pyG?pyHash([...pyG.values()].map(g=>g.name+(g.hwa?'!':'')+Object.keys(g.days).sort().map(d=>d+pyIoKey(g.days[d])).join()).sort().join('|')):0}
 function pySig(){const ym=pyYm();return JSON.stringify([ym,pyS?.file||'',pyHash(JSON.stringify((pyS?.ppl||[]).map(p=>[p.name,p.days]))),pyG?.size||0,pyGHash(),pyPrefOf(ym,pyS.from)])}
-function swSig(){const P=swB.plant||swPlantNow();return JSON.stringify([swB.ym,swB.gen?'':swB.file,swG?.size||0,swPrefOf(P,swB.ym)])}
+function swSig(){const P=swB.plant||swPlantNow();return JSON.stringify([swB.ym,swB.gen?'':swB.file+'|'+(swB.buf?.byteLength||0),swG?.size||0,swGHash(),swPrefOf(P,swB.ym)])}
+function swGHash(){return swG?pyHash([...swG.values()].map(g=>g.key+(g.wage||'')+[...g.recs].map(([d,x])=>d+pyIoKey(x)).sort().join()).sort().join('|')):0}
 function pyPack(v){if(v instanceof Date)return{$d:v.toISOString()};if(v instanceof Map){const o={$m:[...v.entries()].map(([k,x])=>[k,pyPack(x)])};if(v.raw)o.raw=pyPack(v.raw);return o}
   if(Array.isArray(v))return v.map(pyPack);if(v&&typeof v==='object'){const o={};for(const k in v)o[k]=pyPack(v[k]);return o}return v===undefined?null:v}
 function pyUnpack(v){if(Array.isArray(v))return v.map(pyUnpack);if(v&&typeof v==='object'){if('$d' in v)return new Date(v.$d);if('$m' in v){const m=new Map(v.$m.map(([k,x])=>[k,pyUnpack(x)]));if(v.raw)m.raw=pyUnpack(v.raw);return m}
@@ -4831,7 +4832,7 @@ async function swExport(){if(!swB||!swRes)return;const{zip,path,WS,SD,cr}=await 
   await xlZoomZip(zip);const blob=await zip.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',compression:'DEFLATE'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=swB.gen?swB.file:swB.file.replace(/\.(xlsx|xlsm)$/i,'')+'_근태자동.xlsx';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);return cr}
 // v127: 대한전선 출하반·포장반 두 파일 한 번에 받기 — 가치업은 하나, 반마다 근태내역서(올린 파일 또는 기본 틀)
-function dhSwapTo(pl){if(swB&&swB.plant===pl)return;if(swB&&swB.plant)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl]}
+function dhSwapTo(pl){swGUse(pl);if(swB&&swB.plant===pl)return;if(swB&&swB.plant)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl]}
 async function dhExportBoth(){const cur=dhTeamSel,ym=swB?.ym;const no=[];
   try{for(const pl of ['c','p']){dhTeamSel=pl;dhSwapTo(pl);
     if(!swB){if(!swG){no.push(DH_TEAM[pl]);continue}swB=await swMakeBook(pl,ym||swAutoYm(pl));swB.label=`✓ 기본 틀로 만듦 · 대한전선 ${DH_TEAM[pl]} ${+swB.ym.slice(5)}월 · ${swB.genPeople.length}명`}
@@ -4847,7 +4848,7 @@ function swWarnHtml(w){const i=w.indexOf(': ');if(i<0)return`<div class="sw-wl">
   const nd=items.map(x=>x.match(/^(.+?)\s+(\d{1,2}\/\d{1,2}(?:\([^)]*\))?)$/));
   if(nd.every(Boolean)){const g=new Map();nd.forEach(m=>{if(!g.has(m[1]))g.set(m[1],[]);g.get(m[1]).push(m[2])});return`<div class="sw-wl"><b>${esc(head)}</b><ul class="sw-wu">${[...g].map(([n,ds])=>`<li><b>${esc(n)}</b> ${esc(ds.join(', '))}${ds.length>1?` <small>(${ds.length}일)</small>`:''}</li>`).join('')}</ul></div>`}
   return`<div class="sw-wl"><b>${esc(head)}</b><ul class="sw-wu">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}
-let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;showErpView('swView');{/* v166: 이미 올린 PDF도 한 번은 자동 넣기 확인 */const D=swB&&!swpBusy&&(swPref().pdf||{})[swB.plant+'|'+swB.ym],k=D?swB.plant+'|'+swB.ym+'|'+D.at+'|'+(swB.gen?1:0):'';if(k&&k!==swpAutoK){swpAutoK=k;setTimeout(()=>swpAutoAdd(),0)}}show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl));show($('swDg'),!swIsDh(pl));show($('swDgImpL'),!swIsDh(pl))}$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":""/* v160: 삼우 설명 글은 뺌 (사용자 12-02) */;D.classList.toggle("hidden",!swIsDh(pl))}}/* v194: 대한전선은 비교할 근태 파일 없이 가치업 기록으로만 함 → ① 칸 숨김 (사용자 12-03) */{const dB=$("swDropB"),b=dB?.querySelector("b");if(b)b.textContent="① 이달의 삼우 근태파일 PDF";if(dB){dB.classList.toggle("hidden",swIsDh(pl));dB.parentElement.classList.toggle("one",swIsDh(pl))}const g=$("swDropG")?.querySelector("b");if(g&&g.firstChild&&g.firstChild.nodeType===3)g.firstChild.textContent=swIsDh(pl)?"가치업 근무기록 ":"② 가치업 근무기록 "}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}}if(!swG&&gcuAuto('sw'))return;show($('swBody'),!!swB);if(!swB)return;
+let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;let swMoved=false;showErpView('swView');{/* v166: 이미 올린 PDF도 한 번은 자동 넣기 확인 */const D=swB&&!swpBusy&&(swPref().pdf||{})[swB.plant+'|'+swB.ym],k=D?swB.plant+'|'+swB.ym+'|'+D.at+'|'+(swB.gen?1:0):'';if(k&&k!==swpAutoK){swpAutoK=k;setTimeout(()=>swpAutoAdd(),0)}}show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl));show($('swDg'),!swIsDh(pl));show($('swDgImpL'),!swIsDh(pl))}if(!swGenBusy)swMoved=swGUse(pl);$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":""/* v160: 삼우 설명 글은 뺌 (사용자 12-02) */;D.classList.toggle("hidden",!swIsDh(pl))}}/* v194: 대한전선은 비교할 근태 파일 없이 가치업 기록으로만 함 → ① 칸 숨김 (사용자 12-03) */{const dB=$("swDropB"),b=dB?.querySelector("b");if(b)b.textContent="① 이달의 삼우 근태파일 PDF";if(dB){dB.classList.toggle("hidden",swIsDh(pl));dB.parentElement.classList.toggle("one",swIsDh(pl))}const g=$("swDropG")?.querySelector("b");if(g&&g.firstChild&&g.firstChild.nodeType===3)g.firstChild.textContent=swIsDh(pl)?"가치업 근무기록 ":"② 가치업 근무기록 "}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}if(swMoved&&!swGenBusy&&!swB&&swG){swGen();return}{const b=$('swDelG');b.disabled=!swG||!swB||swGenBusy;b.textContent=(swB?`${+swB.ym.slice(5)}월 `:'')+(swIsDh(pl)?'대한전선 가치업 지우기 (출하반·포장반)':'가치업 지우기')}}if(!swG&&!swDelBusy&&!swGOff[swPlantNow()]&&gcuAuto('sw'))return;show($('swBody'),!!swB);if(!swB)return;
   swRes=swCompute();if(!swB.dh&&((swPref().pdfRepick||{})[swB.plant+'|'+swB.ym]||[]).length)swpCompare(swRes);const R=swRes,W='일월화수목금토',p=swPref();
   $('swMonth').value=swB.ym;
   const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
@@ -4902,7 +4903,62 @@ let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;sh
 // v141: ①칸에 삼우 스캔 PDF를 올려도 됨 → 「삼우 PDF 비교」로 (근태표가 아직 없으면 가치업으로 만든 뒤 읽음)
 let swpPending=null;
 async function swLoadBookUi(f){if(!f)return;if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){const pl=swPlantNow();if(swIsDh(pl)){swMsg('대한전선은 PDF 비교가 없습니다. 근태내역서 엑셀을 올려 주세요.',true);return}swTab='pdf';if(swB&&!swGenBusy){swpUpload(f);return}swpPending=f;if(swG){swMsg('근태표를 만든 뒤 삼우 PDF를 읽습니다…');swGen()}else swMsg('삼우 PDF를 받았습니다. ② 가치업 근무기록을 넣으면 근태표를 만든 뒤 바로 PDF와 맞춰 봅니다.');return}swMsg('삼우 파일을 읽는 중…');try{const old=swB;swB=await swLoadBook(f);if(old&&old.plant&&old.plant!==swB.plant)swBy[old.plant]=old;if(swB.dh&&currentTab==='대한근태'&&(swB.plant==='c'||swB.plant==='p')){dhTeamSel=swB.plant;try{localStorage.setItem('erp_dh_team',dhTeamSel)}catch(e){}}swB.label=`✓ ${f.name} · ${swB.sheets.reduce((a,s)=>a+s.emps.filter(e=>e.name).length,0)}명`;$('swNameB').textContent=swB.label;swMsg('');{const tb=(swB.dh?'대한근태':'삼우근태')+swB.plant;if(swB.plant&&swB.plant!==swPlantNow()&&$('tabs').querySelector(`button[data-site="${tb}"]`)&&!$('tabs').querySelector(`button[data-site="${tb}"]`).classList.contains('hidden')){goTab(tb);return}}}catch(e){swMsg(e.message||String(e),true)}renderSwView()}
-async function swLoadGUi(files,shared){files=[...(files||[])];if(!files.length)return;swMsg('가치업 기록을 읽는 중…');try{if(!shared)gcuAdd(files,swIsDh(swPlantNow())?'대한전선':`삼우${swPlantNow()}공장`,'sw');const all=files;files=await gcuPick(files,'sw');if(!files.length)throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})은 세원 파일입니다. 세원 화면에 들어가면 자동으로 씁니다.`);const m=swG||new Map();let n=0;for(const f of files)n+=await swLoadG([f],m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');swG=m;$('swNameG').textContent=shared?gcuLabel(files,m.size):`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`+gcuOther(all,files);swMsg('')}catch(e){swMsg(e.message||String(e),true)}if(swG&&(!swB||swB.gen)){await swGen(swB?.gen?swB.ym:'');return}renderSwView()}
+/* v272: 세원(v271)과 똑같이 — 가치업 지우기, 다시 넣을 때 다른 날 고르기, 저절로 덮어쓰기 막기 (사용자 12-29 「똑같이고치고 배포해」)
+   전에는 삼우1·2공장·출하반·포장반이 가치업 하나(swG)를 같이 써서, 한 화면에서 저장된 달을 불러오면 다른 화면 자동저장에 그 가치업이 들어갈 수 있었음 → 화면(plant)마다 따로 둠.
+   아직 가치업이 없는 화면에 들어가면 전처럼 지금 가치업을 같이 씀. swGs = 다른 화면 것, swGP = 지금 swG가 어느 화면 것인지, swGOff = 가치업을 지운 화면 */
+const swGs={},swGOff={};let swGP=null,swAskYm='',swAutoG=null; // swAutoG = 저절로 넣은 가치업
+const SW_PLS=['1','2','c','p'];
+function swGUse(pl){if(swGP===pl)return false;const nm=$('swNameG');if(swGP)swGs[swGP]={g:swG,name:nm.textContent};
+  const n=swGs[pl]?.g?swGs[pl]:swGOff[pl]?null:swG?{g:swG,name:nm.textContent}:Object.values(swGs).find(x=>x.g)||null;swG=n?.g||null;nm.textContent=n?.name||PY_NAMEG0;swGP=pl;delete swGs[pl];return true}
+function swGOf(pl){return swGP===pl?swG:swGs[pl]?.g||null}
+function swGPut(pl,g,name){if(swGP===pl){swG=g;$('swNameG').textContent=name}else swGs[pl]={g,name}}
+const swPairPls=pl=>swIsDh(pl)?['c','p']:[pl],swSiteOf=P=>swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`;
+/* 이 기기에 모아 둔 파일 중 이 화면에서 지운 것 (다른 회사 화면은 계속 씀) */
+const gcuSig=f=>`${f.name}|${f.size}|${f.lastModified}`;
+function gcuOffGet(){try{return JSON.parse(localStorage.getItem('erp_gcu_off')||'{}')}catch{return{}}}
+function gcuOffSet(o){try{localStorage.setItem('erp_gcu_off',JSON.stringify(o))}catch{}}
+async function gcuOffAdd(pls,except=[]){await gcuLoad();const o=gcuOffGet(),x=new Set(except.map(gcuSig)),L=(GCU.files||[]).map(gcuSig).filter(k=>!x.has(k));pls.forEach(p=>o[p]=L);gcuOffSet(o)}
+function gcuOffDel(pls,files){const o=gcuOffGet(),x=new Set(files.map(gcuSig));pls.forEach(p=>{if(o[p])o[p]=o[p].filter(k=>!x.has(k))});gcuOffSet(o)}
+const swGCo=g=>dhTeamOf(g)||dhSheet(g.src)?'dh':swGPlant(g);
+/* 같은 사람이 시트 이름만 다르게(부서 등) 다시 나온 경우 예전 이름표로 맞춤 (v120 규칙과 같음) */
+function swGAlign(old,neu){const m=new Map(),pl=g=>(String(g.src||'').match(/삼우\s*([12])\s*공장/)||[])[1]||'';
+  neu.forEach((g,k)=>{const o=old.has(k)?old.get(k):[...old.values()].find(x=>swNorm(x.name)===swNorm(g.name)&&pl(x)===pl(g)),key=o?o.key:k,t=m.get(key);if(t)g.recs.forEach((v,d)=>t.recs.set(d,v));else m.set(key,{...g,key,recs:new Map(g.recs)})});return m}
+function swGCompare(old,neu){const ds=[],cos=new Set();neu.forEach(g=>{cos.add(swGCo(g));g.recs.forEach((v,d)=>ds.push(d))});ds.sort();const a=ds[0],b=ds[ds.length-1],diff=[],gone=[];let add=0;
+  neu.forEach((g,k)=>{const o=old.get(k);g.recs.forEach((v,d)=>{const w=o?.recs.get(d);if(!w)add++;else if(pyIoKey(w)!==pyIoKey(v))diff.push({k,nm:g.name,d,o:w,n:v})})});
+  old.forEach((g,k)=>{if(!cos.has(swGCo(g)))return;const n=neu.get(k);g.recs.forEach((v,d)=>{if(d>=a&&d<=b&&!n?.recs.has(d))gone.push({k,nm:g.name,d,o:v})})});
+  const by=(x,y)=>x.d.localeCompare(y.d)||x.nm.localeCompare(y.nm);return{diff:diff.sort(by),gone:gone.sort(by),add,a,b}}
+function swGMerge(old,neu,c,ch){const m=new Map(),keep=ch?.keep||new Set(),gone=new Set(ch?.drop?c.gone.map(x=>x.k+'|'+x.d):[]);
+  old.forEach((g,k)=>{const recs=new Map();g.recs.forEach((v,d)=>{if(!gone.has(k+'|'+d))recs.set(d,v)});if(recs.size||neu.has(k))m.set(k,{...g,recs})});
+  neu.forEach((g,k)=>{const o=m.get(k);if(!o){m.set(k,g);return}if(!o.dept&&g.dept)o.dept=g.dept;if(g.wage)o.wage=g.wage;g.recs.forEach((v,d)=>{if(!keep.has(k+'|'+d))o.recs.set(d,v)})});return m}
+async function swLoadGUi(files,shared,pl0){files=[...(files||[])];if(!files.length)return;const pl=pl0||swPlantNow(),from=swIsDh(pl)?'대한전선':`삼우${pl}공장`;let after='';swMsg('가치업 기록을 읽는 중…');
+  try{const all=files;files=await gcuPick(files,'sw');if(!files.length){if(!shared)await gcuAdd(all,from,'sw'+pl);throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})은 세원 파일입니다. 세원 화면에 들어가면 자동으로 씁니다.`)}
+    let neu=new Map(),n=0;for(const f of files)n+=await swLoadG([f],neu);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (A 날짜 · D 출근 · E 퇴근, 3줄부터)');
+    const old=swGOf(pl);
+    if(shared){if(old||swGOff[pl]){swMsg('');renderSwView();return}swAutoG=neu;swGPut(pl,neu,gcuLabel(files,neu.size))}
+    else{let c=null,ch=null;if(old){neu=swGAlign(old,neu);c=swGCompare(old,neu)}
+      if(c&&(c.diff.length||c.gone.length)){swMsg('');ch=await pyGAsk(c);if(!ch){const o=all.filter(f=>!files.includes(f));if(o.length)await gcuAdd(o,from,'sw'+pl);swMsg('새로 고른 가치업은 넣지 않았습니다. 예전 것 그대로입니다.');renderSwView();return}}
+      const g=old?swGMerge(old,neu,c,ch):neu,name=`✓ ${files.map(f=>f.name).join(', ')} · ${g.size}명`+gcuOther(all,files),pr=swPairPls(pl),left=[];
+      SW_PLS.forEach(q=>{if(q===pl)return;const w=swGs[q]?.g;if(pr.includes(q)&&swGOff[q]){swGOff[q]=false;delete swGs[q];return}
+        if(w&&w===old){swGPut(q,g,name);if(swBy[q]?.gen)delete swBy[q]}else if(w&&[...neu.values()].some(x=>swGOk(x,q)))left.push(swSiteOf(q))});
+      swGPut(pl,g,name);swGOff[pl]=false;if(ch?.drop)await gcuOffAdd(pr,files);gcuOffDel(pr,files);await gcuAdd(all,from,'sw'+pl);
+      if(left.length)after=`${left.join('·')} 화면에는 따로 저장된 가치업이 있어 그대로 두었습니다. 바꾸려면 그 화면에서도 파일을 넣어 주세요.`}
+    swMsg('')}
+  catch(e){swMsg(e.message||String(e),true)}
+  if(swGP===pl&&swG&&(!swB||swB.gen)){const ym=swB?.gen?swB.ym:swAskYm&&[...swG.values()].some(g=>swGOk(g,pl)&&[...g.recs.keys()].some(d=>d.startsWith(swAskYm+'-')))?swAskYm:'';swAskYm='';await swGen(ym)}else renderSwView();
+  if(after)swMsg(after)}
+/* 가치업 지우기: 이 화면(대한전선은 출하반·포장반 같이)의 가치업과 그 달 중간저장본의 가치업(g)만. 고른 것·수당·PDF에서 읽은 값·공제 등 pref와 올린 파일은 그대로 */
+let swDelBusy=false,swSaving=null;
+async function swDelG(){if(swDelBusy||swBusy||swGenBusy||!swG||!swB)return;const pl=swPlantNow();if(swGP!==pl||swB.plant&&swB.plant!==pl)return;const pls=swPairPls(pl),ym=swB.ym,M=+ym.slice(5),co=swIsDh(pl)?'대한전선(출하반·포장반)':swSiteOf(pl);
+  swDelBusy=true;clearTimeout(AUTO.t.sw);
+  try{if(swSaving)await swSaving.catch(()=>{});const {data,error}=await sb.from('erp_pay_months').select('site,data').in('site',pls.map(swSiteOf)).eq('ym',ym);if(error)throw error;const rows=(data||[]).filter(x=>x.data?.g);
+    if(!confirm(`${co} ${M}월 가치업 자료를 지울까요?${rows.length?`\n중간저장된 ${M}월 가치업도 같이 지워집니다 (${rows.map(x=>x.site).join(', ')}).`:''}\n\n${swIsDh(pl)?'':'삼우 PDF에서 읽은 값, '}골라 둔 것, 직접 넣은 값, 다른 달, 다른 회사는 그대로 둡니다.\n지운 가치업은 되돌릴 수 없어 파일을 다시 넣어야 합니다.`))return;
+    swMsg('가치업을 지우는 중…');
+    for(const x of rows){const at=new Date().toISOString(),key=x.site+'|'+ym,u=await sb.from('erp_pay_months').update({data:{...x.data,g:null,nameG:'',gDel:true},saved_by:myAccount?.name||null,saved_at:at}).eq('site',x.site).eq('ym',ym).select('ym');if(u.error)throw u.error;if(!u.data?.length)throw new Error('저장본을 고칠 권한이 없습니다');if(AUTO.own.has(key))AUTO.at[key]=at}
+    await gcuOffAdd(pls);pls.forEach(q=>{swGPut(q,null,PY_NAMEG0);swGOff[q]=true;if(swBy[q]?.gen)delete swBy[q]});if(swB?.gen){swB=null;$('swNameB').textContent=SW_NAMEB0}
+    /* 저장본을 아직 안 불러온 화면이면 저장본의 고른 것·직접 넣은 값을 불러옴 → 새 가치업을 넣으면 이어서 자동저장 */const k0=swSiteOf(pl)+'|'+ym;if(!swB&&rows.some(x=>x.site===swSiteOf(pl))&&!AUTO.own.has(k0)){$('swSaved').value=ym;if($('swSaved').value===ym)await swLoadMonth(true)}
+    swAskYm=ym;swSaved=null;swMsg(`✓ ${co} ${M}월 가치업 자료를 지웠습니다. 새 가치업 파일을 넣어 주세요.`)}
+  catch(e){swMsg('가치업을 지우지 못했습니다: '+(e.message||e),true)}finally{swDelBusy=false;renderSwView()}}
+$('swDelG').onclick=swDelG;
 $('swFileB').onchange=e=>{swLoadBookUi(e.target.files[0]);e.target.value=''};
 $('swFileG').onchange=e=>{swLoadGUi(e.target.files);e.target.value=''};
 ['swDropB','swDropG'].forEach(id=>{const el=$(id);el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');const fs=[...e.dataTransfer.files],pdf=fs.find(f=>/\.pdf$/i.test(f.name));pdf?swLoadBookUi(pdf):id==='swDropB'?swLoadBookUi(fs[0]):swLoadGUi(e.dataTransfer.files)})});
@@ -4919,8 +4975,7 @@ $('swView').addEventListener('click',async e=>{const go=e.target.closest('td[dat
   if(t.id==='swAllClear'){const p=swPref();p.dec=p.dec||{};swRes.diffs.forEach(x=>delete p.dec[x.key]);swSavePref(p);renderSwView();return}
   if(t.id==='swHolEdit'){const p=swPref(),cur=[...swHolSet()].sort();const v=prompt(`${+swB.ym.slice(5)}월 공휴일 날짜 (쉼표로 구분, 예 3, 5, 9)`,cur.map(d=>+d.slice(8)).join(', '));if(v==null)return;
     const ds=[...new Set((v.match(/\d{1,2}/g)||[]).map(Number).filter(d=>d>=1&&d<=31))].sort((a,b)=>a-b).map(d=>`${swB.ym}-${String(d).padStart(2,'0')}`);p.hol=p.hol||{};p.hol[swHolKey()]=ds;swSavePref(p);if(swB.gen)swGen(swB.ym);else renderSwView()}
-  else if(t.id==='swX'){if(swBusy)return;swBusy=true;t.disabled=true;const old=t.textContent;t.textContent='만드는 중…';try{await swExport()}catch(err){alert('엑셀 만들기 실패: '+(err.message||err))}finally{swBusy=false;t.disabled=false;t.textContent=old}}
-  else if(t.id==='swResetG'){swG=null;gcuClear();Object.keys(swBy).forEach(k=>{if(swBy[k]?.gen)delete swBy[k]});if(swB?.gen){swB=null;$('swNameB').textContent=SW_NAMEB0}$('swNameG').textContent='눌러서 고르거나 끌어다 놓기 (여러 개 가능)';renderSwView()}});
+  else if(t.id==='swX'){if(swBusy)return;swBusy=true;t.disabled=true;const old=t.textContent;t.textContent='만드는 중…';try{await swExport()}catch(err){alert('엑셀 만들기 실패: '+(err.message||err))}finally{swBusy=false;t.disabled=false;t.textContent=old}}});
 $('swView').addEventListener('change',async e=>{const t=e.target;const p=swPref();
   if(t.id==='swDgImp'&&t.files[0]){const fs=[...t.files],out=[];try{for(const f of fs){const r=await dgImport(f,swB?.plant||swPlantNow());out.push(r.ym?`${+r.ym.slice(5)}월 ${r.n}명${r.newest?' (시급·부서·메모도)':' (퇴직금용 금액만)'}`:`${r.n}명`)}swMsg(`도급직 파일에서 가져옴: ${out.join(', ')}`);renderSwView()}catch(err){swMsg(err.message||String(err),true)}t.value='';return}
   if(t.dataset.sws!==undefined&&swB?.gen){p.set=p.set||{};const P=p.set[swB.plant]=p.set[swB.plant]||{},k=swNorm(t.dataset.sws),o=P[k]=P[k]||{};o[t.dataset.k]=t.type==='checkbox'?t.checked:(+t.value||0);swSavePref(p);swGen(swB.ym);return}
@@ -4945,25 +5000,30 @@ function swSaveUi(){const sel=$('swSaved');if(!sel)return;if(swSaved===null||swS
   mbRender('sw',swSaved,ym);if(swSavedErr)swSaveMsg(swSavedErr,'bad')}
 function swPrefOf(P,ym){const p=swPref(),pick=(o,pre)=>{const r={};Object.entries(o||{}).forEach(([k,v])=>{if(k.startsWith(pre))r[k]=v});return r};
   return{dec:pick(p.dec,`${P}|${ym}|`),pair:pick(p.pair,`${P}|`),set:(p.set||{})[P]||{},hol:(p.hol||{})[`${P}|${ym}`]||null,fromStart:p.fromStart,pdf:(p.pdf||{})[`${P}|${ym}`]||null,pdfFix:pick(p.pdfFix,`${P}|${ym}|`),pdfOurs:pick(p.pdfOurs,`${P}|${ym}|`),pdfKeep:pick(p.pdfKeep,`${P}|${ym}|`),pdfPair:(p.pdfPair||{})[P]||{},dg:(p.dg||{})[P]||null,dgMemo:(p.dgMemo||{})[P]||null,setMemo:(p.setMemo||{})[P]||null,dgHist:(p.dgHist||{})[P]||null,dgYm:(p.dgYm||{})[P]||null,slip:(p.slip||{})[`${P}|${ym}`]||null,slipLab:(p.slipLab||{})[P]||null}} // v160: 지난달 도급직 파일에서 가져온 시급·부서·메모, 지난달 청구서 메모도 중간저장에 넣어 다른 컴퓨터·다음에도 씀
-async function swSaveMonth(auto){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`,key=site+'|'+ym,sig=swSig();
+async function swSaveMonth(auto){if(swDelBusy)return;while(swSaving)await swSaving.catch(()=>{});if(swDelBusy||(auto&&swGP!==swPlantNow()))return;const q=swSaveMonth0(auto);swSaving=q;try{return await q}finally{if(swSaving===q)swSaving=null}}
+async function swSaveMonth0(auto){if(!swB||!swG)return;const P=swB.plant||swPlantNow(),ym=swB.ym,site=swIsDh(P)?`대한전선 ${DH_TEAM[P]}`:`삼우${P}공장`,key=site+'|'+ym,sig=swSig();
   if(!auto&&!AUTO.own.has(key)&&swSaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
   const g=new Map();swG.forEach((v,k)=>g.set(k,{...v}));
-  const data={v:1,plant:P,ym,gen:!!swB.gen,g:pyPack(g),nameG:$('swNameG').textContent,file:!swB.gen&&swB.buf?{name:swB.file,b64:swB64(swB.buf)}:null,pref:swPrefOf(P,ym)};
+  const data={v:1,plant:P,ym,gen:!!swB.gen,g:pyPack(g),nameG:$('swNameG').textContent,file:!swB.gen&&swB.buf?{name:swB.file,b64:swB64(swB.buf)}:null,pref:swPrefOf(P,ym)},at=new Date().toISOString();
+  // v272: 다른 컴퓨터·다른 창에서 그 사이 저장했으면 저절로 덮어쓰지 않음
+  if(AUTO.own.has(key)&&AUTO.at[key]){const {data:c}=await sb.from('erp_pay_months').select('saved_at,saved_by').eq('site',site).eq('ym',ym).maybeSingle();
+    if(c&&+new Date(c.saved_at)!==+new Date(AUTO.at[key])){if(auto){AUTO.own.delete(key);swSaveMsg(`다른 화면에서 ${+ym.slice(5)}월을 저장했습니다${c.saved_by?` (${c.saved_by})`:''}. 덮어쓰지 않게 자동저장을 멈췄습니다. 불러오거나 [중간저장]을 눌러 주세요.`,'bad');return}
+      if(!confirm(`${+ym.slice(5)}월을 다른 화면에서 저장했습니다${c.saved_by?` (${c.saved_by})`:''}. 지금 내용으로 덮어쓸까요?`))return}}
   swSaveMsg(auto?'자동 저장하는 중…':'저장하는 중…');$('swSave').disabled=true;
-  try{const {error}=await sb.from('erp_pay_months').upsert({site,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
-    AUTO.own.add(key);AUTO.sig[key]=sig;swSaved=null;await swListSaved();$('swSaved').value=ym;swSaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
+  try{const {error}=await sb.from('erp_pay_months').upsert({site,ym,data,saved_by:myAccount?.name||null,saved_at:at},{onConflict:'site,ym'});if(error)throw error;
+    AUTO.own.add(key);AUTO.at[key]=at;AUTO.sig[key]=sig;swSaved=null;await swListSaved();$('swSaved').value=ym;swSaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){swSaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('swSave').disabled=false}}
 async function swLoadMonth(skip){const ym=$('swSaved').value,site=swSite();if(!ym)return swSaveMsg('불러올 달을 고르세요','bad');
   if(swB&&!skip&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   swSaveMsg('불러오는 중…');
-  try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',site).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
+  try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',site).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');if(site!==swSite())return;
     const D=data.data||{},P=D.plant||swPlantNow(),q=D.pref||{},p=swPref();
     p.dec=p.dec||{};/* v163: 불러와도 이 기기에서 고른 것은 지우지 않음 — 저장본엔 없고 여기만 있는 고른 것이 사라지던 문제(신아르카디). 같은 칸이면 이 기기 것 */Object.entries(q.dec||{}).forEach(([k,v])=>{if(!(k in p.dec))p.dec[k]=v});
     p.pair={...(p.pair||{}),...(q.pair||{})};p.set=p.set||{};p.set[P]={...(p.set[P]||{}),...(q.set||{})};if(q.dg&&Object.keys(q.dg).length){p.dg=p.dg||{};p.dg[P]={...(p.dg[P]||{}),...q.dg}}if(q.dgMemo){p.dgMemo=p.dgMemo||{};p.dgMemo[P]=q.dgMemo}if(q.setMemo){p.setMemo=p.setMemo||{};p.setMemo[P]=q.setMemo}if(q.dgHist){p.dgHist=p.dgHist||{};const HI=p.dgHist[P]=p.dgHist[P]||{};Object.entries(q.dgHist).forEach(([n,m])=>{HI[n]={...m,...(HI[n]||{})}})}if(q.dgYm){p.dgYm=p.dgYm||{};if(!p.dgYm[P]||q.dgYm>p.dgYm[P])p.dgYm[P]=q.dgYm}if(q.hol){p.hol=p.hol||{};p.hol[`${P}|${ym}`]=q.hol}if(q.fromStart!==undefined)p.fromStart=q.fromStart;if(q.pdf){p.pdf=p.pdf||{};p.pdf[`${P}|${ym}`]=q.pdf}{p.pdfFix=p.pdfFix||{};p.pdfOurs=p.pdfOurs||{};p.pdfKeep=p.pdfKeep||{};const has=k=>{const a=swpAltK(k);return[p.pdfFix,p.pdfOurs].some(o=>Object.keys(o).some(x=>swpAltK(x)===a))};Object.entries(q.pdfFix||{}).forEach(([k,v])=>{if(!has(k))p.pdfFix[k]=v});Object.entries(q.pdfOurs||{}).forEach(([k,v])=>{if(!has(k))p.pdfOurs[k]=v});Object.entries(q.pdfKeep||{}).forEach(([k,v])=>{if(!(k in p.pdfKeep))p.pdfKeep[k]=v})}if(q.pdfPair){p.pdfPair=p.pdfPair||{};p.pdfPair[P]={...(p.pdfPair[P]||{}),...q.pdfPair}}/* v170: 공제·명세서 — 사람별로 합침(이 기기 우선) */if(q.slip){p.slip=p.slip||{};const SK=`${P}|${ym}`,cur=p.slip[SK]||{};p.slip[SK]={...q.slip,...cur}}if(q.slipLab){p.slipLab=p.slipLab||{};p.slipLab[P]={...q.slipLab,...(p.slipLab[P]||{})}}swSavePref(p);
-    swG=D.g?pyUnpack(D.g):null;$('swNameG').textContent=swG?(D.nameG||`✓ 가치업 · ${swG.size}명`):'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
-    delete swBy[P];AUTO.own.add(site+'|'+ym);const when=`${swTime(data.saved_at)} 저장${data.saved_by?' · '+data.saved_by:''}`;
+    swGUse(P);swG=D.g?pyUnpack(D.g):null;swGOff[P]=!swG&&!!D.gDel;swAskYm=swG?'':ym;$('swNameG').textContent=swG?(D.nameG||`✓ 가치업 · ${swG.size}명`):PY_NAMEG0;
+    delete swBy[P];AUTO.own.add(site+'|'+ym);AUTO.at[site+'|'+ym]=data.saved_at;const when=`${swTime(data.saved_at)} 저장${data.saved_by?' · '+data.saved_by:''}`;
     if(D.file?.b64){swB=await swLoadBook(new File([swUnB64(D.file.b64)],D.file.name));swB.ym=ym;swB.label=`✓ ${D.file.name} (저장본)`;$('swNameB').textContent=swB.label;renderSwView()}
-    else{swB=null;await swGen(ym)}
+    else{swB=null;if(swG)await swGen(ym);else renderSwView()}
     if(swB&&swG)AUTO.sig[site+'|'+ym]=swSig();
     swSaveMsg(`✓ ${+ym.slice(5)}월 저장본을 불러왔습니다 (${when})`,'ok')}
   catch(e){swSaveMsg('불러오지 못함: '+(e.message||e),'bad')}}
@@ -5702,10 +5762,10 @@ function mbRender(kind,saved,cur){const box=$(kind==='py'?'pyMonths':'swMonths')
 document.addEventListener('click',async e=>{const b=e.target.closest('button[data-mbk]');if(!b)return;const kind=b.dataset.mbk;
   if(b.dataset.mby){MB[kind].y+=+b.dataset.mby;if(kind==='py')pySaveUi();else swSaveUi();return}
   const ym=b.dataset.ym;if(!ym)return;
-  if(kind==='py'){if(pyS&&pyYm()===ym){pyTab='sl';renderPayView();return}
+  /* v272: 이 달 저장본이 있는데 아직 안 불러온 화면(기기에 모아 둔 가치업으로 저절로 만든 것 등)이면, 같은 달이어도 저장본을 불러옴 */if(kind==='py'){if(pyS&&pyYm()===ym&&(AUTO.own.has(PY_SITE+'|'+ym)||!pySaved?.some(x=>x.ym===ym))){pyTab='sl';renderPayView();return}
     const sel=$('pySaved');sel.value=ym;const cur=pyS?PY_SITE+'|'+pyYm():'',clean=!pyS||AUTO.sig[cur]===pySig();await pyLoadMonth(clean);if(pyS&&pyYm()===ym){pyTab='sl';renderPayView()}return}
-  if(swB&&swB.ym===ym){if(!swB.dh)swTab='slip';renderSwView();return}
-  const sel=$('swSaved');sel.value=ym;const cur=swB?swSite()+'|'+swB.ym:'',clean=!swB||!swG||AUTO.sig[cur]===swSig();await swLoadMonth(clean);if(swB&&swB.ym===ym&&!swB.dh){swTab='slip';renderSwView()}});
+  if(swB&&swB.ym===ym&&(AUTO.own.has(swSite()+'|'+ym)||!swSaved?.some(x=>x.ym===ym))){if(!swB.dh)swTab='slip';renderSwView();return}
+  const sel=$('swSaved');sel.value=ym;const cur=swB?swSite()+'|'+swB.ym:'',clean=!swB||!swG||(swB.gen&&swG===swAutoG)||AUTO.sig[cur]===swSig();await swLoadMonth(clean);if(swB&&swB.ym===ym&&!swB.dh){swTab='slip';renderSwView()}});
 /* v189: 삼우 「도급비/청구내역서」 탭 — 그 달 엑셀의 청구내역서(생산직) 시트를 화면에 그대로. 시간 칸(근무일수·근무시간: 평일·연장·휴일·심야 등)은 파랑 */
 const xlColL=n=>{let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s};
 function swBillHtml(R){const W=R&&R._ws;if(!W)return'<p class="py-help">청구내역서를 아직 못 만들었습니다.</p>';const {WS,sst}=W,sn=Object.keys(WS).find(n=>/^청구내역.*생산직/.test(n));if(!sn)return'<p class="py-help bad">청구내역서(생산직) 시트를 못 찾았습니다.</p>';
@@ -5722,7 +5782,7 @@ function swBillHtml(R){const W=R&&R._ws;if(!W)return'<p class="py-help">청구�
    가치업 파일은 회사마다 따로 나옴(시트 이름 「세원 …」「삼우 N공장 …」「대한전선 …」). 어느 급여 화면에 넣든 넣은 파일을 모두 모아 두고,
    세원 화면은 세원 파일만, 삼우·대한전선 화면은 나머지 파일만 씀. 모아 둔 파일은 이 기기(IndexedDB)에 20일 동안 둠.
    가치업이 비어 있는 급여 화면에 들어가면 모아 둔 파일 중 그 화면 것을 자동으로 넣음. 이미 가치업이 들어 있는 화면(저장한 달 불러온 것 포함)은 건드리지 않음.
-   「가치업 다시 넣기」를 누르면 모아 둔 파일도 비움. */
+   v272: 「가치업 지우기」는 그 회사 화면에서만 모아 둔 파일을 안 쓰게 함(erp_gcu_off). */
 const GCU={files:null,from:'',at:0,ver:0,done:{},busy:false,loaded:null,tag:new WeakMap()},GCU_DAYS=20;
 function gcuDb(){return new Promise((ok,no)=>{try{const r=indexedDB.open('erp-gcu',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}})}
 async function gcuIdb(mode,val){try{const db=await gcuDb();return await new Promise((ok,no)=>{const tx=db.transaction('k',mode==='get'?'readonly':'readwrite'),st=tx.objectStore('k');const r=mode==='get'?st.get('last'):mode==='del'?st.delete('last'):st.put(val,'last');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}catch(e){console.warn('가치업 같이 쓰기 저장',e);return null}}
@@ -5740,10 +5800,10 @@ function gcuOther(all,used){const o=all.filter(f=>!used.includes(f));return o.le
 function gcuLabel(files,n){const d=new Date(GCU.at);return`✓ ${GCU.from} 화면에서 넣은 가치업 같이 씀 (${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}) · ${files.map(f=>f.name).join(', ')} · ${n}명`}
 /* 가치업이 비어 있는 화면이고 모아 둔 파일 중 이 화면 것이 있으면 넣기 시작하고 true (넣은 뒤 화면을 다시 그림) */
 function gcuAuto(who){if(GCU.busy)return false;if(!GCU.loaded){gcuLoad().then(()=>{if(GCU.files)(who==='py'?renderPayView:renderSwView)()});return false}
-  if(!GCU.files||GCU.done[who]===GCU.ver||Date.now()-GCU.at>GCU_DAYS*864e5)return false;
+  const pl=who==='sw'?swPlantNow():'',dk=who+pl;if(!GCU.files||GCU.done[dk]===GCU.ver||Date.now()-GCU.at>GCU_DAYS*864e5)return false;
   if(who==='sw'&&(swBusy||swGenBusy))return false;
-  GCU.done[who]=GCU.ver;GCU.busy=true;const fs=GCU.files.slice();
-  gcuPick(fs,who).then(mine=>{if(!mine.length){GCU.busy=false;(who==='py'?renderPayView:renderSwView)();return}return who==='py'?pyLoadG(mine,true):swLoadGUi(mine,true)}).catch(e=>console.warn(e)).finally(()=>{GCU.busy=false});return true}
+  GCU.done[dk]=GCU.ver;GCU.busy=true;const off=new Set(pl?gcuOffGet()[pl]||[]:[]),fs=GCU.files.filter(f=>!off.has(gcuSig(f)));
+  gcuPick(fs,who).then(mine=>{if(!mine.length){GCU.busy=false;(who==='py'?renderPayView:renderSwView)();return}return who==='py'?pyLoadG(mine,true):swLoadGUi(mine,true,pl)}).catch(e=>console.warn(e)).finally(()=>{GCU.busy=false});return true}
 // ===== v202: 직원 상세에 옷 사이즈(상의·하의·안전화) — 피복 관리 기본 사이즈(erp_uniform_sizes)와 같은 칸 =====
 let empSizeOrig=null;
 function empSizeShow(){show($('empSizeBox'),true)} // v207: 모든 회사
