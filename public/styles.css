@@ -2328,3 +2328,11 @@ body.site-locked .iv-nav{display:none!important}
 .dr-table td input:not([type]){width:100%;min-width:104px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px}.dr-table td:last-child input{min-width:170px}.dr-table input.need{background:#fef9c3;border-color:#eab308}.dr-table tr.off{opacity:.45}#drSum{color:#475569}
 .dr-sec{margin-top:10px;color:#b45309}.dr-del{margin-top:4px;padding:3px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:12px;cursor:pointer}.dr-diff{padding:4px 0;border-top:1px solid #e2e8f0}
 .dr-fix{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.dr-fix button{padding:5px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:13px;cursor:pointer}.emp-job-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}.emp-job-box .emp-job-grid label{min-width:0;display:block;white-space:nowrap}.emp-job-box .emp-job-grid input{display:block;width:100%;margin-top:6px}
+
+/* v271: 세원 가치업 지우기·다시 넣을 때 다른 날 고르기 */
+.pyg-del{display:flex;justify-content:flex-end;margin:-6px 0 12px}.pyg-del button{color:#b91c1c;border-color:#fca5a5}.pyg-del button:disabled{opacity:.4}
+.pyg-dlg{border:0;border-radius:14px;padding:20px;width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 20px 60px #0f172a55}.pyg-dlg::backdrop{background:#0f172a80}
+.pyg-dlg h3{margin:0 0 6px;font-size:18px}.pyg-dlg p{margin:0 0 12px;font-size:14px;color:#475569}.pyg-dlg p.bad{color:#b91c1c;margin:10px 0 0;font-weight:700}
+.pyg-h{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.pyg-h b{margin-right:auto}.pyg-l{max-height:44vh;overflow:auto;border:1px solid #e2e8f0;border-radius:8px}.pyg-l label{white-space:nowrap;cursor:pointer}
+.pyg-l td:nth-child(-n+2),.pyg-l th{white-space:nowrap}@media(max-width:480px){.pyg-dlg{padding:14px}.pyg-dlg h3{font-size:16px}.pyg-l td,.pyg-l th{padding:7px 5px}}
+.pyg-g{display:flex;gap:8px;margin-top:12px;padding:10px;border-radius:8px;background:#f8fafc;font-size:14px}.pyg-g small{display:block;color:#64748b;margin-top:2px}.pyg-b{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}

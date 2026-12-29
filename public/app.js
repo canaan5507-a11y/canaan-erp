@@ -3704,7 +3704,7 @@ const pyFmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
 function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i.toTimeString().slice(0,5):'-'}~${x.io.o?x.io.o.toTimeString().slice(0,5):'-'}`:'가치업 기록 없음';
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
 function renderPayView(){
-  if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);if(!pyG&&gcuAuto('py'))return;
+  if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);if(!pyG&&!pyDelBusy&&pyGOff!==pyYm()&&gcuAuto('py'))return;$('pyDelG').disabled=!pyG;$('pyDelG').textContent=pyS?`${+pyYm().slice(5)}월 가치업 지우기`:'가치업 지우기';
   pySaveUi();show($('pyBody'),!!pyS);if(!pyS)return;autoSaveLater('py');
   pyCompute();const p=pyPref(),R=pyRes;
   let tot=0,same=0,bad=0,open=0;R.rows.forEach(r=>r.g&&r.cells.forEach(x=>{if(!x)return;tot++;if(x.diff.length){bad++;if(!x.pick)open++}else same++}));
@@ -3766,7 +3766,60 @@ async function pyExport(kind){if(!window.ExcelJS)return alert('엑셀 기능을 
   else{renderPayView();const ws=wb.addWorksheet('교통비');ws.addRow(['이름','조기','정시','잔업','조·정·잔 금액','야간 만근 주','AB 교통비(야간 반)','AC 교통비(야간 반+조정잔)','일할한 주']);(pyRes.tr||[]).forEach(o=>ws.addRow([o.r.name,o.c.조,o.c.정,o.c.잔,o.money,o.nw,o.ab,o.ac,[...o.wk.filter(w=>w.part).map(w=>`${w.k} 주 ${w.why} 야간 ${w.n}일`),...o.wk.filter(w=>w.chk).map(w=>`${w.k} 주 유급 ${w.lv}일 확인`)].join(', ')]));ws.getRow(1).font={bold:true};ws.columns.forEach(c=>c.width=13)}
   const buf=await wb.xlsx.writeBuffer();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf]));a.download=`세원_${ym}_${kind==='list'?'다른 날 비교':'교통비'}.xlsx`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 async function pyLoadS(f){if(!f)return;pyMsg('세원 파일을 읽는 중…');try{pyS=pyParseS(await pyRows(f));pyS.file=f.name;$('pyNameS').textContent=`✓ ${f.name} · ${pyS.ppl.length}명`;pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
-async function pyLoadG(files,shared){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');try{if(!shared)gcuAdd(files,'세원','py');const all=files;files=await gcuPick(files,'py');if(!files.length)throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})에 세원 사람이 없습니다. 삼우·대한전선 화면에 들어가면 그 파일을 자동으로 씁니다.`);const m=pyG||new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),m);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');pyG=m;$('pyNameG').textContent=shared?gcuLabel(files,m.size):`✓ ${files.map(f=>f.name).join(', ')} · ${m.size}명`+gcuOther(all,files);pyMsg('')}catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
+async function pyLoadG(files,shared){files=[...(files||[])];if(!files.length)return;pyMsg('가치업 기록을 읽는 중…');
+  try{const all=files;files=await gcuPick(files,'py');if(!files.length){if(!shared)await gcuAdd(all,'세원','py');throw new Error(`넣은 가치업 파일(${all.map(f=>f.name).join(', ')})에 세원 사람이 없습니다. 삼우·대한전선 화면에 들어가면 그 파일을 자동으로 씁니다.`)}
+    const neu=new Map();let n=0;for(const f of files)n+=pyParseG(await pyRows(f),neu);if(!n)throw new Error('가치업 근무기록 모양이 아닙니다. (날짜·이름·출근·퇴근 칸이 있어야 합니다)');
+    // v271: 저절로 넣는 것(shared)은 화면이 비어 있을 때만. 읽는 사이에 저장된 달을 불러왔거나 지웠으면 그쪽을 그대로 둠
+    if(shared){if(pyG||pyGOff===pyYm()){pyMsg('');renderPayView();return}pyG=neu}
+    else{const had=!!pyG,c=had?pyGCompare(pyG,neu):null;let ch=null;
+      if(c&&(c.diff.length||c.gone.length)){pyMsg('');ch=await pyGAsk(c);if(!ch){const o=all.filter(f=>!files.includes(f));if(o.length)await gcuAdd(o,'세원','py');pyMsg('새로 고른 가치업은 넣지 않았습니다. 예전 것 그대로입니다.');renderPayView();return}}
+      pyG=had?pyGMerge(pyG,neu,c,ch):neu;pyGOff=null;pyGKeep=null;if(!had||ch?.drop)await gcuDropSewon();await gcuAdd(all,'세원','py')}
+    $('pyNameG').textContent=shared?gcuLabel(files,pyG.size):`✓ ${files.map(f=>f.name).join(', ')} · ${pyG.size}명`+gcuOther(all,files);pyMsg('')}
+  catch(e){pyMsg(e.message||String(e),true)}renderPayView()}
+/* v271: 가치업 지우기 · 다시 넣을 때 다른 날 고르기 (사용자 12-29 「지우는게 없어」「중간저장되서 자꾸 덮어씌워져」)
+   pyGOff = 가치업을 지운 달(그 달에는 모아 둔 파일을 저절로 다시 넣지 않음, 저장본에는 gDel). pyGKeep = 지우기 전 계산값(dgsum) — 새 가치업을 넣을 때까지 그대로 둠 */
+let pyGOff=null,pyGKeep=null;const PY_NAMEG0='눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
+const pyIoKey=x=>x?`${x.i?+x.i:''}~${x.o?+x.o:''}`:'';
+function pyGCompare(old,neu){const ds=[];neu.forEach(g=>Object.keys(g.days).forEach(d=>ds.push(d)));ds.sort();const a=ds[0],b=ds[ds.length-1],diff=[],gone=[];let add=0;
+  neu.forEach((g,nm)=>{const o=old.get(nm);Object.keys(g.days).forEach(d=>{if(!o||!(d in o.days))add++;else if(pyIoKey(o.days[d])!==pyIoKey(g.days[d]))diff.push({nm,d,o:o.days[d],n:g.days[d]})})});
+  old.forEach((g,nm)=>Object.keys(g.days).forEach(d=>{if(d>=a&&d<=b&&!(neu.get(nm)&&d in neu.get(nm).days))gone.push({nm,d,o:g.days[d]})}));
+  const by=(x,y)=>x.d.localeCompare(y.d)||x.nm.localeCompare(y.nm);return{diff:diff.sort(by),gone:gone.sort(by),add,a,b}}
+/* ch = {keep:Set(예전 것 그대로 둘 '이름|날짜'), drop:새 파일에 없는 예전 날 지우기}. 없으면 겹치는 날이 모두 같다는 뜻 */
+function pyGMerge(old,neu,c,ch){const m=new Map();m.raw=new Map();const keep=ch?.keep||new Set(),gone=new Set(ch?.drop?c.gone.map(x=>x.nm+'|'+x.d):[]);
+  const put=(src,ok)=>src.forEach((g,nm)=>{const ds=Object.keys(g.days).filter(d=>ok(nm,d));if(!ds.length)return;const t=m.get(nm)||{...g,days:{}},R=src.raw?.get(nm);if(g.hwa)t.hwa=true;m.set(nm,t);
+    ds.forEach(d=>{t.days[d]=g.days[d];const rw=R?.rows.get(d);if(rw){const q=m.raw.get(nm)||{H:R.H,sheet:R.sheet,rows:new Map()};q.rows.set(d,rw);m.raw.set(nm,q)}})});
+  put(old,(nm,d)=>!gone.has(nm+'|'+d)&&!(neu.get(nm)&&d in neu.get(nm).days&&!keep.has(nm+'|'+d)));put(neu,(nm,d)=>!keep.has(nm+'|'+d));return m}
+function pyGAsk(c){return new Promise(ok=>{const hm=t=>t?`${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`:'-',io=x=>`${hm(x.i)} ~ ${hm(x.o)}`,md=d=>`${+d.slice(5,7)}/${+d.slice(8)}`;
+  const el=document.createElement('dialog');el.className='pyg-dlg';const names=[...new Set(c.gone.map(x=>x.nm))];
+  el.innerHTML=`<h3>지금 있는 가치업과 다른 곳이 있습니다</h3><p>새 파일 ${md(c.a)} ~ ${md(c.b)}${c.add?` · 새로 더해지는 날 ${c.add}건`:''}. 고른 것만 바뀝니다.</p>
+  ${c.diff.length?`<div class="pyg-h"><b>출퇴근이 다른 날 ${c.diff.length}건</b><button type="button" class="ghost sm" data-all="n">모두 새 파일로</button><button type="button" class="ghost sm" data-all="o">모두 예전 그대로</button></div>
+  <div class="pyg-l"><table class="py-list"><thead><tr><th>날짜</th><th>이름</th><th>예전</th><th>새 파일</th></tr></thead><tbody>${c.diff.map((x,i)=>`<tr><td>${md(x.d)}</td><td>${esc(x.nm)}</td><td><label><input type="radio" name="pyg${i}" value="o"> ${io(x.o)}</label></td><td><label><input type="radio" name="pyg${i}" value="n"> ${io(x.n)}</label></td></tr>`).join('')}</tbody></table></div>`:''}
+  ${c.gone.length?`<label class="pyg-g"><input type="checkbox" id="pygDrop"> <span>새 파일에 없는 예전 기록 ${c.gone.length}건도 지우기<small>${esc(names.slice(0,6).join(', '))}${names.length>6?` 외 ${names.length-6}명`:''} · 체크하지 않으면 그대로 둡니다</small></span></label>`:''}
+  <p class="pyg-e bad" hidden></p><div class="pyg-b"><button type="button" class="ghost" data-x>취소 (안 넣기)</button><button type="button" class="primary" data-go>고른 대로 넣기</button></div>`;
+  let res=null;const done=v=>{res=v;el.close()};el.addEventListener('close',()=>{el.remove();ok(res)});
+  el.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.all)el.querySelectorAll(`input[type=radio][value=${t.dataset.all}]`).forEach(r=>r.checked=true);
+    else if('x' in t.dataset)done(null);
+    else if('go' in t.dataset){const keep=new Set();let left=0;c.diff.forEach((x,i)=>{const v=el.querySelector(`input[name=pyg${i}]:checked`)?.value;if(!v)left++;else if(v==='o')keep.add(x.nm+'|'+x.d)});
+      if(left){const m=el.querySelector('.pyg-e');m.hidden=false;m.textContent=`아직 안 고른 날이 ${left}건 있습니다.`;return}done({keep,drop:!!el.querySelector('#pygDrop')?.checked})}});
+  document.body.appendChild(el);el.showModal()})}
+/* 이 기기에 모아 둔 가치업 파일 중 세원 것만 뺌 (삼우·대한전선 등 다른 회사 파일은 그대로) */
+async function gcuDropSewon(){await gcuLoad();if(!GCU.files)return;const rest=[];for(const f of GCU.files)if(!(await gcuIsSewon(f)))rest.push(f);if(rest.length===GCU.files.length)return;
+  if(!rest.length){gcuClear();return}GCU.files=rest;/* ver는 그대로: 다른 회사 화면이 이미 넣은 파일을 다시 넣지 않게 */
+  const rec=[];for(const f of rest)rec.push({name:f.name,type:f.type,lm:f.lastModified,buf:await f.arrayBuffer()});await gcuIdb('put',{files:rec,from:GCU.from,at:GCU.at})}
+/* 가치업 지우기: 화면 + 이 기기에 모아 둔 세원 파일 + 그 달 중간저장본의 가치업(g)만. 세원 파일·고른 것·직접 고친 값·계산해 둔 급여(dgsum)·지난 급여(erp_pay_hist)는 안 건드림 */
+let pyDelBusy=false;
+async function pyDelG(){if(pyDelBusy)return;const ym=pyYm(),M=ym?+ym.slice(5)+'월 ':'',key=PY_SITE+'|'+ym;
+  if(ym&&(pySaved===null||pySavedErr)){pyMsg('저장 목록을 아직 못 불러왔습니다. 잠시 뒤 다시 눌러 주세요.',true);return}
+  const sv=!!ym&&pySaved.some(x=>x.ym===ym);if(!pyG&&!sv)return;
+  if(!confirm(`${M}가치업 자료를 지울까요?${sv?`\n중간저장된 ${M}가치업도 같이 지워집니다.`:''}\n\n세원 파일, 골라 둔 것, 직접 고친 급여 값, 다른 달, 다른 회사는 그대로 둡니다.\n지운 가치업은 되돌릴 수 없어 파일을 다시 넣어야 합니다.`))return;
+  pyDelBusy=true;clearTimeout(AUTO.t.py);
+  try{pyMsg('가치업을 지우는 중…');if(pySaving)await pySaving.catch(()=>{});clearTimeout(AUTO.t.py);let sum=null;
+    if(sv){const {data,error}=await sb.from('erp_pay_months').select('data').eq('site',PY_SITE).eq('ym',ym).maybeSingle();if(error)throw error;
+      if(data){const at=new Date().toISOString(),D=data.data||{};sum=D.dgsum||null;const u=await sb.from('erp_pay_months').update({data:{...D,g:null,nameG:'',gDel:true},saved_by:myAccount?.name||null,saved_at:at}).eq('site',PY_SITE).eq('ym',ym).select('ym');if(u.error)throw u.error;if(!u.data?.length)throw new Error('저장본을 고칠 권한이 없습니다');if(AUTO.own.has(key))AUTO.at[key]=at}}
+    if(!sum&&pyG&&pyS){pyCompute();sum=pyDgSum()}
+    pyG=null;pyGOff=ym;pyGKeep=sum?{ym,sum}:null;$('pyNameG').textContent=PY_NAMEG0;await gcuDropSewon();pySaved=null;pyMsg(`✓ ${M}가치업 자료를 지웠습니다. 새 파일을 ②에 넣어 주세요.`)}
+  catch(e){pyMsg('가치업을 지우지 못했습니다: '+(e.message||e),true)}finally{pyDelBusy=false}renderPayView()}
+$('pyDelG').onclick=pyDelG;
 $('pyFileS').onchange=e=>{pyLoadS(e.target.files[0]);e.target.value=''};
 $('pyFileG').onchange=e=>{pyLoadG(e.target.files);e.target.value=''};
 ['pyDropS','pyDropG'].forEach(id=>{const el=$(id);el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over')});el.addEventListener('dragleave',()=>el.classList.remove('over'));el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();el.classList.remove('over');id==='pyDropS'?pyLoadS(e.dataTransfer.files[0]):pyLoadG(e.dataTransfer.files)})});
@@ -4125,18 +4178,21 @@ async function pyExportS(kind){if(kind==='final')return pyDgExcel();if(!window.E
 const PY_SITE='세원';let pySaved=null,pySavedBusy=false,pySavedErr='';
 // v131: 자동 중간저장 — 고르거나 바꾸면 3초 뒤 저절로 저장(사용자 12-01 "자동저장되게"). 다른 사람·다른 기기가 저장해 둔 달은 덮어쓰지 않게,
 // 그 달 저장본이 이미 있으면 이 화면에서 불러오거나 [중간저장]을 한 번 누른 뒤부터만 자동저장
-const AUTO={own:new Set(),sig:{},t:{}};
+const AUTO={own:new Set(),sig:{},t:{},at:{}};let pySaving=null; // v271: at = 이 화면이 아는 저장 시각
 const autoHm=()=>{const d=new Date();return`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 function autoSaveLater(kind){clearTimeout(AUTO.t[kind]);AUTO.t[kind]=setTimeout(()=>autoSaveNow(kind).catch(e=>console.warn('자동저장',e)),3000)}
 async function autoSaveNow(kind){
-  if(kind==='py'){if(!pyS||pySavedErr||pySaved===null||currentTab!=='급여')return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();if(AUTO.sig[key]===sig)return;
+  if(kind==='py'){if(!pyS||pyDelBusy||pySavedErr||pySaved===null||currentTab!=='급여')return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();if(AUTO.sig[key]===sig)return;
     if(pySaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){pySaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
     return pySaveMonth(true)}
   if(!isSwTab()||!swB||!swG||swSavedErr||swSaved===null||swGenBusy||swBusy||swSavedSite!==swSite())return;const P=swB.plant||swPlantNow();if(P!==swPlantNow())return;
   const ym=swB.ym,key=swSite()+'|'+ym,sig=swSig();if(AUTO.sig[key]===sig)return;
   if(swSaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){swSaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
   return swSaveMonth(true)}
-function pySig(){const ym=pyYm();return JSON.stringify([ym,pyS?.file||'',pyS?.ppl?.length||0,pyG?.size||0,pyPrefOf(ym,pyS.from)])}
+// v271: 사람 수만 보던 것을 내용까지 봄 — 사람 수가 같은 고친 파일을 다시 넣으면 저장이 안 되고, 다음에 불러오면 예전 가치업으로 돌아가던 문제
+function pyHash(t){let h=5381;for(let i=0;i<t.length;i++)h=(h*33^t.charCodeAt(i))|0;return h}
+function pyGHash(){return pyG?pyHash([...pyG.values()].map(g=>g.name+(g.hwa?'!':'')+Object.keys(g.days).sort().map(d=>d+pyIoKey(g.days[d])).join()).sort().join('|')):0}
+function pySig(){const ym=pyYm();return JSON.stringify([ym,pyS?.file||'',pyHash(JSON.stringify((pyS?.ppl||[]).map(p=>[p.name,p.days]))),pyG?.size||0,pyGHash(),pyPrefOf(ym,pyS.from)])}
 function swSig(){const P=swB.plant||swPlantNow();return JSON.stringify([swB.ym,swB.gen?'':swB.file,swG?.size||0,swPrefOf(P,swB.ym)])}
 function pyPack(v){if(v instanceof Date)return{$d:v.toISOString()};if(v instanceof Map){const o={$m:[...v.entries()].map(([k,x])=>[k,pyPack(x)])};if(v.raw)o.raw=pyPack(v.raw);return o}
   if(Array.isArray(v))return v.map(pyPack);if(v&&typeof v==='object'){const o={};for(const k in v)o[k]=pyPack(v[k]);return o}return v===undefined?null:v}
@@ -4159,19 +4215,24 @@ function pyPrefOf(ym,from){const p=pyPref(),dec={};Object.entries(p.dec||{}).for
   return{dec,pair:p.pair||{},hol:p.hol||null,jung:p.jung||'',per:p.per||{},mon:(p.mon||{})[ym]||{}}}
 function pyNoAccount(g){if(!g?.raw)return; // 가치업 원본 줄에서 계좌 칸 비우기
   g.raw.forEach(rw=>{const idx=(rw.H||[]).map((h,i)=>/계좌/.test(String(h??''))?i:-1).filter(i=>i>=0);if(!idx.length)return;rw.rows.forEach(r=>idx.forEach(i=>{if(r)r[i]=null}))})}
-async function pySaveMonth(auto){if(!pyS)return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();
+async function pySaveMonth(auto){if(pyDelBusy)return;while(pySaving)await pySaving.catch(()=>{});if(pyDelBusy)return;const q=pySaveMonth0(auto);pySaving=q;try{return await q}finally{if(pySaving===q)pySaving=null}}
+async function pySaveMonth0(auto){if(!pyS)return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();
   if(!auto&&!AUTO.own.has(key)&&pySaved?.some(x=>x.ym===ym)&&!confirm(`${+ym.slice(5)}월은 이미 저장돼 있습니다. 지금 내용으로 덮어쓸까요?`))return;
+  // v271: 다른 컴퓨터·다른 창에서 그 사이 저장했으면 저절로 덮어쓰지 않음
+  if(AUTO.own.has(key)&&AUTO.at[key]){const {data:c}=await sb.from('erp_pay_months').select('saved_at,saved_by').eq('site',PY_SITE).eq('ym',ym).maybeSingle();
+    if(c&&+new Date(c.saved_at)!==+new Date(AUTO.at[key])){if(auto){AUTO.own.delete(key);pySaveMsg(`다른 화면에서 ${+ym.slice(5)}월을 저장했습니다${c.saved_by?` (${c.saved_by})`:''}. 덮어쓰지 않게 자동저장을 멈췄습니다. 불러오거나 [중간저장]을 눌러 주세요.`,'bad');return}
+      if(!confirm(`${+ym.slice(5)}월을 다른 화면에서 저장했습니다${c.saved_by?` (${c.saved_by})`:''}. 지금 내용으로 덮어쓸까요?`))return}}
   pyNoAccount(pyG);
-  const data={v:1,s:pyPack(pyS),g:pyG?pyPack(pyG):null,nameS:$('pyNameS').textContent,nameG:pyG?$('pyNameG').textContent:'',pref:pyPrefOf(ym,pyS.from),dgsum:pyDgSum()};
+  const data={v:1,s:pyPack(pyS),g:pyG?pyPack(pyG):null,nameS:$('pyNameS').textContent,nameG:pyG?$('pyNameG').textContent:'',pref:pyPrefOf(ym,pyS.from),dgsum:!pyG&&pyGKeep?.ym===ym?pyGKeep.sum:pyDgSum(),...(!pyG&&pyGOff===ym?{gDel:true}:{})},at=new Date().toISOString();
   pySaveMsg(auto?'자동 저장하는 중…':'저장하는 중…');$('pySave').disabled=true;
-  try{const {error}=await sb.from('erp_pay_months').upsert({site:PY_SITE,ym,data,saved_by:myAccount?.name||null,saved_at:new Date().toISOString()},{onConflict:'site,ym'});if(error)throw error;
-    AUTO.own.add(key);AUTO.sig[key]=sig;pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
+  try{const {error}=await sb.from('erp_pay_months').upsert({site:PY_SITE,ym,data,saved_by:myAccount?.name||null,saved_at:at},{onConflict:'site,ym'});if(error)throw error;
+    AUTO.own.add(key);AUTO.at[key]=at;AUTO.sig[key]=sig;pySaved=null;await pyListSaved();$('pySaved').value=ym;pySaveMsg(auto?`✓ 자동 저장됨 ${autoHm()}`:`✓ ${+ym.slice(5)}월 저장했습니다 · 이제 바꿀 때마다 자동 저장`,'ok')}
   catch(e){pySaveMsg('저장 못 함: '+(/erp_pay_months|relation|schema cache/i.test(e.message||'')?'중간저장 표가 아직 없습니다 (SQL 설치 필요)':(e.message||e)),'bad');$('pySave').disabled=false}}
 async function pyLoadMonth(skip){const ym=$('pySaved').value;if(!ym)return pySaveMsg('불러올 달을 고르세요','bad');
   if(pyS&&!skip&&!confirm(`지금 화면 내용 대신 ${+ym.slice(5)}월 저장본을 불러올까요? (저장 안 한 고친 것은 사라집니다)`))return;
   pySaveMsg('불러오는 중…');
   try{const {data,error}=await sb.from('erp_pay_months').select('data,saved_at,saved_by').eq('site',PY_SITE).eq('ym',ym).maybeSingle();if(error)throw error;if(!data)throw new Error('저장본이 없습니다');
-    const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;AUTO.own.add(PY_SITE+'|'+ym);
+    const D=data.data||{};pyS=pyUnpack(D.s);pyG=D.g?pyUnpack(D.g):null;pyGOff=!pyG&&D.gDel?ym:null;pyGKeep=pyGOff&&D.dgsum?{ym,sum:D.dgsum}:null;AUTO.own.add(PY_SITE+'|'+ym);AUTO.at[PY_SITE+'|'+ym]=data.saved_at;
     const p=pyPref(),q=D.pref||{};p.dec=p.dec||{};Object.keys(p.dec).forEach(k=>{if(k.startsWith(pyS.from+'|'))delete p.dec[k]});Object.assign(p.dec,q.dec||{});
     p.pair={...(p.pair||{}),...(q.pair||{})};if(q.hol)p.hol=q.hol;if(q.jung)p.jung=q.jung;p.per={...(p.per||{}),...(q.per||{})};p.mon=p.mon||{};p.mon[ym]=q.mon||{};pySavePref(p);
     $('pyNameS').textContent=D.nameS||`✓ ${pyS.file||'세원 파일'} · ${pyS.ppl.length}명`;$('pyNameG').textContent=pyG?(D.nameG||`✓ 가치업 · ${pyG.size}명`):'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
