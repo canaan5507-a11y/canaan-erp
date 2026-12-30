@@ -3706,7 +3706,13 @@ function pyTrRows(){
 const pyFmt=n=>(Math.round(n*100)/100).toLocaleString('ko-KR');
 function pyCellTip(x){const S=x.s,C=x.c;const io=x.io?`가치업 ${x.io.i?x.io.i.toTimeString().slice(0,5):'-'}~${x.io.o?x.io.o.toTimeString().slice(0,5):'-'}`:'가치업 기록 없음';
   const df=x.diff.map(f=>f==='교통비'?`교통비 세원 ${x.st.join('/')||'없음'} · 기록 ${C.tr.join('/')||'없음'}`:f==='기록'?'세원에만 있음':`${f} 세원 ${S[f]||0} · 기록 ${C[f]||0}`).join(' / ');return io+(df?' — '+df:'')}
-function renderPayView(){
+/* v275: 「기록대로·세원대로」를 누를 때마다 표를 새로 그려 표 안 스크롤이 맨 위로 튀었음(사용자 12-30)
+   → 같은 달·같은 탭을 다시 그릴 때만 보던 자리로 되돌림. 탭·달·공장이 바뀌면 전처럼 맨 위부터 */
+function keepScroll(id,keyOf,draw){const box=$(id),q=()=>[...box.querySelectorAll('.py-wrap,.sws-scroll')],y=window.scrollY,old=q().map(x=>[x.scrollTop,x.scrollLeft]),was=box.dataset.view;
+  draw();const key=String(keyOf());box.dataset.view=key;if(was!==key)return;
+  q().forEach((x,i)=>{if(old[i]){x.scrollTop=old[i][0];x.scrollLeft=old[i][1]}});if(window.scrollY!==y)window.scrollTo(0,y)}
+function renderPayView(){keepScroll('pyOut',()=>pyTab+'|'+(pyS?pyYm():''),payViewDraw)}
+function payViewDraw(){
   if(currentTab!=='급여')return;showErpView('payView');show($('addBtn'),false);if(!pyG&&!pyDelBusy&&pyGOff!==pyYm()&&gcuAuto('py'))return;$('pyDelG').disabled=!pyG;$('pyDelG').textContent=pyS?`${+pyYm().slice(5)}월 가치업 지우기`:'가치업 지우기';
   pySaveUi();show($('pyBody'),!!pyS);if(!pyS)return;autoSaveLater('py');
   pyCompute();const p=pyPref(),R=pyRes;
@@ -3865,6 +3871,11 @@ function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-
   const rec=full-miss,half=rec*2>=full,I=half?209-8*miss:8*rec; // v254: 반 이하로 다닌 달도 주휴(일요일)를 셈 — 11/1~6 = 48시간, 3/1~13 = 96시간 (25~26년 실제 도급비 반 이하 67명 중 66명 일치. 딱 반(13/26일)은 105시간)
   return{I,full,miss,work,lostD,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+rec+'일'}`:'만근 209'}}
 function pyPrevWage(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return pyRtHist[y]?.sum?.[nm]?.G||pyRtCache[y]?.[nm]?.G||null}
+/* v276: 도급비 부서명 = 세원 「N월 가나안」 파일에 적힌 부서명 그대로 (사용자 12-30). 파일은 사람마다 B열에 이름·사번·I0007·51·1031·「가공생산부」 순서 → 이름 아래에서 번호가 아닌 마지막 글자.
+   저장본에도 파일 원래 줄(sheet.rows)이 있어 다시 안 올려도 됨. 파일에 부서가 없는 사람만 직원정보 부서 */
+function pyDeptS(name){const p=pyS?.ppl?.find(x=>x.name===name),R=pyS?.sheet?.rows,i=p?.at?.근태;if(!R||i==null)return'';let v='';
+  for(let j=i+1;j<Math.min(i+9,R.length);j++){const w=R[j]||[];if(String(w[2]??'').trim()==='근태')break;const t=String(w[1]??'').replace(/\s+/g,' ').trim();if(t&&!/^[A-Za-z]?\d+$/.test(t))v=t}return v}
+const pyHwa=o=>/화성/.test((o.dept||'')+' '+(o.emp?.department||''))?1:0; // 화성은 맨 아래(v128) — 세원 파일이나 직원정보 어느 쪽이든
 function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P.mon||{})[ym]||{},tr=new Map(pyTrRows().map(o=>[o.r.name,o]));
   return pyRes.rows.map((r,i)=>{const emp=pyEmp(r.name),pp=per[r.name]||{},mm=mon[r.name]||{},t=tr.get(r.name);
     const h={N:0,O:0,P:0,Q:0,M:0};r.cells.forEach(x=>{const f=pyFinal(x);if(!f)return;h.N+=f.잔업||0;h.O+=f.특근||0;h.P+=f.특근잔업||0;h.Q+=f.심야||0;h.M-=f.시간공제||0});
@@ -3875,7 +3886,7 @@ function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P
     const T=G*I,V=-G*h.M,W=G*h.N*1.5,X=G*h.O*1.5,Y=G*h.P*2,Z=G*h.Q*0.5,AA=xr((I+(h.N+h.O)*1.5+h.P*2)*H,-1);
     const AF=xr(T+U+V+W+X+Y+Z+AA+AB+AC+AD+AE,-1),AJ=AF*DG_R.hp,AK=pp.noNP?0:AF*DG_R.np,AL=AF*DG_R.ia,AM=AF*DG_R.ei,AN=AJ*DG_R.lt,AO=xr(AJ+AK+AL+AM+AN,-1);
     const AQ=pp.noFee?0:xr(AF*DG_R.fee,-1),AR=AQ,AU=xr(AQ+AR,-1),AW=xr(AF+AO+AU,-1);
-    return{UG,UGsrc,jan,i,r,emp,pp,mm,bh,dept:pp.dept||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
+    return{UG,UGsrc,jan,i,r,emp,pp,mm,bh,dept:pp.dept||pyDeptS(r.name)||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
 function pyDgExtra(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};const end=pyS.to>pyS.from?new Date(+pyS.from.slice(0,4),+pyS.from.slice(5,7),0):null;
   return{daily:+x.daily||0,retire:(x.retire||[]).concat(pyRtAuto()),retireMan:x.retire||[],date:x.date||(end?pyYmd(end):pyS.to)}}
 function pyDgSave(fn){const P=pyPref(),ym=pyS.from.slice(0,7);P.per=P.per||{};P.mon=P.mon||{};P.mon[ym]=P.mon[ym]||{};fn(P,ym);pySavePref(P);renderPayView()}
@@ -3883,7 +3894,7 @@ const won=n=>Math.round(n).toLocaleString('ko-KR');
 function pyDgRender(){const rows=pyDgRows(),X=pyDgExtra(),M=+pyS.from.slice(5,7);
   const sum=k=>rows.reduce((a,o)=>a+(o[k]||0),0),dAF=X.daily,dAU=xr(dAF*DG_R.day,-1),dAW=xr(dAF+dAU,-1),tot=sum('AW')+dAW,ret=X.retire.reduce((a,x)=>a+(+x.amt||0),0),all=tot+ret;
   const noW=rows.filter(o=>o.noWage).length;
-  $('pyOut').innerHTML=`<p class="py-help">②에서 고른 근태와 ③ 교통비, ERP 직원 정보의 시급으로 계산합니다. <b>노란 칸</b>은 고칠 수 있고 이 기기에 저장됩니다(직책시급·국민연금 제외·관리비 제외는 다음 달에도 그대로). 기본시간: 만근 209, 반 넘게 다녔으면 빠진 날마다 8시간 빼고, 반 이하면 8시간 × 다닌 날.</p>
+  $('pyOut').innerHTML=`<p class="py-help">②에서 고른 근태와 ③ 교통비, ERP 직원 정보의 시급으로 계산합니다. 부서는 세원 파일에 적힌 부서명입니다(파일에 없으면 직원 정보 부서). <b>노란 칸</b>은 고칠 수 있고 이 기기에 저장됩니다(직책시급·국민연금 제외·관리비 제외는 다음 달에도 그대로). 기본시간: 만근 209, 반 넘게 다녔으면 빠진 날마다 8시간 빼고, 반 이하면 8시간 × 다닌 날.</p>
   ${noW?`<div class="ml-msg bad">시급이 없는 사람 ${noW}명 — ERP 직원 정보에 시급을 넣거나 아래 표의 시급 칸에 적어 주세요.</div>`:''}
   <div class="py-sum dg-sum"><div><span>직원 도급비</span><b>${won(sum('AW'))}</b></div><div><span>일용직</span><b>${won(dAW)}</b></div><div><span>퇴직금</span><b>${won(ret)}</b></div><div><span>도급비 합계</span><b>${won(all)}</b></div><div><span>부가세 10%</span><b>${won(all*0.1)}</b></div><div><span>총액</span><b class="ok">${won(all*1.1)}</b></div></div>
   <div class="py-bar"><label>일용직 직접비 <input type="number" class="dg-in" data-dgx="daily" value="${X.daily||''}" placeholder="0"></label><label>표지 날짜 <input type="date" class="dg-in" data-dgx="date" value="${esc(X.date)}"></label><button type="button" class="ghost sm" id="dgRetAdd">퇴직금 줄 더하기</button>${X.retire.filter(r=>r.auto).map(r=>`<span class="dg-ret">퇴직금 ${esc(r.name)} ${won(r.amt)}</span>`).join('')}${X.retireMan.map((x,k)=>`<span class="dg-ret"><input class="dg-in" data-dgr="${k}" data-f="name" value="${esc(x.name||'')}" placeholder="이름" size="5"><input type="number" class="dg-in" data-dgr="${k}" data-f="amt" value="${x.amt||''}" placeholder="퇴직금"><button type="button" class="ghost sm" data-dgrdel="${k}">✕</button></span>`).join('')}<button type="button" class="primary" id="dgDown">${M}월 도급비 엑셀 받기</button></div>
@@ -4057,7 +4068,7 @@ function pyDgMoreF(f,add){const i=f.indexOf('IF(ISNUMBER(MATCH('),j=f.lastIndexO
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
-  const pyHw=o=>/화성/.test(o.dept||'')?1:0,rows=pyDgRows().sort((a,b)=>pyHw(a)-pyHw(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
+  const rows=pyDgRows().sort((a,b)=>pyHwa(a)-pyHwa(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
   const more=await pyDgMoreSheets(zip,rows.length);
   // 시트 이름 → 파일
@@ -4875,7 +4886,8 @@ function swWarnHtml(w){const i=w.indexOf(': ');if(i<0)return`<div class="sw-wl">
   const nd=items.map(x=>x.match(/^(.+?)\s+(\d{1,2}\/\d{1,2}(?:\([^)]*\))?)$/));
   if(nd.every(Boolean)){const g=new Map();nd.forEach(m=>{if(!g.has(m[1]))g.set(m[1],[]);g.get(m[1]).push(m[2])});return`<div class="sw-wl"><b>${esc(head)}</b><ul class="sw-wu">${[...g].map(([n,ds])=>`<li><b>${esc(n)}</b> ${esc(ds.join(', '))}${ds.length>1?` <small>(${ds.length}일)</small>`:''}</li>`).join('')}</ul></div>`}
   return`<div class="sw-wl"><b>${esc(head)}</b><ul class="sw-wu">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`}
-let swCalTried=false,swpAutoK='';function renderSwView(){if(!isSwTab())return;let swMoved=false;showErpView('swView');{/* v166: 이미 올린 PDF도 한 번은 자동 넣기 확인 */const D=swB&&!swpBusy&&(swPref().pdf||{})[swB.plant+'|'+swB.ym],k=D?swB.plant+'|'+swB.ym+'|'+D.at+'|'+(swB.gen?1:0):'';if(k&&k!==swpAutoK){swpAutoK=k;setTimeout(()=>swpAutoAdd(),0)}}show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl));show($('swDg'),!swIsDh(pl));show($('swDgImpL'),!swIsDh(pl))}if(!swGenBusy)swMoved=swGUse(pl);$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":""/* v160: 삼우 설명 글은 뺌 (사용자 12-02) */;D.classList.toggle("hidden",!swIsDh(pl))}}/* v194: 대한전선은 비교할 근태 파일 없이 가치업 기록으로만 함 → ① 칸 숨김 (사용자 12-03) */{const dB=$("swDropB"),b=dB?.querySelector("b");if(b)b.textContent="① 이달의 삼우 근태파일 PDF";if(dB){dB.classList.toggle("hidden",swIsDh(pl));dB.parentElement.classList.toggle("one",swIsDh(pl))}const g=$("swDropG")?.querySelector("b");if(g&&g.firstChild&&g.firstChild.nodeType===3)g.firstChild.textContent=swIsDh(pl)?"가치업 근무기록 ":"② 가치업 근무기록 "}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}if(swMoved&&!swGenBusy&&!swB&&swG){swGen();return}{const b=$('swDelG');b.disabled=!swG||!swB||swGenBusy;b.textContent=(swB?`${+swB.ym.slice(5)}월 `:'')+(swIsDh(pl)?'대한전선 가치업 지우기 (출하반·포장반)':'가치업 지우기')}}if(!swG&&!swDelBusy&&!swGOff[swPlantNow()]&&gcuAuto('sw'))return;show($('swBody'),!!swB);if(!swB)return;
+let swCalTried=false,swpAutoK='';function renderSwView(){keepScroll('swOut',()=>swTab+'|'+(swB?swB.plant+'|'+swB.ym:''),swViewDraw)}
+function swViewDraw(){if(!isSwTab())return;let swMoved=false;showErpView('swView');{/* v166: 이미 올린 PDF도 한 번은 자동 넣기 확인 */const D=swB&&!swpBusy&&(swPref().pdf||{})[swB.plant+'|'+swB.ym],k=D?swB.plant+'|'+swB.ym+'|'+D.at+'|'+(swB.gen?1:0):'';if(k&&k!==swpAutoK){swpAutoK=k;setTimeout(()=>swpAutoAdd(),0)}}show($('addBtn'),false);setTimeout(swSaveUi,0);autoSaveLater('sw');if(!swCalTried&&!calendarEvents.length&&!calendarLoadError){swCalTried=true;loadCalendarEvents(true).then(()=>renderSwView());}{const pl=swPlantNow();{const tb=$('dhTeamBar');if(tb){tb.classList.toggle('hidden',!swIsDh(pl));tb.querySelectorAll('button[data-dht]').forEach(b=>b.classList.toggle('on',b.dataset.dht===pl))}show($('swX2'),swIsDh(pl));show($('swDg'),!swIsDh(pl));show($('swDgImpL'),!swIsDh(pl))}if(!swGenBusy)swMoved=swGUse(pl);$("swTitle")&&($("swTitle").textContent=swIsDh(pl)?`대한전선 근태내역서 만들기`:`삼우 ${pl}공장 근태표 만들기`);{const D=$("swDesc");if(D){D.dataset.sw=D.dataset.sw||D.textContent;D.textContent=swIsDh(pl)?"위에서 출하반·포장반을 고르세요. 가치업 근무기록은 한 번만 넣으면 두 반 모두 대한전선 근태내역서 기본 틀에 그 반 사람을 넣어 그 달 파일을 만듭니다. 평일 출근은 주+잔업 1, 토요일·공휴일 출근은 특근, 공휴일은 유급, 꽉 채운 주의 일요일은 주휴. 가나안요청 승인 조출·잔업·특근과 공유달력 연차·반차·결근도 넣습니다. 출퇴근이 안 찍힌 평일은 「기록 없는 날」에서 골라 주세요.":""/* v160: 삼우 설명 글은 뺌 (사용자 12-02) */;D.classList.toggle("hidden",!swIsDh(pl))}}/* v194: 대한전선은 비교할 근태 파일 없이 가치업 기록으로만 함 → ① 칸 숨김 (사용자 12-03) */{const dB=$("swDropB"),b=dB?.querySelector("b");if(b)b.textContent="① 이달의 삼우 근태파일 PDF";if(dB){dB.classList.toggle("hidden",swIsDh(pl));dB.parentElement.classList.toggle("one",swIsDh(pl))}const g=$("swDropG")?.querySelector("b");if(g&&g.firstChild&&g.firstChild.nodeType===3)g.firstChild.textContent=swIsDh(pl)?"가치업 근무기록 ":"② 가치업 근무기록 "}if(!swGenBusy&&(swB?swB.plant&&swB.plant!==pl:swBy[pl])){const ym0=swB?.ym;if(swB)swBy[swB.plant]=swB;swB=swBy[pl]||null;delete swBy[pl];$('swNameB').textContent=swB?.label||SW_NAMEB0;if(!swB&&swG){swGen(ym0);return}}if(swMoved&&!swGenBusy&&!swB&&swG){swGen();return}{const b=$('swDelG');b.disabled=!swG||!swB||swGenBusy;b.textContent=(swB?`${+swB.ym.slice(5)}월 `:'')+(swIsDh(pl)?'대한전선 가치업 지우기 (출하반·포장반)':'가치업 지우기')}}if(!swG&&!swDelBusy&&!swGOff[swPlantNow()]&&gcuAuto('sw'))return;show($('swBody'),!!swB);if(!swB)return;
   swRes=swCompute();if(!swB.dh&&((swPref().pdfRepick||{})[swB.plant+'|'+swB.ym]||[]).length)swpCompare(swRes);const R=swRes,W='일월화수목금토',p=swPref();
   $('swMonth').value=swB.ym;
   const filled=R.emps.reduce((a,t)=>a+Object.keys(t.days).length,0);
@@ -5060,7 +5072,7 @@ $('swLoadSaved').onclick=()=>swLoadMonth();
 // 화면에서 노란 칸을 고치면 그 달 설정(mon[ym][이름].sl)에 저장(중간저장에도 들어감). 4대보험·선지급·미사용 연차는 원래 파일처럼 손으로 넣음. 소득세는 비우면 지급합계×3.3%(10원 반올림).
 const SL_H=[11.25,16.5,16.5,16.5,17.25,14.25,14.25,16.5,17.25,14.25,17.25,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,17.25,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5];
 const slDown=v=>Math.trunc(v/10)*10; // ROUNDDOWN(x,-1)
-function pySlipRows(){const rows=pyDgRows(),hw=o=>/화성/.test(o.dept||'')?1:0;return rows.sort((a,b)=>hw(a)-hw(b)||(a.hire||'9999').localeCompare(b.hire||'9999'))}
+function pySlipRows(){const rows=pyDgRows();return rows.sort((a,b)=>pyHwa(a)-pyHwa(b)||(a.hire||'9999').localeCompare(b.hire||'9999'))}
 function pySlipCalc(o){const s=o.mm.sl||{},G=o.G,num=(k,d)=>s[k]!=null&&s[k]!==''?+s[k]:d,lab=(k,d)=>s[k]!=null&&s[k]!==''?s[k]:d;
   const hr=(k,d)=>num('h_'+k,d),am=(k,d)=>num('a_'+k,d);
   const P=[];const add=(k,l,h,rate)=>{const H=hr(k,h);P.push({k,l,h:H,a:am(k,rate==null?0:xr(H*G*rate))})};
@@ -6632,8 +6644,8 @@ function smUi(){if(!smIsTab())return;const f=t=>{const d=new Date(t);return isNa
   $('smSaved').innerHTML=`<option value="">${sm.saved?.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+(sm.saved||[]).map(x=>`<option value="${esc(x.ym)}"${x.ym===sm.ym?' selected':''}>${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(f(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
   $('smNameB').textContent=sm.M?`✓ ${sm.fname} · ${+sm.ym.slice(5)}월 · ${sm.M.people.length}명`:'근무내역(.xlsx)이나 도급비(.xls)를 넣으세요';$('smNameG').textContent=sm.g?`✓ ${sm.gname} · 석문 ${Object.keys(sm.g).length}명`:'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';
   show($('smBody'),!!sm.M);if(!sm.M)return;document.querySelectorAll('#smTabs [data-smtab]').forEach(b=>b.classList.toggle('on',b.dataset.smtab===smTab));
-  if(smTab==='slip'){if(!gbReady(SM_CO,sm.ym)){$('smOut').innerHTML='<p class="py-help">가불·기숙사 공제를 불러오는 중…</p>';const y=sm.ym;gbLoad(SM_CO,y).then(()=>{if(smIsTab()&&sm.ym===y)smUi()});return}$('smOut').innerHTML=smSlipTab();return}
-  $('smOut').innerHTML=smCmpTab()}
+  if(smTab==='slip'){if(!gbReady(SM_CO,sm.ym)){$('smOut').innerHTML='<p class="py-help">가불·기숙사 공제를 불러오는 중…</p>';const y=sm.ym;gbLoad(SM_CO,y).then(()=>{if(smIsTab()&&sm.ym===y)smUi()});return}keepScroll('smOut',()=>smTab+'|'+sm.ym,()=>{$('smOut').innerHTML=smSlipTab()});return}
+  keepScroll('smOut',()=>smTab+'|'+sm.ym,()=>{$('smOut').innerHTML=smCmpTab()})}
 function smPairHtml(){if(!sm.g)return'';const gs=Object.keys(sm.g),used=new Set();const L=sm.M.people.map(p=>{const g=smGOf(p);if(g)used.add(g);return{p,g}}),odd=L.filter(x=>!x.g||swNorm(x.g)!==swNorm(x.p.nm));if(!odd.length)return'';
   return`<div class="py-pair"><b>이름 맞추기</b> ${odd.map(({p,g})=>`<label>업체 ${esc(p.nm)} = 가치업 <select data-smpair="${esc(p.k)}"><option value="">없음</option>${gs.map(n=>`<option${n===g?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`).join('')}</div>`}
 function smCmpTab(){if(!sm.g)return'<div class="ml-msg">② 가치업 근무기록을 넣으면 업체 파일과 날마다 비교합니다.</div>';const R=smCompare(),ym=sm.ym,M=+ym.slice(5),W='일월화수목금토';
@@ -6910,7 +6922,7 @@ function cjUi(){if(!cjIsTab())return;const f=t=>{const d=new Date(t);return isNa
   $('cjSaved').innerHTML=`<option value="">${cj.saved?.length?'저장한 달 고르기':'저장한 달 없음'}</option>`+(cj.saved||[]).map(x=>`<option value="${esc(x.ym)}"${x.ym===cj.ym?' selected':''}>${esc(x.ym.slice(0,4))}년 ${+x.ym.slice(5)}월 · ${esc(f(x.saved_at))}${x.saved_by?' '+esc(x.saved_by):''}</option>`).join('');
   $('cjNameP').textContent=np?`✓ ${[...new Set(cj.pdf.map(x=>x.file))].join(', ')} · ${np}장`:'스캔 PDF (여러 개 가능)';$('cjNameG').textContent=cj.g?`✓ ${cj.gname} · 충주 ${Object.keys(cj.g).length}명`:'눌러서 고르거나 끌어다 놓기 (여러 개 가능)';$('cjNameT').textContent=cj.T?`✓ ${cj.fname} · ${+cj.T.ym.slice(5)}월 · ${cj.T.people.length}명`:'지난달 도급비 .xlsb';
   const out=$('cjOut');if(!cj.T){out.innerHTML=np||cj.g?'<div class="ml-msg">③ 지난달 도급비를 넣으면 사람·시급·서식을 그대로 이어받아 비교를 시작합니다.</div>':'';return}
-  const y=window.scrollY,sl=[...out.querySelectorAll('.sws-scroll')].map(x=>x.scrollLeft);out.innerHTML=cjHtml();out.querySelectorAll('.sws-scroll').forEach((x,i)=>x.scrollLeft=sl[i]||0);window.scrollTo(0,y)}
+  keepScroll('cjOut',()=>cj.ym+'|'+cjWho,()=>{out.innerHTML=cjHtml()})}
 function cjRecTxt(r){return r?`${smHm(r[0])||'?'}~${smHm(r[1])||'?'}`:''}
 function cjHtml(){const pages=cjPages(),ym=cj.ym,M=+ym.slice(5),A=cjPeople().map(p=>cjMonth(p,pages)),who=A.some(x=>x.p.k===cjWho)?cjWho:'',L=A.filter(x=>!who||x.p.k===who),todo=A.reduce((t,x)=>t+x.todo,0);
   const nameOpt=(L2,cur,none)=>`<option value="${none[0]}">${none[1]}</option>${L2.map(p=>`<option value="${esc(p.k)}"${cur===p.k?' selected':''}>${esc(p.nm)}</option>`).join('')}`;
