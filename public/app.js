@@ -5153,7 +5153,7 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
   SL_H.forEach((h,k)=>{ws.getRow(k+1).height=h});
   let logo=null;try{const b=await (await fetch('erp-sign-logo.png')).arrayBuffer();logo=wb.addImage({buffer:b,extension:'png'})}catch(e){}
   const F='맑은 고딕',fnt=(sz=10,b=false)=>({name:F,size:sz,bold:b}),M2='medium',T='thin',HR='hair';
-  const bd=(c,l,t,r,b)=>{const o={};if(l)o.left={style:l};if(t)o.top={style:t};if(r)o.right={style:r};if(b)o.bottom={style:b};c.border=o};
+  const bd=(c,l,t,r,b)=>{const o={};if(l)o.left={style:l};if(t)o.top={style:t};if(r)o.right={style:r};if(b)o.bottom={style:b};c.style={...c.style,border:o}}; // 합친 칸끼리 테두리를 같이 쓰면 왼쪽 테두리가 지워져서 칸마다 따로
   const mg=(a)=>ws.mergeCells(a);const MON='#,##0;[Red]-#,##0',HRS='#,##0.0;[Red]-#,##0.0';
   rows.forEach((o,i)=>{const c=pySlipCalc(o),C0=i*13,K=L=>xlCol(xlIdx(L)+C0),A=(L,n)=>K(L)+n,cell=(L,n)=>ws.getCell(A(L,n));
     for(let n=1;n<=34;n++)for(let k=0;k<13;k++){const cc=ws.getCell(n,C0+k+1);cc.font=fnt(n>=31?11:10);cc.alignment={horizontal:'center',vertical:'middle'}}
