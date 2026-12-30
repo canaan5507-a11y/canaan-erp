@@ -3734,8 +3734,9 @@ function payViewDraw(){
   <span class="py-hol">공휴일: ${holIn.length?holIn.map(d=>`<b>${+d.slice(5,7)}/${+d.slice(8)}</b>`).join(' '):'없음'} <button type="button" class="ghost sm" id="pyHolEdit">공휴일 고치기</button></span>`;
   const redD=pyS.days.map((d,i)=>({d,x:R.rows.map(r=>r.cells[i]).filter(x=>x&&x.red)})).filter(o=>o.x.length),WK='일월화수목금토';
   $('pyOpts').innerHTML+=redD.length?`<div class="py-trd"><b>빨간날 교통비</b><small>통근 운행한 날은 「교통비 없음」으로 고르세요. 고르면 그날 일한 모두에게 바로 적용됩니다.</small><div>${redD.map(({d,x})=>{const v=(p.trd||{})[d]||'',n=x.filter(y=>y.st.length).length;return`<label class="${PY_TRD[v]?'on':''}"><span>${+d.slice(5,7)}/${+d.slice(8)}(${WK[new Date(d+'T00:00:00').getDay()]}) · ${x.length}명</span><select data-pytrd="${d}">${[['','안 고름 (세원 파일대로)'],['없음','통근 운행 · 교통비 없음'],['조정','조기+정시 7,000원'],['조','조기만 5,000원'],['정','정시만 2,000원']].map(([k,t])=>`<option value="${k}"${k===v?' selected':''}>${t}</option>`).join('')}</select><small>세원 파일: ${n?`교통비 있음 ${n}명${n<x.length?` · 없음 ${x.length-n}명`:''}`:'모두 없음'}</small></label>`}).join('')}</div></div>`:'';
-  const noG=R.rows.filter(r=>!r.g);
-  $('pyPair').innerHTML=pyG&&(noG.length||R.extraG.length)?`<div class="py-pair"><b>이름이 안 맞는 사람</b> ${noG.map(r=>`<label>${esc(r.name)} → <select data-pypair="${esc(r.name)}"><option value="">(가치업에 없음)</option>${R.extraG.concat(pyG.get(p.pair?.[r.name])?[]:[]).map(g=>`<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('')}</select></label>`).join('')}${R.extraG.length?`<span class="py-extra">가치업에만: ${R.extraG.map(g=>esc(g.name)).join(', ')}</span>`:''}${p.pair&&Object.keys(p.pair).length?' <button type="button" class="ghost sm" id="pyPairReset">짝 풀기</button>':''}</div>`:'';
+  /* v279: 이름이 안 맞는 사람(당일 퇴사·청구할 수 없는 사람)을 「도급비에서 빼기」로 고름(사용자 12-30). 그 달 설정 mon[달][이름].out에 두어 중간저장에 같이 남고, 근태 자료는 그대로 */
+  const outS=pyOutSet(),noG=pyG?R.rows.filter(r=>!r.g||outS.has(r.name)):[];
+  $('pyPair').innerHTML=pyG&&(noG.length||R.extraG.length)?`<div class="py-pair"><b>이름이 안 맞는 사람</b> ${noG.map(r=>{const o=outS.has(r.name);return`<label class="${o?'out':''}">${esc(r.name)} → <select data-pypair="${esc(r.name)}"><option value="">${r.g?'도급비에 넣기':'(가치업에 없음)'}</option><option value="${PY_OUT}"${o?' selected':''}>도급비에서 빼기</option>${R.extraG.map(g=>`<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('')}</select></label>`}).join('')}${R.extraG.length?`<span class="py-extra">가치업에만: ${R.extraG.map(g=>esc(g.name)).join(', ')}</span>`:''}${p.pair&&Object.keys(p.pair).length?' <button type="button" class="ghost sm" id="pyPairReset">짝 풀기</button>':''}${noG.length?'<small>당일 퇴사처럼 청구하지 않는 사람은 「도급비에서 빼기」를 고르세요. 이번 달 도급비 화면과 엑셀에서만 빠지고, 근태 자료는 그대로 남습니다.</small>':''}</div>`:'';
   document.querySelectorAll('.py-tabs [data-pytab]').forEach(b=>b.classList.toggle('on',b.dataset.pytab===pyTab));
   const W='일월화수목금토';
   /* v274: 가치업을 지운 달의 저장본을 부르면 모든 탭이 비어 저장이 없어진 것처럼 보였음(사용자 12-30) → 저장본은 그대로라고 알리고, 가치업이 없어도 되는 ③④⑤·퇴직금은 세원 파일 값으로 보여 줌 */
@@ -3863,7 +3864,9 @@ $('payView').addEventListener('change',e=>{const t=e.target;const p=pyPref();
   if(t.id==='pyJung'){p.jung=t.value;pySavePref(p);renderPayView()}
   else if(t.dataset.pytrd){p.trd=p.trd||{};if(t.value)p.trd[t.dataset.pytrd]=t.value;else delete p.trd[t.dataset.pytrd];pySavePref(p);renderPayView()}
   else if(t.dataset.pynwd){p.nwd=p.nwd||{};p.nwd[t.dataset.pynwd]=+t.value;pySavePref(p);renderPayView()}
-  else if(t.dataset.pypair!==undefined){p.pair=p.pair||{};if(t.value)p.pair[t.dataset.pypair]=t.value;else delete p.pair[t.dataset.pypair];pySavePref(p);renderPayView()}});
+  else if(t.dataset.pypair!==undefined){const n=t.dataset.pypair,ym=pyYm(),out=t.value===PY_OUT;p.pair=p.pair||{};p.mon=p.mon||{};const M=p.mon[ym]=p.mon[ym]||{};
+    if(out)(M[n]=M[n]||{}).out=true;else{if(M[n])delete M[n].out;if(t.value)p.pair[n]=t.value;else if(!pyRes.rows.find(r=>r.name===n)?.g)delete p.pair[n]}
+    pySavePref(p);renderPayView()}});
 // v109: ④ 도급비(생산직) — 맞춘 근태(②에서 고른 결과)·교통비(③)·ERP 시급으로 「2026년 MM월 도급비(생산직)-(주)가나안산업」 엑셀 만들기
 // 수식은 9·10월 실제 파일과 같음(9월 청구서 시간으로 다시 계산하면 36명·합계 124,129,230원 일치). 사람별 설정(직책시급·국민연금 제외·관리비 제외·시급 고침)은 기기에 저장
 const DG_R={hp:0.03595,np:0.0475,ia:0.0112,ei:0.0115,lt:0.1314,fee:0.02625,day:0.05};
@@ -3898,15 +3901,20 @@ function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P
     const AF=xr(T+U+V+W+X+Y+Z+AA+AB+AC+AD+AE,-1),AJ=AF*DG_R.hp,AK=pp.noNP?0:AF*DG_R.np,AL=AF*DG_R.ia,AM=AF*DG_R.ei,AN=AJ*DG_R.lt,AO=xr(AJ+AK+AL+AM+AN,-1);
     const AQ=pp.noFee?0:xr(AF*DG_R.fee,-1),AR=AQ,AU=xr(AQ+AR,-1),AW=xr(AF+AO+AU,-1);
     return{UG,UGsrc,jan,i,r,emp,pp,mm,bh,dept:pp.dept||pyDeptS(r.name)||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
+// v279: 도급비에서 빼기로 고른 사람(그 달만). pyDgRows는 명세서·퇴직금·중간저장도 쓰므로 그대로 두고, ④ 화면과 도급비 엑셀만 pyDgBill을 씀
+const PY_OUT='__out';
+function pyOutSet(){const m=(pyPref().mon||{})[pyYm()]||{};return new Set((pyRes?.rows||[]).map(r=>r.name).filter(n=>m[n]?.out))}
+const pyDgBill=()=>pyDgRows().filter(o=>!o.mm.out);
 function pyDgExtra(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};const end=pyS.to>pyS.from?new Date(+pyS.from.slice(0,4),+pyS.from.slice(5,7),0):null;
-  return{daily:+x.daily||0,retire:(x.retire||[]).concat(pyRtAuto()),retireMan:x.retire||[],date:x.date||(end?pyYmd(end):pyS.to)}}
+  return{daily:+x.daily||0,retire:(x.retire||[]).concat(pyRtAuto().filter(r=>!pyOutSet().has(r.name))),retireMan:x.retire||[],date:x.date||(end?pyYmd(end):pyS.to)}}
 function pyDgSave(fn){const P=pyPref(),ym=pyS.from.slice(0,7);P.per=P.per||{};P.mon=P.mon||{};P.mon[ym]=P.mon[ym]||{};fn(P,ym);pySavePref(P);renderPayView()}
 const won=n=>Math.round(n).toLocaleString('ko-KR');
-function pyDgRender(){const rows=pyDgRows(),X=pyDgExtra(),M=+pyS.from.slice(5,7);
+function pyDgRender(){const rows=pyDgBill(),outs=[...pyOutSet()],X=pyDgExtra(),M=+pyS.from.slice(5,7),outRt=outs.length?pyRtAuto().filter(r=>outs.includes(r.name)):[];
   const sum=k=>rows.reduce((a,o)=>a+(o[k]||0),0),dAF=X.daily,dAU=xr(dAF*DG_R.day,-1),dAW=xr(dAF+dAU,-1),tot=sum('AW')+dAW,ret=X.retire.reduce((a,x)=>a+(+x.amt||0),0),all=tot+ret;
   const noW=rows.filter(o=>o.noWage).length;
   $('pyOut').innerHTML=`<p class="py-help">②에서 고른 근태와 ③ 교통비, ERP 직원 정보의 시급으로 계산합니다. 부서는 세원 파일에 적힌 부서명입니다(파일에 없으면 직원 정보 부서). <b>노란 칸</b>은 고칠 수 있고 이 기기에 저장됩니다(직책시급·국민연금 제외·관리비 제외는 다음 달에도 그대로). 기본시간: 만근 209, 반 넘게 다녔으면 빠진 날마다 8시간 빼고, 반 이하면 8시간 × 다닌 날.</p>
   ${noW?`<div class="ml-msg bad">시급이 없는 사람 ${noW}명 — ERP 직원 정보에 시급을 넣거나 아래 표의 시급 칸에 적어 주세요.</div>`:''}
+  ${outs.length?`<div class="ml-msg dg-out"><b>도급비에서 뺀 사람 ${outs.length}명</b> ${outs.map(n=>`<span>${esc(n)} <button type="button" class="ghost sm" data-dgback="${esc(n)}">다시 넣기</button></span>`).join('')}${outRt.length?`<b class="ng">퇴직금도 빠짐: ${outRt.map(r=>`${esc(r.name)} ${won(r.amt)}원`).join(', ')}</b>`:''}</div>`:''}
   <div class="py-sum dg-sum"><div><span>직원 도급비</span><b>${won(sum('AW'))}</b></div><div><span>일용직</span><b>${won(dAW)}</b></div><div><span>퇴직금</span><b>${won(ret)}</b></div><div><span>도급비 합계</span><b>${won(all)}</b></div><div><span>부가세 10%</span><b>${won(all*0.1)}</b></div><div><span>총액</span><b class="ok">${won(all*1.1)}</b></div></div>
   <div class="py-bar"><label>일용직 직접비 <input type="number" class="dg-in" data-dgx="daily" value="${X.daily||''}" placeholder="0"></label><label>표지 날짜 <input type="date" class="dg-in" data-dgx="date" value="${esc(X.date)}"></label><button type="button" class="ghost sm" id="dgRetAdd">퇴직금 줄 더하기</button>${X.retire.filter(r=>r.auto).map(r=>`<span class="dg-ret">퇴직금 ${esc(r.name)} ${won(r.amt)}</span>`).join('')}${X.retireMan.map((x,k)=>`<span class="dg-ret"><input class="dg-in" data-dgr="${k}" data-f="name" value="${esc(x.name||'')}" placeholder="이름" size="5"><input type="number" class="dg-in" data-dgr="${k}" data-f="amt" value="${x.amt||''}" placeholder="퇴직금"><button type="button" class="ghost sm" data-dgrdel="${k}">✕</button></span>`).join('')}<button type="button" class="primary" id="dgDown">${M}월 도급비 엑셀 받기</button></div>
   <div class="py-wrap"><table class="py-list dg-t"><thead><tr><th>이름</th><th>부서</th><th>시급</th><th>직책<br>시급</th><th>국민<br>제외</th><th>관리비<br>제외</th><th>기본<br>시간</th><th>지각<br>조퇴</th><th>연장</th><th>휴일</th><th>휴일<br>연장</th><th>심야</th><th>연차<br>미사용일</th><th>소급<br>시간</th><th>소급<br>더하기</th><th>기타<br>수당</th><th>기본급</th><th>연장·휴일·심야</th><th>직책</th><th>기능수당<br>AB</th><th>교통비<br>AC</th><th>직접비계</th><th>복리후생</th><th>관리비+이윤</th><th>도급비</th></tr></thead><tbody>${rows.map(o=>{const n=esc(o.r.name);return`<tr><td><b>${n}</b></td><td>${esc(o.dept)}</td>
@@ -3924,6 +3932,7 @@ $('payView').addEventListener('change',e=>{const t=e.target;if(!t.closest('.dg-t
 $('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.id==='dgRetAdd')pyDgSave((P,ym)=>{const x=P.mon[ym]._=P.mon[ym]._||{};(x.retire=x.retire||[]).push({name:'',amt:0})});
   else if(t.dataset.dgrdel!=null)pyDgSave((P,ym)=>{const x=P.mon[ym]._||{};(x.retire||[]).splice(+t.dataset.dgrdel,1)});
+  else if(t.dataset.dgback!=null)pyDgSave((P,ym)=>{const m=P.mon[ym][t.dataset.dgback];if(m)delete m.out});
   else if(t.id==='dgDown')pyDgExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
 // ----- 엑셀 -----
 // v111: 최종본 「YYYY년 MM월 도급비(생산직)」 = 실제 10월 파일에서 이름·숫자를 지운 틀(public/tpl/sewon-dogeupbi.xlsx)에 그달 값만 채움.
@@ -4079,7 +4088,7 @@ function pyDgMoreF(f,add){const i=f.indexOf('IF(ISNUMBER(MATCH('),j=f.lastIndexO
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
-  const rows=pyDgRows().sort((a,b)=>pyHwa(a)-pyHwa(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
+  const rows=pyDgBill().sort((a,b)=>pyHwa(a)-pyHwa(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
   const more=await pyDgMoreSheets(zip,rows.length);
   // 시트 이름 → 파일
@@ -5145,7 +5154,7 @@ function pySlipHtml(o,i,X){const c=pySlipCalc(o),n=esc(o.r.name),Y=+pyS.from.sli
   <tr style="height:${SL_H[32]}pt"><td colspan="13"></td></tr><tr style="height:${SL_H[33]}pt"><td colspan="13"></td></tr>
   </table><img class="sl-logo" src="erp-sign-logo.png" alt=""></div>`}
 function pySlipRender(){{const ym=pyYm();if(ym&&!gbReady('세원',ym)){$('pyOut').innerHTML='<p class="py-help">가불을 불러오는 중…</p>';gbLoad('세원',ym).then(()=>{if(currentTab==='급여'&&pyTab==='sl'&&pyYm()===ym)pySlipRender()});return}}const rows=pySlipRows(),X=pySlipX(),M=+pyS.from.slice(5,7);
-  $('pyOut').innerHTML=`<p class="py-help">「세원 ${M}월 급여명세서」 명세표 모양 그대로, 한 사람이 A4 가로 한 장입니다. 값은 ④ 도급비에서 가져오고, <b>칸을 눌러 바로 고칠 수 있습니다</b>(고친 칸은 파란 글씨, 지우면 원래 값). 4대보험·미사용 연차는 손으로 넣고, 선지급은 왼쪽 급여 메뉴 「가불」에 넣은 합계가 들어갑니다(칸에서 고치면 그 값). 소득세는 비워 두면 지급합계 × 3.3%입니다.</p>
+  $('pyOut').innerHTML=`<p class="py-help">「세원 ${M}월 급여명세서」 명세표 모양 그대로, 한 사람이 A4 가로 한 장입니다. 값은 ④ 도급비에서 가져오고, <b>칸을 눌러 바로 고칠 수 있습니다</b>(고친 칸은 파란 글씨, 지우면 원래 값). 4대보험·미사용 연차는 손으로 넣고, 선지급은 왼쪽 급여 메뉴 「가불」에 넣은 합계가 들어갑니다(칸에서 고치면 그 값). 소득세는 비워 두면 지급합계 × 3.3%입니다.${pyOutSet().size?` <b>도급비에서 뺀 사람(${[...pyOutSet()].map(esc).join(', ')})도 명세서에는 나옵니다.</b>`:''}</p>
   <div class="py-bar"><label>급여지급일 <input type="date" class="dg-in" id="slPayDate" value="${esc(X.payDate||'')}"></label><label>사람 <select id="slWho"><option value="">전체 ${rows.length}명</option>${rows.map((o,i)=>`<option value="${i}"${String(i)===pySlipWho?' selected':''}>${esc(o.r.name)}</option>`).join('')}</select></label><button type="button" class="ghost sm" id="slPrint">인쇄</button><button type="button" class="primary sm" id="slXlsx">명세서 엑셀 받기</button></div>
   <div class="sl-wrap" id="slWrap">${rows.map((o,i)=>pySlipWho===''||String(i)===pySlipWho?pySlipHtml(o,i,X):'').join('')}</div>`;
   document.querySelectorAll('#slWrap .sl-in').forEach(el=>{const nm=el.dataset.sln,k=el.dataset.k,o=rows.find(r=>r.r.name===nm),s=o?.mm.sl||{};if(s[k]!=null&&s[k]!=='')el.classList.add('ed')})}
