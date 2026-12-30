@@ -3722,7 +3722,9 @@ function renderPayView(){
   $('pyPair').innerHTML=pyG&&(noG.length||R.extraG.length)?`<div class="py-pair"><b>이름이 안 맞는 사람</b> ${noG.map(r=>`<label>${esc(r.name)} → <select data-pypair="${esc(r.name)}"><option value="">(가치업에 없음)</option>${R.extraG.concat(pyG.get(p.pair?.[r.name])?[]:[]).map(g=>`<option value="${esc(g.name)}">${esc(g.name)}</option>`).join('')}</select></label>`).join('')}${R.extraG.length?`<span class="py-extra">가치업에만: ${R.extraG.map(g=>esc(g.name)).join(', ')}</span>`:''}${p.pair&&Object.keys(p.pair).length?' <button type="button" class="ghost sm" id="pyPairReset">짝 풀기</button>':''}</div>`:'';
   document.querySelectorAll('.py-tabs [data-pytab]').forEach(b=>b.classList.toggle('on',b.dataset.pytab===pyTab));
   const W='일월화수목금토';
-  if(!pyG){$('pyOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 날짜별로 근태를 비교합니다.</div>';return}
+  /* v274: 가치업을 지운 달의 저장본을 부르면 모든 탭이 비어 저장이 없어진 것처럼 보였음(사용자 12-30) → 저장본은 그대로라고 알리고, 가치업이 없어도 되는 ③④⑤·퇴직금은 세원 파일 값으로 보여 줌 */
+  if(!pyG){const M=+pyYm().slice(5),off=pyGOff===pyYm();$('pyPair').innerHTML=`<div class="ml-msg py-nog"><b>${off?`${M}월 저장본은 그대로 있고, 가치업만 지워진 상태입니다.`:'가치업 근무기록이 아직 없습니다.'}</b> ③ 교통비·④ 도급비·⑤ 명세서는 세원 파일(${R.rows.length}명) 값으로 보여 줍니다. ②에 가치업 파일을 넣으면 근태 비교가 나오고, 화성 근무처럼 가치업에만 있는 내용도 반영됩니다.</div>`;
+    if(pyTab==='grid'||pyTab==='list'){$('pyOut').innerHTML='<div class="ml-msg">② 가치업 근무기록을 넣으면 날짜별로 근태를 비교합니다.</div>';return}}
   if(pyTab==='grid'){
     const head=pyS.days.map(d=>{const w=new Date(d+'T00:00:00').getDay(),h=R.hol.has(d);return`<th class="${w===0||h?'sun':w===6?'sat':''}">${+d.slice(8)}<small>${W[w]}</small></th>`}).join('');
     $('pyOut').innerHTML=`<p class="py-help">칸 = 가치업 출퇴근으로 계산한 코드 (주1 = 주간 잔업 1, 야1 = 야간 잔업 1, 특7 = 토 특근 7, 휴8 = 일·공휴일 특근 8, 조·정·잔 = 교통비). <span class="py-k ng">빨강</span> 세원 파일과 다름 · <span class="py-k pk">초록</span> 골랐음 · 칸을 누르면 고를 수 있습니다.</p>
@@ -3903,7 +3905,7 @@ $('payView').addEventListener('click',e=>{const t=e.target.closest('button');if(
   else if(t.id==='dgDown')pyDgExcel().catch(er=>alert('엑셀을 만들지 못했습니다: '+(er.message||er)))});
 // ----- 엑셀 -----
 // v111: 최종본 「YYYY년 MM월 도급비(생산직)」 = 실제 10월 파일에서 이름·숫자를 지운 틀(public/tpl/sewon-dogeupbi.xlsx)에 그달 값만 채움.
-// 서식·수식·글상자·숨김 칸은 틀 그대로. 수식 값은 미리 계산해 넣고(v112), 엑셀이 열 때도 다시 계산(fullCalcOnLoad). 근태표 4장 × 10명 = 40명, 청구내역서 60줄까지.
+// 서식·수식·글상자·숨김 칸은 틀 그대로. 수식 값은 미리 계산해 넣고(v112), 엑셀이 열 때도 다시 계산(fullCalcOnLoad). 근태표 4장 × 10명 = 40명, 41명부터는 v274 pyDgMoreSheets가 근태표4·5를 더함(청구내역서 60줄까지).
 let pyZipP=null;
 function pyZipLib(){if(window.JSZip)return Promise.resolve();if(!pyZipP)pyZipP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';s.onload=ok;s.onerror=()=>{pyZipP=null;no(new Error('엑셀 만들기 기능을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'))};document.head.appendChild(s)});return pyZipP}
 const xlCol=n=>{let s='';n++;while(n){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=(n-m-1)/26}return s};
@@ -4035,12 +4037,29 @@ function pyXlCalc(sheets,sst){const C=new PyCalc(sheets,sst);let n=0;
     else{c.setAttribute('t','str');ve.textContent=String(v)}n++}});
   return{n,err:C.err,errs:C.errs||[]}}
 function pySst(xml){if(!xml)return[];const d=new DOMParser().parseFromString(xml,'application/xml');return[...d.getElementsByTagNameNS(d.documentElement.namespaceURI,'si')].map(si=>[...si.getElementsByTagNameNS(d.documentElement.namespaceURI,'t')].filter(t=>t.parentNode===si||t.parentNode.parentNode===si&&t.parentNode.localName==='r').map(t=>t.textContent).join(''))}
+/* v274: 41명이 넘는 달(26년 12월 47명)은 근태표4(41~50번)·근태표5(51~60번)를 더함 — 25년 1·8월 실제 도급비 파일도 근태표3 바로 뒤에 같은 모양으로 있음.
+   틀의 근태표3을 그대로 복사하고, 청구내역서 지각·연장·휴일·심야 수식이 새 장에서도 사람을 찾게 이어 붙임(전에는 41번째부터 그 시간·금액이 빠졌음). 40명까지는 틀 그대로 */
+async function pyDgMoreSheets(zip,n){const add=[];for(let k=4;k*10<n;k++)add.push('근태표'+k);if(!add.length)return add;
+  const rd=f=>zip.file(f).async('string');let wb=await rd('xl/workbook.xml'),rl=await rd('xl/_rels/workbook.xml.rels'),ct=await rd('[Content_Types].xml');
+  const tag=wb.match(/<sheet [^>]*name="근태표3"[^>]*>/)[0],src='xl/'+rl.match(new RegExp(`Id="${tag.match(/r:id="([^"]+)"/)[1]}"[^>]*Target="([^"]+)"`))[1],srcR=src.replace('worksheets/','worksheets/_rels/')+'.rels';
+  const xml=await rd(src),xr0=await rd(srcR),dr=xr0.match(/drawings\/(drawing\d+\.xml)/)[1],dx=await rd('xl/drawings/'+dr);let tags='';
+  add.forEach((nm,i)=>{const f=`sheet9${i}.xml`,d=`drawing9${i}.xml`,id=`rId90${i}`;
+    zip.file('xl/worksheets/'+f,xml);zip.file(`xl/worksheets/_rels/${f}.rels`,xr0.split(dr).join(d));zip.file('xl/drawings/'+d,dx);
+    tags+=`<sheet name="${nm}" sheetId="${90+i}" state="visible" r:id="${id}"/>`;
+    rl=rl.replace('</Relationships>',`<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/${f}"/></Relationships>`);
+    ct=ct.replace('</Types>',`<Override PartName="/xl/worksheets/${f}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/${d}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`)});
+  const at=(wb.slice(0,wb.indexOf(tag)).match(/<sheet /g)||[]).length; // 근태표3 뒤 시트들은 번호가 밀리므로 인쇄 영역 번호도 같이 밂
+  wb=wb.replace(/localSheetId="(\d+)"/g,(m,i)=>+i>at?`localSheetId="${+i+add.length}"`:m).replace(tag,()=>tag+tags);
+  zip.file('xl/workbook.xml',wb);zip.file('xl/_rels/workbook.xml.rels',rl);zip.file('[Content_Types].xml',ct);return add}
+function pyDgMoreF(f,add){const i=f.indexOf('IF(ISNUMBER(MATCH('),j=f.lastIndexOf('IF(ISNUMBER(MATCH(');if(i<0||!f.slice(j).includes('근태표3!'))return null;
+  const m=f.slice(j).match(/^([\s\S]*),""(\)+)$/);if(!m)return null; // 마지막 갈래(근태표3에도 없으면 "") 자리에 새 장을 이어 붙임
+  return f.slice(0,j)+m[1]+','+add.map(n=>m[1].split('근태표3!').join(n+'!')+',').join('')+'""'+')'.repeat(add.length)+m[2]}
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
   const pyHw=o=>/화성/.test(o.dept||'')?1:0,rows=pyDgRows().sort((a,b)=>pyHw(a)-pyHw(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
-  if(rows.length>40)alert(`근태표는 40명까지만 들어갑니다. ${rows.length-40}명은 근태표에 빠지니 확인해 주세요.`);
+  const more=await pyDgMoreSheets(zip,rows.length);
   // 시트 이름 → 파일
   const wbx=await zip.file('xl/workbook.xml').async('string'),rel=await zip.file('xl/_rels/workbook.xml.rels').async('string');
   const rid={};rel.replace(/<Relationship [^>]*Id="([^"]+)"[^>]*Target="([^"]+)"/g,(_,i,t)=>{rid[i]=t.replace(/^\/?xl\//,'')});
@@ -4067,8 +4086,8 @@ async function pyDgExcel(){await pyZipLib();
   const ymdOf=d=>`${Y}-${MM}-${String(d).padStart(2,'0')}`,kindOf=d=>{const ymd=ymdOf(d),w=new Date(Y,M-1,d).getDay();return w===6?'토':w===0||hol.has(ymd)?'휴':'평'};
   // 틀(2026년 10월)의 칸 종류: 10/1 목, 토=3·10·17·24·31, 일=4·11·18·25, 공휴일 5·9 → 같은 줄의 평일 M(6일)·토 Q(10일)·일 R(11일) 칸 서식을 빌려 씀
   const tKind=d=>[3,10,17,24,31].includes(d)?'토':[4,11,18,25,5,9].includes(d)?'휴':'평',refC={평:'M',토:'Q',휴:'R'};
-  const sheets=['근태표','근태표1','근태표2','근태표3'];
-  for(let si=0;si<4;si++){const x=await open(sheets[si]);
+  const sheets=['근태표','근태표1','근태표2','근태표3',...more];
+  for(let si=0;si<sheets.length;si++){const x=await open(sheets[si]);
     for(let r=4;r<=86;r++){const ref={평:x.s(refC.평+r),토:x.s(refC.토+r),휴:x.s(refC.휴+r)};for(let d=1;d<=31;d++){const col=xlCol(6+d),k=d<=last?kindOf(d):'평';if(k!==tKind(d)&&ref[k]!=null)x.cell(col+r).setAttribute('s',ref[k])}}
     for(let d=1;d<=last;d++)if(kindOf(d)==='토'){const col=xlCol(6+d);for(let r=4;r<=86;r++){const s0=x.s(col+r);if(s0==null)continue;const s1=toSat(s0);if(s1!==s0)x.cell(col+r).setAttribute('s',s1)}} // v142: 토요일 색 D9E1F2
     for(let d=1;d<=31;d++){const col=xlCol(6+d);if(d<=last){x.set(col+'5',d);x.set(col+'6',W[new Date(Y,M-1,d).getDay()])}else{x.set(col+'5','');x.set(col+'6','')}}
@@ -4085,6 +4104,7 @@ async function pyDgExcel(){await pyZipLib();
     save(sheets[si],x)}
   // 청구내역서(생산직): 8~67줄 = 사람, 69 일용직, 70 소계, 75~80 퇴직금, 81 소계
   const q=await open('청구내역서(생산직)'),mark=q.s('AS1'),yy=v=>v?v.slice(2,10).replace(/-/g,'.'):'';
+  if(more.length)for(let i=0;i<60;i++)['M','N','O','P','Q'].forEach(c=>{const fe=[...q.cell(c+(8+i)).children].find(k=>k.localName==='f');if(!fe)return; /* 틀에 수식 없이 값만 넣는 칸(M15 등)은 그대로 */const nf=pyDgMoreF(fe.textContent,more);if(!nf)throw new Error('청구내역서 수식을 근태표4에 잇지 못했습니다 ('+c+(8+i)+')');fe.textContent=nf});
   for(let i=0;i<60;i++){const R=8+i,o=rows[i];
     if(!o){for(let c=0;c<=49;c++)q.clear(xlCol(c)+R);q.hide(R);continue}
     q.set('A'+R,i+1);q.set('B'+R,o.dept);q.set('C'+R,o.r.name);q.set('D'+R,o.gubun||o.emp?.gender||'');q.set('E'+R,yy(o.hire));q.set('F'+R,yy(o.term));
@@ -4190,7 +4210,7 @@ const autoHm=()=>{const d=new Date();return`${String(d.getHours()).padStart(2,'0
 function autoSaveLater(kind){clearTimeout(AUTO.t[kind]);AUTO.t[kind]=setTimeout(()=>autoSaveNow(kind).catch(e=>console.warn('자동저장',e)),3000)}
 async function autoSaveNow(kind){
   if(kind==='py'){if(!pyS||pyDelBusy||pySavedErr||pySaved===null||currentTab!=='급여')return;const ym=pyYm(),key=PY_SITE+'|'+ym,sig=pySig();if(AUTO.sig[key]===sig)return;
-    if(pySaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){pySaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`);return}
+    if(pySaved.some(x=>x.ym===ym)&&!AUTO.own.has(key)){pySaveMsg(`${+ym.slice(5)}월 저장본이 이미 있어 자동저장은 쉬고 있습니다. 저장본을 불러오거나 [중간저장]을 한 번 누르면 그다음부터 자동저장됩니다.`,'bad');return}
     return pySaveMonth(true)}
   if(!isSwTab()||!swB||!swG||swDelBusy||swGP!==swPlantNow()||swSavedErr||swSaved===null||swGenBusy||swBusy||swSavedSite!==swSite())return;const P=swB.plant||swPlantNow();if(P!==swPlantNow())return;
   const ym=swB.ym,key=swSite()+'|'+ym,sig=swSig();if(AUTO.sig[key]===sig)return;
@@ -6431,7 +6451,7 @@ async function bkdShow(){const el=$('bkDirInfo');if(!el)return;if(!bkdOk()){el.i
   const h=await bkdGet(),l=bkdLast();show($('bkDirSave'),!!h);$('bkDirPick').textContent=h?'백업 폴더 바꾸기':'백업 폴더 지정';
   if(!h){el.innerHTML='아직 폴더를 지정하지 않았어요. 「백업 폴더 지정」을 눌러 이 컴퓨터의 폴더를 고르세요.';return}
   let perm='granted';try{perm=await h.queryPermission({mode:'readwrite'})}catch(e){}
-  el.innerHTML=`<b>PC 백업 폴더</b> 📁 ${esc(h.name)}${perm!=='granted'?' <em class="bk-bad">· 저장 허락 필요 (「지금 PC에 저장」을 눌러 「허용」)</em>':''}<br>`+(l?`<b>마지막 PC 저장</b> ${esc(bkF(l.at))} · 표 ${l.tables}개 ${Number(l.rows).toLocaleString()}줄 · 사진·서류 새로·바뀐 ${l.nNew}개${l.nBad?` · <span class="bk-bad">못 받음 ${l.nBad}개</span>`:''}`:'아직 PC에 저장한 적 없음')+'<br><small>이 컴퓨터에서 ERP가 열려 있으면 매일 10시 40분(그 뒤 처음 열 때)에 이 폴더에 덮어써요.</small>'}
+  el.innerHTML=`<b>PC 백업 폴더</b> 📁 ${esc(h.name)}${perm!=='granted'?' <em class="bk-bad">· 저장 허락 필요 (「지금 PC에 저장」을 눌러 「허용」)</em>':''}<br>`+(l?`<b>마지막 PC 저장</b> ${esc(bkF(l.at))} · 표 ${l.tables}개 ${Number(l.rows).toLocaleString()}줄 · 사진·서류 새로·바뀐 ${l.nNew}개${l.nBad?` · <span class="bk-bad">못 받음 ${l.nBad}개</span>`:''}`:'아직 PC에 저장한 적 없음')+'<br><small>이 컴퓨터에서 ERP가 열려 있으면 매일 10시 40분 뒤, ERP를 3분 동안 안 쓸 때 이 폴더에 덮어써요.</small>'}
 async function bkdPick(){if(!bkdOk())return alert('이 브라우저는 폴더 저장이 안 돼요. PC의 크롬이나 엣지에서 열어 주세요.');
   let h;try{h=await window.showDirectoryPicker({id:'erp-backup',mode:'readwrite',startIn:'desktop'})}catch(e){if(e&&e.name==='AbortError')return;return alert('폴더를 못 골랐어요: '+e.message)}
   try{await bkdPut(h)}catch(e){return alert('폴더를 기억하지 못했어요: '+e.message)}
@@ -6440,15 +6460,18 @@ async function bkdSaveNow(){const h=await bkdGet();if(!h)return bkdPick();const 
   try{let p=await h.queryPermission({mode:'readwrite'});if(p!=='granted')p=await h.requestPermission({mode:'readwrite'});if(p!=='granted')throw new Error('폴더 저장을 허락하지 않았어요');
     const l=await bkdSave(h,'손으로');alert(`PC 백업 폴더 「${h.name}」에 저장했어요.\n표 ${l.tables}개 · 사진·서류 새로·바뀐 ${l.nNew}개${l.nBad?` · 못 받음 ${l.nBad}개`:''}`)}
   catch(e){if(!/저장 실패/.test(bkdMsgTxt))alert('PC 저장 실패: '+e.message)}finally{b.disabled=false;b.textContent=o}}
+/* v274: 자동 PC 백업은 사진까지 든 큰 엑셀(12-30 기준 288MB)을 만드느라 화면이 멈춤 → ERP에서 3분 동안 아무것도 안 할 때만 시작 */
+let bkdActAt=Date.now();['pointerdown','pointermove','keydown','wheel','touchstart'].forEach(t=>document.addEventListener(t,()=>{bkdActAt=Date.now()},{capture:true,passive:true}));
+const bkdIdle=()=>Date.now()-bkdActAt>=3*60*1000;
 async function bkdAuto(){try{if(!bkdOk()||bkdBusy||myAccount?.role!=='관리자'||!bkdDue())return;const h=await bkdGet();if(!h)return;
   if((await h.queryPermission({mode:'readwrite'}))!=='granted'){bkdNag(h);return}
-  await bkdSave(h,'자동')}catch(e){console.warn('PC 자동 백업 실패',e)}}
+  if(!bkdIdle())return;await bkdSave(h,'자동')}catch(e){console.warn('PC 자동 백업 실패',e)}}
 function bkdNag(h){if($('bkdNag'))return;const d=document.createElement('div');d.id='bkdNag';d.className='bkd-nag';
   d.innerHTML=`<span>오늘 PC 백업을 아직 못 했어요 (폴더 「${esc(h.name)}」 저장 허락 필요)</span><button type="button" class="primary sm">지금 저장</button><button type="button" class="ghost sm" aria-label="닫기">✕</button>`;
-  d.querySelector('.primary').onclick=async()=>{d.remove();try{let p=await h.requestPermission({mode:'readwrite'});if(p==='granted')await bkdSave(h,'자동')}catch(e){alert('PC 저장 실패: '+e.message)}};
+  d.querySelector('.primary').onclick=async()=>{d.remove();try{let p=await h.requestPermission({mode:'readwrite'});if(p==='granted'&&confirm('지금 저장할까요? 사진까지 저장하느라 화면이 잠시 멈출 수 있어요.\n\n「취소」를 누르면 ERP를 3분 동안 안 쓸 때 저절로 저장합니다.'))await bkdSave(h,'자동')}catch(e){alert('PC 저장 실패: '+e.message)}};
   d.querySelector('.ghost').onclick=()=>d.remove();document.body.appendChild(d)}
 if($('bkDirPick')){$('bkDirPick').onclick=bkdPick;$('bkDirSave').onclick=bkdSaveNow}
-setTimeout(bkdAuto,15000);setInterval(bkdAuto,5*60*1000);
+setTimeout(bkdAuto,15000);setInterval(bkdAuto,60*1000);
 /* ===================== v249: 급여 · 석문(=삼일) =====================
    ① 업체가 준 「외국인근로자 근무내역.xlsx」 또는 「석문 도급비.xls」 + 가치업 → 다른 칸만 노란색. 받은 파일은 글자·수식·칸 크기 그대로 두고 칸 색 번호만 바꿔 돌려줌
    ② 급여명세서: 원래 「석문 (주) N월 급여명세서.xlsx」 명세표 칸·수식 그대로 (25.12~26.11 파일로 확인)
