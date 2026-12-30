@@ -5144,18 +5144,19 @@ function pySlipStripPng(o){const days=pySlipDays(o),lab=['요일','날짜','출�
       const v=r===0?W[x.w]:r===1?x.d:x.v[r-2];if(v===''||v==null)return;g.fillStyle=x.k==='휴'?'#e00':'#000';g.font=`${r<2?'bold ':''}${6.5*k}pt "Malgun Gothic",sans-serif`;g.fillText(String(v),X0+cw/2,r*rh+rh/2)})}
   g.strokeStyle='#777';g.lineWidth=1;for(let r=0;r<=9;r++){g.beginPath();g.moveTo(0,r*rh);g.lineTo(Wd,r*rh);g.stroke()}g.beginPath();g.moveTo(0.5,0);g.lineTo(0.5,Hd);g.stroke();for(let i=0;i<=31;i++){const X0=lw+i*cw;g.beginPath();g.moveTo(X0,0);g.lineTo(X0,Hd);g.stroke()}
   return cv.toDataURL('image/png')}
+// v277: 원본 「세원 N월 급여명세서」처럼 한 시트에서 사람이 오른쪽으로 이어짐(한 사람 13칸×34줄 = A4 가로 1장, 95%). 전에는 아래로 이어 붙였고, 기본 글꼴 설정이 원본과 달라 엑셀에서 칸이 넓어져 오른쪽이 잘렸음
 async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능을 불러오지 못했습니다.');
   const rows=pySlipRows().filter((o,i)=>pySlipWho===''||String(i)===pySlipWho),X=pySlipX(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),pd=X.payDate;
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('명세표',{views:[{showGridLines:false}],properties:{defaultRowHeight:16.5}});
-  ws.pageSetup={paperSize:9,orientation:'landscape',scale:95,fitToPage:false,margins:{left:2.7/2.54,right:1.5/2.54,top:1.3/2.54,bottom:0,header:0.8/2.54,footer:0.8/2.54},horizontalCentered:false,printArea:`A1:M${rows.length*34}`};
-  ws.columns=Array.from({length:13},(_,k)=>({width:k===9?11.43:10.29})); // 원본 칸 너비(72·80px)
+  ws.pageSetup={paperSize:9,orientation:'landscape',scale:95,fitToPage:false,margins:{left:2.7/2.54,right:1.5/2.54,top:1.3/2.54,bottom:0,header:0.8/2.54,footer:0.8/2.54},horizontalCentered:false,printArea:`A1:${xlCol(rows.length*13-1)}34`};
+  rows.forEach((o,i)=>{ws.getColumn(i*13+10).width=10}); // 원본처럼 J열만 10, 나머지는 기본 너비(맑은 고딕 11 기준 72px — 아래 slipXlsxFix)
+  SL_H.forEach((h,k)=>{ws.getRow(k+1).height=h});
   let logo=null;try{const b=await (await fetch('erp-sign-logo.png')).arrayBuffer();logo=wb.addImage({buffer:b,extension:'png'})}catch(e){}
   const F='맑은 고딕',fnt=(sz=10,b=false)=>({name:F,size:sz,bold:b}),M2='medium',T='thin',HR='hair';
   const bd=(c,l,t,r,b)=>{const o={};if(l)o.left={style:l};if(t)o.top={style:t};if(r)o.right={style:r};if(b)o.bottom={style:b};c.border=o};
   const mg=(a)=>ws.mergeCells(a);const MON='#,##0;[Red]-#,##0',HRS='#,##0.0;[Red]-#,##0.0';
-  rows.forEach((o,i)=>{const c=pySlipCalc(o),R0=i*34,r=n=>R0+n,cell=(col,n)=>ws.getCell(col+r(n)),A=(col,n)=>col+r(n);
-    SL_H.forEach((h,k)=>{ws.getRow(r(k+1)).height=h});
-    for(let n=1;n<=34;n++)for(let k=0;k<13;k++){const cc=ws.getCell(r(n),k+1);cc.font=fnt(n>=31?11:10);cc.alignment={horizontal:'center',vertical:'middle'}}
+  rows.forEach((o,i)=>{const c=pySlipCalc(o),C0=i*13,K=L=>xlCol(xlIdx(L)+C0),A=(L,n)=>K(L)+n,cell=(L,n)=>ws.getCell(A(L,n));
+    for(let n=1;n<=34;n++)for(let k=0;k<13;k++){const cc=ws.getCell(n,C0+k+1);cc.font=fnt(n>=31?11:10);cc.alignment={horizontal:'center',vertical:'middle'}}
     'ABCDEFGHIJKLM'.split('').forEach(L=>bd(cell(L,1),0,0,0,M2));
     mg(`${A('A',2)}:${A('I',5)}`);Object.assign(cell('A',2),{value:'급 여 지 급 명 세 서',font:fnt(26,true)});
     for(let n=2;n<=5;n++){bd(cell('A',n),M2,n===2?M2:0,0,0);bd(cell('I',n),0,n===2?M2:0,M2,n===5?T:0)}for(const L of 'BCDEFGH')bd(cell(L,2),0,M2,0,0);for(const L of 'ABCDEFGHI')bd(cell(L,5),L==='A'?M2:0,0,L==='I'?M2:0,T);
@@ -5168,7 +5169,7 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
     [['A','C','지급합계'],['D','F','공제합계'],['G','I','실 수령액']].forEach(([a,b,t],j)=>{mg(`${A(a,8)}:${A(b,8)}`);mg(`${A(a,9)}:${A(b,9)}`);cell(a,8).value=t;if(j===2)cell(a,8).font=fnt(10,true);
       for(const L of 'ABCDEFGHI'.slice('ABCDEFGHI'.indexOf(a),'ABCDEFGHI'.indexOf(b)+1)){bd(cell(L,8),L===a?(j===0?M2:T):0,M2,L===b?(j===2?M2:T):0,T);bd(cell(L,9),L===a?(j===0?M2:T):0,T,L===b?(j===2?M2:T):0,M2)}});
     bd(cell('J',8),M2);bd(cell('J',9),M2); // v277: 맨 오른쪽(M8·M9)에 혼자 남던 검은 세로줄 뺌(사용자 12-30)
-    const rg=s=>s.replace(/([A-M])(\d+)/g,(_,L,n)=>L+r(+n));
+    const rg=s=>s.replace(/([A-M])(\d+)/g,(_,L,n)=>A(L,n));
     const auto=k=>c.s['a_'+k]==null||c.s['a_'+k]==='';
     cell('A',9).value={formula:rg('ROUNDDOWN(SUM(E12:F16,C17,E18,C19,C20),-1)'),result:c.pay};cell('D',9).value={formula:rg('SUM(I12:L15,K16,I17,I18:L18,I20:L20)'),result:c.ded};cell('G',9).value={formula:rg('ROUNDDOWN(SUM(A9-D9),-1)'),result:c.net};
     ['A','D','G'].forEach(L=>{cell(L,9).numFmt=MON;cell(L,9).alignment={horizontal:'center',vertical:'middle'}});cell('G',9).font=fnt(10,true);
@@ -5179,21 +5180,25 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
     c.P.forEach((x,j)=>{const n=12+j;mg(`${A('A',n)}:${A('B',n)}`);cell('A',n).value=x.l;
       if(x.span){mg(`${A('C',n)}:${A('F',n)}`);const v=cell('C',n);v.value=x.a?Math.round(x.a):null;v.numFmt=MON;v.alignment={horizontal:'center',vertical:'middle'}}
       else{mg(`${A('C',n)}:${A('D',n)}`);mg(`${A('E',n)}:${A('F',n)}`);const h=cell('C',n);h.value=x.h||null;h.numFmt=HRS;h.alignment={horizontal:'center',vertical:'middle'};const a=cell('E',n);
-        a.value=rate[x.k]&&auto(x.k)?{formula:`C${r(n)}*K${r(5)}${rate[x.k]!==1?'*'+rate[x.k]:''}`,result:x.a||0}:(x.a?Math.round(x.a):null);a.numFmt=MON;a.alignment={horizontal:'center',vertical:'middle'}}});
+        a.value=rate[x.k]&&auto(x.k)?{formula:`${A('C',n)}*${A('K',5)}${rate[x.k]!==1?'*'+rate[x.k]:''}`,result:x.a||0}:(x.a?Math.round(x.a):null);a.numFmt=MON;a.alignment={horizontal:'center',vertical:'middle'}}});
     c.D.forEach((x,j)=>{const n=12+j;mg(`${A('G',n)}:${A('H',n)}`);cell('G',n).value=x.l||null;
-      if(x.late){mg(`${A('I',n)}:${A('J',n)}`);mg(`${A('K',n)}:${A('L',n)}`);const h=cell('I',n),a=cell('K',n);h.value=x.h||null;h.numFmt=HRS;a.value=auto('late')?{formula:`I${r(n)}*K${r(5)}`,result:x.a||0}:(x.a||null);a.numFmt=MON;
+      if(x.late){mg(`${A('I',n)}:${A('J',n)}`);mg(`${A('K',n)}:${A('L',n)}`);const h=cell('I',n),a=cell('K',n);h.value=x.h||null;h.numFmt=HRS;a.value=auto('late')?{formula:`${A('I',n)}*${A('K',5)}`,result:x.a||0}:(x.a||null);a.numFmt=MON;
         [h,a,cell('J',n),cell('L',n)].forEach(z=>{z.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}};z.alignment={horizontal:'center',vertical:'middle'}})}
-      else{mg(`${A('I',n)}:${A('L',n)}`);const a=cell('I',n);a.value=x.k==='tax'&&x.auto?{formula:`ROUND(A${r(9)}*0.033,-1)`,result:x.a}:(x.a===''||x.a==null||x.a===0&&!x.cnt?null:x.a);a.numFmt=x.cnt?'General':MON;a.alignment={horizontal:'center',vertical:'middle'};
+      else{mg(`${A('I',n)}:${A('L',n)}`);const a=cell('I',n);a.value=x.k==='tax'&&x.auto?{formula:`ROUND(${A('A',9)}*0.033,-1)`,result:x.a}:(x.a===''||x.a==null||x.a===0&&!x.cnt?null:x.a);a.numFmt=x.cnt?'General':MON;a.alignment={horizontal:'center',vertical:'middle'};
         if(x.k==='adv')for(const L of 'IJKL')cell(L,n).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFFF00'}}}});
     for(let n=12;n<=20;n++)for(const L of 'ABCDEFGHIJKL'){const left=L==='A'?M2:'ACEGIK'.includes(L)?T:0,right=L==='L'?M2:'BDFHJ'.includes(L)?T:0;bd(cell(L,n),left,n===12?M2:HR,right,n===20?M2:HR)}
     for(let n=11;n<=20;n++)bd(cell('M',n),M2);
     for(const L of 'ABCDEFGHIJKL')if(!cell(L,21).border?.top)bd(cell(L,21),0,M2);
-    try{const img=wb.addImage({base64:pySlipStripPng(o),extension:'png'});ws.addImage(img,{tl:{col:0,row:r(21)-1+.05},br:{col:13,row:r(31)-1-.1}})}catch(e){}
+    try{const img=wb.addImage({base64:pySlipStripPng(o),extension:'png'});ws.addImage(img,{tl:{col:C0,row:20.05},br:{col:C0+13,row:29.9}})}catch(e){}
     mg(`${A('E',31)}:${A('H',31)}`);Object.assign(cell('E',31),{value:'노고에 대단히 감사드립니다.',font:fnt(11,true)});mg(`${A('E',32)}:${A('H',32)}`);cell('E',32).value=pd?`${pd.slice(0,4)} 년  ${+pd.slice(5,7)}월  ${pd.slice(8,10)}일`:'';
-    if(logo!=null)ws.addImage(logo,{tl:{col:8,row:r(30)+0.1},ext:{width:61*96/72,height:60*96/72}});
-    if(i<rows.length-1)ws.getRow(r(34)).addPageBreak()});
-  const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    if(logo!=null)ws.addImage(logo,{tl:{col:C0+8,row:30.1},ext:{width:61*96/72,height:60*96/72}})});
+  const buf=await slipXlsxFix(await wb.xlsx.writeBuffer(),rows.length),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download=`세원 ${M}월 급여명세서(생산,식당,프레스)${rows.length===1?'_'+rows[0].r.name:''}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+/* 기본 글꼴을 원본과 같은 맑은 고딕 11로(칸 너비 기준이 됨), 13칸마다 페이지 나누기. ExcelJS에 이 두 기능이 없어 파일을 직접 고침 */
+async function slipXlsxFix(buf,n){await pyZipLib();const zip=await JSZip.loadAsync(buf),S='xl/styles.xml',W='xl/worksheets/sheet1.xml';
+  zip.file(S,(await zip.file(S).async('string')).replace(/(<fonts\b[^>]*>)<font>[\s\S]*?<\/font>/,'$1<font><sz val="11"/><color theme="1"/><name val="맑은 고딕"/><family val="2"/><charset val="129"/><scheme val="minor"/></font>'));
+  if(n>1){const b=Array.from({length:n-1},(_,i)=>`<brk id="${(i+1)*13}" max="1048575" man="1"/>`).join('');zip.file(W,(await zip.file(W).async('string')).replace(/<drawing /,`<colBreaks count="${n-1}" manualBreakCount="${n-1}">${b}</colBreaks><drawing `))}
+  return zip.generateAsync({type:'arraybuffer',compression:'DEFLATE'})}
 // v135: 퇴직금(세원) — 도급비 파일의 퇴직금 개인 시트 규칙 그대로. 퇴사한 달 포함 앞 3개월(달 날수), 기본급=그달 기본급, 연장=잔업·특근×1.5+특잔×2+심야×0.5,
 // 기타=기능수당+교통비+전월소급+기타수당+직책수당(연차수당 뺌, 10월 주금란·김주해로 확인), 공제=지각조퇴. 달 총액 10원 반올림. 퇴직금=ROUND(합계/총일수×근무일수/365×30,-1)+미지급연차(시급×8×일수)
 // 지난 달 값은 그 달 중간저장(data.dgsum)에서 가져오고, 없으면 화면에서 직접 넣음. 설정은 mon[ym]._.rt[이름]
