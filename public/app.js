@@ -3871,6 +3871,11 @@ function pyBaseHours(r,emp){const y=+pyS.from.slice(0,4),m=+pyS.from.slice(5,7)-
   const rec=full-miss,half=rec*2>=full,I=half?209-8*miss:8*rec; // v254: 반 이하로 다닌 달도 주휴(일요일)를 셈 — 11/1~6 = 48시간, 3/1~13 = 96시간 (25~26년 실제 도급비 반 이하 67명 중 66명 일치. 딱 반(13/26일)은 105시간)
   return{I,full,miss,work,lostD,why:miss?`인정 ${rec}일/${full}일, 빠진 날 ${miss}일(${why.join(', ')}) → ${half?'209 − 8×'+miss:'8 × '+rec+'일'}`:'만근 209'}}
 function pyPrevWage(nm,ym){const y=ymAdd(ym,-1);if(!(y in pyRtCache))pyRtLoad([y]);return pyRtHist[y]?.sum?.[nm]?.G||pyRtCache[y]?.[nm]?.G||null}
+/* v276: 도급비 부서명 = 세원 「N월 가나안」 파일에 적힌 부서명 그대로 (사용자 12-30). 파일은 사람마다 B열에 이름·사번·I0007·51·1031·「가공생산부」 순서 → 이름 아래에서 번호가 아닌 마지막 글자.
+   저장본에도 파일 원래 줄(sheet.rows)이 있어 다시 안 올려도 됨. 파일에 부서가 없는 사람만 직원정보 부서 */
+function pyDeptS(name){const p=pyS?.ppl?.find(x=>x.name===name),R=pyS?.sheet?.rows,i=p?.at?.근태;if(!R||i==null)return'';let v='';
+  for(let j=i+1;j<Math.min(i+9,R.length);j++){const w=R[j]||[];if(String(w[2]??'').trim()==='근태')break;const t=String(w[1]??'').replace(/\s+/g,' ').trim();if(t&&!/^[A-Za-z]?\d+$/.test(t))v=t}return v}
+const pyHwa=o=>/화성/.test((o.dept||'')+' '+(o.emp?.department||''))?1:0; // 화성은 맨 아래(v128) — 세원 파일이나 직원정보 어느 쪽이든
 function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P.mon||{})[ym]||{},tr=new Map(pyTrRows().map(o=>[o.r.name,o]));
   return pyRes.rows.map((r,i)=>{const emp=pyEmp(r.name),pp=per[r.name]||{},mm=mon[r.name]||{},t=tr.get(r.name);
     const h={N:0,O:0,P:0,Q:0,M:0};r.cells.forEach(x=>{const f=pyFinal(x);if(!f)return;h.N+=f.잔업||0;h.O+=f.특근||0;h.P+=f.특근잔업||0;h.Q+=f.심야||0;h.M-=f.시간공제||0});
@@ -3881,7 +3886,7 @@ function pyDgRows(){const P=pyPref(),ym=pyS.from.slice(0,7),per=P.per||{},mon=(P
     const T=G*I,V=-G*h.M,W=G*h.N*1.5,X=G*h.O*1.5,Y=G*h.P*2,Z=G*h.Q*0.5,AA=xr((I+(h.N+h.O)*1.5+h.P*2)*H,-1);
     const AF=xr(T+U+V+W+X+Y+Z+AA+AB+AC+AD+AE,-1),AJ=AF*DG_R.hp,AK=pp.noNP?0:AF*DG_R.np,AL=AF*DG_R.ia,AM=AF*DG_R.ei,AN=AJ*DG_R.lt,AO=xr(AJ+AK+AL+AM+AN,-1);
     const AQ=pp.noFee?0:xr(AF*DG_R.fee,-1),AR=AQ,AU=xr(AQ+AR,-1),AW=xr(AF+AO+AU,-1);
-    return{UG,UGsrc,jan,i,r,emp,pp,mm,bh,dept:pp.dept||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
+    return{UG,UGsrc,jan,i,r,emp,pp,mm,bh,dept:pp.dept||pyDeptS(r.name)||emp?.department||'',gubun:pp.gubun||'',hire:emp?.hire_date||'',term:emp?.termination_date||'',G,H,I,J:(r.sum.결근||0)+(r.sum.무급||0),L:r.sum.년차||0,...h,R,T,U,V,W,X,Y,Z,AA,AB,AC,AD,AE,AF,AJ,AK,AL,AM,AN,AO,AQ,AR,AU,AW,Udays:+mm.U||0,noWage:!G}})}
 function pyDgExtra(){const P=pyPref(),ym=pyS.from.slice(0,7),x=((P.mon||{})[ym]||{})._||{};const end=pyS.to>pyS.from?new Date(+pyS.from.slice(0,4),+pyS.from.slice(5,7),0):null;
   return{daily:+x.daily||0,retire:(x.retire||[]).concat(pyRtAuto()),retireMan:x.retire||[],date:x.date||(end?pyYmd(end):pyS.to)}}
 function pyDgSave(fn){const P=pyPref(),ym=pyS.from.slice(0,7);P.per=P.per||{};P.mon=P.mon||{};P.mon[ym]=P.mon[ym]||{};fn(P,ym);pySavePref(P);renderPayView()}
@@ -3889,7 +3894,7 @@ const won=n=>Math.round(n).toLocaleString('ko-KR');
 function pyDgRender(){const rows=pyDgRows(),X=pyDgExtra(),M=+pyS.from.slice(5,7);
   const sum=k=>rows.reduce((a,o)=>a+(o[k]||0),0),dAF=X.daily,dAU=xr(dAF*DG_R.day,-1),dAW=xr(dAF+dAU,-1),tot=sum('AW')+dAW,ret=X.retire.reduce((a,x)=>a+(+x.amt||0),0),all=tot+ret;
   const noW=rows.filter(o=>o.noWage).length;
-  $('pyOut').innerHTML=`<p class="py-help">②에서 고른 근태와 ③ 교통비, ERP 직원 정보의 시급으로 계산합니다. <b>노란 칸</b>은 고칠 수 있고 이 기기에 저장됩니다(직책시급·국민연금 제외·관리비 제외는 다음 달에도 그대로). 기본시간: 만근 209, 반 넘게 다녔으면 빠진 날마다 8시간 빼고, 반 이하면 8시간 × 다닌 날.</p>
+  $('pyOut').innerHTML=`<p class="py-help">②에서 고른 근태와 ③ 교통비, ERP 직원 정보의 시급으로 계산합니다. 부서는 세원 파일에 적힌 부서명입니다(파일에 없으면 직원 정보 부서). <b>노란 칸</b>은 고칠 수 있고 이 기기에 저장됩니다(직책시급·국민연금 제외·관리비 제외는 다음 달에도 그대로). 기본시간: 만근 209, 반 넘게 다녔으면 빠진 날마다 8시간 빼고, 반 이하면 8시간 × 다닌 날.</p>
   ${noW?`<div class="ml-msg bad">시급이 없는 사람 ${noW}명 — ERP 직원 정보에 시급을 넣거나 아래 표의 시급 칸에 적어 주세요.</div>`:''}
   <div class="py-sum dg-sum"><div><span>직원 도급비</span><b>${won(sum('AW'))}</b></div><div><span>일용직</span><b>${won(dAW)}</b></div><div><span>퇴직금</span><b>${won(ret)}</b></div><div><span>도급비 합계</span><b>${won(all)}</b></div><div><span>부가세 10%</span><b>${won(all*0.1)}</b></div><div><span>총액</span><b class="ok">${won(all*1.1)}</b></div></div>
   <div class="py-bar"><label>일용직 직접비 <input type="number" class="dg-in" data-dgx="daily" value="${X.daily||''}" placeholder="0"></label><label>표지 날짜 <input type="date" class="dg-in" data-dgx="date" value="${esc(X.date)}"></label><button type="button" class="ghost sm" id="dgRetAdd">퇴직금 줄 더하기</button>${X.retire.filter(r=>r.auto).map(r=>`<span class="dg-ret">퇴직금 ${esc(r.name)} ${won(r.amt)}</span>`).join('')}${X.retireMan.map((x,k)=>`<span class="dg-ret"><input class="dg-in" data-dgr="${k}" data-f="name" value="${esc(x.name||'')}" placeholder="이름" size="5"><input type="number" class="dg-in" data-dgr="${k}" data-f="amt" value="${x.amt||''}" placeholder="퇴직금"><button type="button" class="ghost sm" data-dgrdel="${k}">✕</button></span>`).join('')}<button type="button" class="primary" id="dgDown">${M}월 도급비 엑셀 받기</button></div>
@@ -4063,7 +4068,7 @@ function pyDgMoreF(f,add){const i=f.indexOf('IF(ISNUMBER(MATCH('),j=f.lastIndexO
 async function pyDgExcel(){await pyZipLib();
   const res=await fetch('tpl/sewon-dogeupbi.xlsx',{cache:'no-cache'});if(!res.ok)throw new Error('도급비 틀 파일을 불러오지 못했습니다.');
   const zip=await JSZip.loadAsync(await res.arrayBuffer());
-  const pyHw=o=>/화성/.test(o.dept||'')?1:0,rows=pyDgRows().sort((a,b)=>pyHw(a)-pyHw(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
+  const rows=pyDgRows().sort((a,b)=>pyHwa(a)-pyHwa(b)||(a.hire||'9999').localeCompare(b.hire||'9999')),X=pyDgExtra(),Y=+pyS.from.slice(0,4),M=+pyS.from.slice(5,7),MM=String(M).padStart(2,'0'),last=new Date(Y,M,0).getDate(),hol=pyRes.hol,W='일월화수목금토';
   if(rows.length>60)throw new Error(`사람이 ${rows.length}명이라 틀(60명)보다 많습니다.`);
   const more=await pyDgMoreSheets(zip,rows.length);
   // 시트 이름 → 파일
@@ -5067,7 +5072,7 @@ $('swLoadSaved').onclick=()=>swLoadMonth();
 // 화면에서 노란 칸을 고치면 그 달 설정(mon[ym][이름].sl)에 저장(중간저장에도 들어감). 4대보험·선지급·미사용 연차는 원래 파일처럼 손으로 넣음. 소득세는 비우면 지급합계×3.3%(10원 반올림).
 const SL_H=[11.25,16.5,16.5,16.5,17.25,14.25,14.25,16.5,17.25,14.25,17.25,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,17.25,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5,16.5];
 const slDown=v=>Math.trunc(v/10)*10; // ROUNDDOWN(x,-1)
-function pySlipRows(){const rows=pyDgRows(),hw=o=>/화성/.test(o.dept||'')?1:0;return rows.sort((a,b)=>hw(a)-hw(b)||(a.hire||'9999').localeCompare(b.hire||'9999'))}
+function pySlipRows(){const rows=pyDgRows();return rows.sort((a,b)=>pyHwa(a)-pyHwa(b)||(a.hire||'9999').localeCompare(b.hire||'9999'))}
 function pySlipCalc(o){const s=o.mm.sl||{},G=o.G,num=(k,d)=>s[k]!=null&&s[k]!==''?+s[k]:d,lab=(k,d)=>s[k]!=null&&s[k]!==''?s[k]:d;
   const hr=(k,d)=>num('h_'+k,d),am=(k,d)=>num('a_'+k,d);
   const P=[];const add=(k,l,h,rate)=>{const H=hr(k,h);P.push({k,l,h:H,a:am(k,rate==null?0:xr(H*G*rate))})};
