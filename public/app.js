@@ -3693,6 +3693,7 @@ function pyNightWeeks(row){const hol=pyRes.hol,y=+pyS.from.slice(0,4),m=+pyS.fro
     if(x&&!x.c.none)return x.c.night?'n':'d';if(x)return pyFinal(x)?.night?'n':(x.s.기본||x.s.잔업||x.s.특근?'d':'-');
     const io=row.g?.days[d];if(io&&io.i){const c=pyCalc(d,io,hol,pref);return c.none?'-':c.night?'n':'d'}return'-'};
   const hire=emp?.hire_date||'',off=(d,x)=>(hire&&d<hire)||(term&&d>term)||/(결근|무급|무휴|퇴사)/.test(x?.s.근태||'');
+  const calLv=d=>!!emp&&calendarEvents.some(ev=>['연차','휴가'].includes(ev.event_type)&&ev.employee_id===emp.id&&Number(ev.leave_days)!==0.5&&ev.start_date&&String(ev.start_date).slice(0,10)<=d&&String(ev.end_date||ev.start_date).slice(0,10)>=d); // 근태 파일에 기록이 없어도 공유달력에 연차가 있으면 연차로 봄(사용자 12-30 「연차면 지급」)
   const holSh=x=>!x?'':!x.c.none&&x.io?.i?(x.io.i.getHours()>=12?'n':'d'):x.s.특근>0?(x.s.심야>0?'n':'d'):''; // 공휴일에 일했으면 그날 실제 조
   const out=[];const mon=new Date(first);mon.setDate(first.getDate()-((first.getDay()+6)%7));
   for(;mon<=last;mon.setDate(mon.getDate()+7)){const wd=[0,1,2,3,4].map(k=>{const d=new Date(mon);d.setDate(mon.getDate()+k);return d}).filter(d=>d.getMonth()===m);if(wd.length<3)continue;
@@ -3701,8 +3702,8 @@ function pyNightWeeks(row){const hol=pyRes.hol,y=+pyS.from.slice(0,4),m=+pyS.fro
     const why=!n?'':dd?'주간 섞임':quit?'주 중간 퇴사':''; // 유급이 껴도 1주(사용자 확인 11-30)
     const chk=n>0&&!why&&lv>=3; // 유급 3일 이상 낀 주(여름휴가 등)는 10만으로 두고 확인 표시(8/3 주는 예전에 일할 4만으로 줬음)
     const cr=ds.map(()=>0),ask=[];if(n&&dd){const xs=ds.map(d=>{const i=idx.get(d);return i!=null?row.cells[i]:null}),b=a.map((v,i)=>v==='h'?holSh(xs[i])||v:v);
-      a.forEach((v,i)=>{if(v==='n'||v==='d'||off(ds[i],xs[i]))return;const own=v==='h'&&b[i]!=='h'?{k:b[i],edge:false}:pyNightOwn(b,i),blank=v==='-',set=(pref.nwd||{})[`${row.name}|${ds[i]}`];
-        cr[i]=set!=null?+set:!blank&&own.k==='n'?1:0;if(own.edge||(blank&&own.k==='n')||set!=null)ask.push({d:ds[i],v,on:cr[i],set:set!=null})})}
+      a.forEach((v,i)=>{if(v==='n'||v==='d'||off(ds[i],xs[i]))return;const own=v==='h'&&b[i]!=='h'?{k:b[i],edge:false}:pyNightOwn(b,i),blank=v==='-'&&!calLv(ds[i]),set=(pref.nwd||{})[`${row.name}|${ds[i]}`];
+        cr[i]=set!=null?+set:!blank&&own.k==='n'?1:0;if(own.edge||(blank&&own.k==='n')||set!=null)ask.push({d:ds[i],v:v==='-'&&!blank?'l':v,on:cr[i],set:set!=null})})}
     const nc=n+cr.reduce((p,v)=>p+v,0);
     out.push({k:pyYmd(mon),ds,a,n:nc,wn:n,cr,ask,mix:n>0&&dd>0,lv,chk,ok:n>0&&!why,part:n>0&&!!why,why,amt:!n?0:why?nc*20000:PY_NIGHT_WEEK})}
   return out}
