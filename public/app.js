@@ -1597,6 +1597,7 @@ function initErp(){
   $('bulkIdBtn').onclick=openBulkId;$('bulkIdClose').onclick=$('bulkIdCancel').onclick=()=>show($('bulkIdModal'),false);$('bulkIdFiles').onchange=onBulkIdFiles;document.querySelectorAll('input[name="bulkKind"]').forEach(x=>x.onchange=()=>{if($('bulkIdFiles').files.length)onBulkIdFiles({target:$('bulkIdFiles')})});$('bulkIdGo').onclick=runBulkId;
   $('docsTable').addEventListener('click',e=>{const mb=e.target.closest('[data-docmenu]');if(mb){e.stopPropagation();openDocMenu(mb);return}const v=e.target.closest('[data-docview]');if(v)viewDocPhoto(v.dataset.id,v.dataset.docview)});
   $('docMenu').addEventListener('click',e=>{const b=e.target.closest('[data-act]');const m=$('docMenu');if(!b){if(e.target===m)closeDocMenu();return}const {id,kind}=m.dataset;closeDocMenu();
+    if(kind==='contract'){const i=Number(id);if(b.dataset.act==='cam'||b.dataset.act==='pick')chPhotoPick(i,b.dataset.act==='cam');else if(b.dataset.act==='view')chPhotoView(i);return}
     if(b.dataset.act==='cam'||b.dataset.act==='pick')startDocShot(b.dataset.act,id,kind);else if(b.dataset.act==='view')viewDocPhoto(id,kind)});
   document.addEventListener('click',e=>{if(!e.target.closest('#docMenu')&&!e.target.closest('[data-docmenu]'))closeDocMenu()});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDocMenu()});
@@ -1803,7 +1804,7 @@ function initEmpModal(){
   ['empSizeTop','empSizeBottom','empSizeShoe'].forEach(id=>{$(id).addEventListener('focus',()=>{sizeFocus=id;sizeChipsDraw()});$(id).addEventListener('input',sizeChipsDraw)});
   $('empSizeBox').addEventListener('click',e=>{const c=e.target.closest('[data-size-chip]');if(!c)return;$(sizeFocus).value=c.dataset.sizeChip;sizeChipsDraw()});
   ['chCamInput','chPickInput'].forEach(id=>{if(!$(id)){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.id=id;inp.className='hidden';if(id==='chCamInput')inp.setAttribute('capture','environment');document.body.appendChild(inp)}$(id).addEventListener('change',chPhotoFile)});
-  $('contractHistoryList').addEventListener('click',e=>{const c=e.target.closest('[data-ch-cam]');if(c){e.stopPropagation();chPhotoPick(Number(c.dataset.chCam),false);return}const v=e.target.closest('[data-ch-view]');if(v)chPhotoView(Number(v.dataset.chView))});
+  $('contractHistoryList').addEventListener('click',e=>{const c=e.target.closest('[data-ch-cam]');if(c){e.stopPropagation();openContractPhotoMenu(c,Number(c.dataset.chCam));return}const v=e.target.closest('[data-ch-view]');if(v)chPhotoView(Number(v.dataset.chView))});
   $('empDocTiles').addEventListener('click',e=>{if(e.target.closest('[data-next-contract]'))return empAddNextContract();const b=e.target.closest('[data-tile-cam],[data-tile-pick],[data-tile-view]');if(!b)return;
     const key=b.dataset.tileCam||b.dataset.tilePick||b.dataset.tileView,cam=!!b.dataset.tileCam,view=!!b.dataset.tileView;
     if(key.startsWith('contract')){const i=key.includes(':')?Number(key.split(':')[1]):empCurContractIndex();if(!(i>=0)||!contractHistory[i])return;return view?chPhotoView(i):chPhotoPick(i,cam)}
@@ -2471,8 +2472,11 @@ function bankKind(e){return docHasPhoto(e,'bank')?'통장':hasAccountNo(e)?'계�
 const PRIVATE_BUCKET='erp-private-docs';
 const CAM_SVG='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 function openDocMenu(btn){const m=$('docMenu');const id=btn.dataset.id,kind=btn.dataset.docmenu;const e=employees.find(x=>x.id===id);if(!e)return;
-  m.dataset.id=id;m.dataset.kind=kind;$('docMenuTitle').textContent=`${e.name} · ${DOC_KIND[kind].label}`;show($('docMenuView'),docHasPhoto(e,kind));
-  show(m,true);const r=btn.getBoundingClientRect();const mw=m.offsetWidth,mh=m.offsetHeight;
+  m.dataset.id=id;m.dataset.kind=kind;$('docMenuTitle').textContent=`${e.name} · ${DOC_KIND[kind].label}`;show($('docMenuView'),docHasPhoto(e,kind));placeDocMenu(btn)}
+// v280: 근로계약서도 같은 창에서 바로 촬영/사진 고르기 (안드로이드는 capture 없는 사진 고르기에 카메라가 안 나옴)
+function openContractPhotoMenu(btn,i){const m=$('docMenu'),r=contractHistory[i];if(!r)return;
+  m.dataset.id=String(i);m.dataset.kind='contract';$('docMenuTitle').textContent=`${r.sequence_no||i+1}차 근로계약서 사진`;show($('docMenuView'),!!r.doc_path);placeDocMenu(btn)}
+function placeDocMenu(btn){const m=$('docMenu');show(m,true);const r=btn.getBoundingClientRect();const mw=m.offsetWidth,mh=m.offsetHeight;
   if(window.innerWidth<=600){m.classList.add('sheet');m.style.left=m.style.top=''}else{m.classList.remove('sheet');m.style.left=Math.min(window.innerWidth-mw-8,Math.max(8,r.left))+'px';m.style.top=(r.bottom+mh+8>window.innerHeight?r.top-mh-6:r.bottom+6)+'px'}}
 function closeDocMenu(){show($('docMenu'),false)}
 function docPhotoReady(){return !employees.length||Object.prototype.hasOwnProperty.call(employees[0],'bank_doc_path')}
