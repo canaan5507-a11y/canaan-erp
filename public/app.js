@@ -36,7 +36,7 @@ function unwrittenPill(e,long){const u=unwrittenSince(e);if(u.days===null)return
   if(u.kind!=='만료')return u.days>=0?`<span class="b gy" title="이전 계약이 없어 ${t} ${esc(u.base)}부터 셈">${u.kind} 후 ${u.days}일</span>`:''; // 첫 계약은 만료일이 없어서 회색
   return `<span class="b ${u.days>0?'no':'gy'}" title="${t} ${esc(u.base)}부터">${u.days>0?u.days+'일 지남':u.days===0?'오늘 만료':Math.abs(u.days)+'일 남음'}</span>`+(long?` <small>만료일 ${esc(u.base)}</small>`:'')}
 // v171: 직원 목록 근로계약 칸도 계약서 미작성이면 남은 날(회색) 대신 빨강 '미작성' + 이전 계약 만료일부터 지난 날
-function listUnwrittenCell(e,c){return `${c.seq?esc(c.seq)+'차 ':''}<span class="b no" title="근로계약서 작성일이 없습니다">미작성</span> ${unwrittenPill(e)}`}
+function listUnwrittenCell(e,c){const q=c.row?.sequence_no;return `${q?esc(q)+'차 ':''}<span class="b no" title="근로계약서 작성일이 없습니다">미작성</span> ${unwrittenPill(e)}`}
 function unwrittenSortKey(e){const u=unwrittenSince(e);return u.days===null?-1e9:u.kind==='만료'?u.days+1e6:u.days}
 function fmtDate(s){return s||'-'}
 
@@ -86,15 +86,31 @@ function currentContractInfo(e){
     chosen=[...rows].sort((a,b)=>String(b.contract_end_date).localeCompare(String(a.contract_end_date)))[0];
   }
 
-  const end=chosen?.contract_end_date||e.contract_end_date||null;
-  const seq=chosen?.sequence_no||null;
+  // v281: 다음 차수 계약서를 이미 작성했으면(실제 작성일 있음) 만료일·남은 날은 새 계약 기준
+  const cover=chosen?writtenNextContract(e.id,chosen):null;
+  const noEnd=!!cover&&!cover.contract_end_date; // 새 계약은 썼는데 종료일을 안 넣음
+  const end=noEnd?null:cover?.contract_end_date||e.contract_end_date||null;
+  const seq=cover?.sequence_no||null;
   const days=daysUntil(end);
-  return {end,seq,days,row:chosen};
+  // row = 작성 여부를 볼 차수. 지금 차수가 미작성이면 다음 차수를 썼어도 '미작성' 표시는 그대로
+  return {end,seq,days,noEnd,row:chosen?.actual_write_date?cover:chosen};
+}
+// v281: 지금 차수 바로 다음부터 이어서 작성된 마지막 차수 (중간에 미작성이 있으면 거기서 멈춤, 없으면 지금 차수 그대로)
+function writtenNextContract(employeeId,cur){
+  const n=r=>Number(r.sequence_no)||0;let c=cur;
+  const next=(contractRowsByEmployee.get(String(employeeId))||[]).filter(r=>n(r)>n(cur)).sort((a,b)=>n(a)-n(b));
+  for(const r of next){
+    if(!r.actual_write_date)break;
+    if(r.contract_end_date&&c.contract_end_date&&r.contract_end_date<=c.contract_end_date)continue;
+    c=r;if(!r.contract_end_date)break;
+  }
+  return c;
 }
 function contractCountdownLabel(e){
   const info=currentContractInfo(e);
-  if(info.days===null)return '계약일 없음';
   const prefix=info.seq?`${info.seq}차 계약`:'계약';
+  if(info.noEnd)return `${prefix} · 종료일 미입력`;
+  if(info.days===null)return '계약일 없음';
   if(info.days<0)return `${prefix} · ${Math.abs(info.days)}일 지남`;
   if(info.days===0)return `${prefix} · 오늘 만료`;
   return `${prefix} · ${info.days}일 남음`;
@@ -1166,8 +1182,8 @@ function setDocFields(e){
 function contractDocStatus(e){
   const info=currentContractInfo(e);
   if(!info.row)return {ok:false,label:'계약 없음',cls:'no'};
-  if(info.row.actual_write_date)return {ok:true,label:`${info.seq||''}차 완료`,cls:'ok'};
-  return {ok:false,label:`${info.seq||''}차 미작성`,cls:'no'};
+  if(info.row.actual_write_date)return {ok:true,label:`${info.row.sequence_no||''}차 완료`,cls:'ok'};
+  return {ok:false,label:`${info.row.sequence_no||''}차 미작성`,cls:'no'};
 }
 function missingDocs(e){
   const m=[];
@@ -1272,7 +1288,7 @@ function renderDashboard(){
   const soon=act.map(e=>({e,c:currentContractInfo(e),u:contractUnwritten(e)})).filter(x=>x.u||(x.c.days!==null&&x.c.days<=30)).sort((a,b)=>(b.u-a.u)||(a.u?(unwrittenSortKey(b.e)-unwrittenSortKey(a.e)):((a.c.days??1e9)-(b.c.days??1e9))));
   const pastN=soon.filter(x=>x.c.days!==null&&x.c.days<0).length,unN=soon.filter(x=>x.u).length,redN=soon.filter(x=>x.u||(x.c.days!==null&&x.c.days<0)).length,shown=soon.slice(0,Math.max(10,redN+5));
   const notes=[unN?`근로계약서 미작성 <b>${unN}명</b>`:'',pastN?`계약 끝났는데 새 계약 없음 <b>${pastN}명</b>`:''].filter(Boolean);
-  $('dashContracts').innerHTML=(notes.length?`<div class="dash-past-note">${notes.join(' · ')} · 받아야 합니다</div>`:'')+miniTable(['성명','부서','차수','만료일','남은 날'],shown.map(({e,c,u})=>`<tr data-emp="${esc(e.id)}"${u||c.days<0?' class="ctr-past"':''}><td>${dashName(e)}</td><td>${esc(e.department||'-')}</td><td>${c.seq?esc(c.seq+'차'):'-'}${c.row?.contract_kind?` <small>${esc(c.row.contract_kind)}</small>`:''}</td><td>${u?(unwrittenSince(e).kind==='만료'?esc(mdLabel(unwrittenSince(e).base)):'-'):c.end?esc(mdLabel(c.end)):'-'}</td><td>${u?UNWRITTEN_BADGE+' '+unwrittenPill(e):c.days===null?'':`<span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days===0?'오늘':c.days+'일'}</span>`}</td></tr>`),'30일 안에 끝나는 계약이 없습니다.')+(soon.length>shown.length?`<div class="muted dash-more">그 외 ${soon.length-shown.length}명은 근로계약 만료 탭에서 보기</div>`:'');
+  $('dashContracts').innerHTML=(notes.length?`<div class="dash-past-note">${notes.join(' · ')} · 받아야 합니다</div>`:'')+miniTable(['성명','부서','차수','만료일','남은 날'],shown.map(({e,c,u})=>`<tr data-emp="${esc(e.id)}"${u||c.days<0?' class="ctr-past"':''}><td>${dashName(e)}</td><td>${esc(e.department||'-')}</td><td>${(u?c.row?.sequence_no:c.seq)?esc((u?c.row.sequence_no:c.seq)+'차'):'-'}${c.row?.contract_kind?` <small>${esc(c.row.contract_kind)}</small>`:''}</td><td>${u?(unwrittenSince(e).kind==='만료'?esc(mdLabel(unwrittenSince(e).base)):'-'):c.end?esc(mdLabel(c.end)):'-'}</td><td>${u?UNWRITTEN_BADGE+' '+unwrittenPill(e):c.days===null?'':`<span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days===0?'오늘':c.days+'일'}</span>`}</td></tr>`),'30일 안에 끝나는 계약이 없습니다.')+(soon.length>shown.length?`<div class="muted dash-more">그 외 ${soon.length-shown.length}명은 근로계약 만료 탭에서 보기</div>`:'');
 
   const leaves=act.map(e=>{try{return {e,i:annualLeaveInfoForEmployee(e)}}catch(err){return null}}).filter(x=>x&&x.i&&Number(x.i.totalAvailable)>0).sort((a,b)=>a.i.remaining-b.i.remaining);
   $('dashLeave').innerHTML=miniTable(['성명','부서','보유','사용','잔여'],leaves.slice(0,6).map(({e,i})=>`<tr data-emp="${esc(e.id)}"><td>${dashName(e)}</td><td>${esc(e.department||'-')}</td><td>${esc(formatLeaveDays(i.totalAvailable))}</td><td>${esc(formatLeaveDays(i.used))}</td><td><span class="b ${i.remaining<=1?'no':i.remaining<=2?'wt':'gy'}">${esc(formatLeaveDays(i.remaining))}</span></td></tr>`),'연차가 발생한 직원이 없습니다.');
@@ -1633,11 +1649,11 @@ const wageHidden=e=>siteOf(e)==='대한전선';
 function rosterRows(a){
   const docBadge=(ok,t)=>`<span class="dk${ok?' o':''}" title="${t} ${ok?'완료':'미제출'}">${t==='기숙사 계약서'?'기숙사':t}</span>`;
   const desk=withGroupHeads(a,(e,i)=>{const r=residentInfo(e.resident_no),c=currentContractInfo(e),cd=contractDocStatus(e);
-    const ctr=expiryTab()&&contractUnwritten(e)?UNWRITTEN_BADGE+' '+unwrittenPill(e,true):contractUnwritten(e)?listUnwrittenCell(e,c):(c.days===null?'<span class="muted">없음</span>':expiryTab()?`${c.seq?esc(c.seq)+'차 ':''}<b>${esc(fmtDate(c.end))}</b>까지 <span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days===0?'오늘 만료':c.days+'일 남음'}</span>`:`${c.seq?esc(c.seq)+'차 ':''}<span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days+'일'}</span>`);
+    const ctr=expiryTab()&&contractUnwritten(e)?UNWRITTEN_BADGE+' '+unwrittenPill(e,true):contractUnwritten(e)?listUnwrittenCell(e,c):(c.noEnd?`${esc(c.seq)}차 <span class="b gy" title="새 계약서는 작성했는데 계약 종료일이 비어 있습니다">종료일 미입력</span>`:c.days===null?'<span class="muted">없음</span>':expiryTab()?`${c.seq?esc(c.seq)+'차 ':''}<b>${esc(fmtDate(c.end))}</b>까지 <span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days===0?'오늘 만료':c.days+'일 남음'}</span>`:`${c.seq?esc(c.seq)+'차 ':''}<span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days+'일'}</span>`);
     const docs=docBadge(cd.ok,'계약서')+(docV8Ready()?docBadge(idDocOk(e),'신분증')+docBadge(bankDocOk(e),bankKind(e)||'통장사본')+(e.uses_dorm?docBadge(!!e.doc_dorm_submitted,'기숙사 계약서'):''):'')+(referralReady()&&referralsHostedBy(e).length?docBadge(!hostUnpaid(e),'소개비'):'');
     return `<tr data-emp="${esc(e.id)}"><td class="c">${i+1}</td><td>${isTerminated(e)?settleBox(e,true):''}<b class="${isTerminated(e)&&e.exit_settled?'settled-name':''}">${esc(e.name)}</b>${isForeign(e)?` <span class="b bl">${esc(String(e.visa||'').trim()||'외국인')}</span>`:''}${isExitScheduled(e)?' <span class="b no">퇴사예정</span>':''}</td><td class="c">${esc(e.gender||'-')}${r.age!==null?' / '+r.age:''}</td><td>${esc(siteOf(e))}</td><td>${esc(deptLabel(e))||'<span class="muted">미지정</span>'}</td><td class="r">${wageHidden(e)?'':e.hourly_wage?Number(e.hourly_wage).toLocaleString():'-'}</td><td>${esc(e.phone||'-')}</td><td>${esc(fmtDate(e.hire_date))}${isTerminated(e)?`<br><span class="exit-date-inline">퇴사 ${esc(fmtDate(e.termination_date))}</span>`:''}</td><td>${esc(tenureLabel(e.hire_date).replace(/^근속\s*/,''))}</td><td>${ctr}</td><td class="c">${String(e.account_no||'').trim()?`${esc(e.bank||'')} ✓`:'<span class="b no">미기재</span>'}</td><td class="c">${docs}</td><td class="note" title="${esc(e.notes||'')}">${esc(String(e.notes||'').split('\n')[0].replace(/^(비고|특이사항):\s*/,''))}</td></tr>`},(g,n,l)=>`<tr class="grp-row ${l}"><td colspan="13">${esc(g)} <span>${n}명</span></td></tr>`);
   const mob=withGroupHeads(a,(e,i)=>{const r=residentInfo(e.resident_no),c=currentContractInfo(e);
-    return `<div class="mrow" data-emp="${esc(e.id)}"><div>${isTerminated(e)?settleBox(e,true):''}<b class="${isTerminated(e)&&e.exit_settled?'settled-name':''}">${i+1}. ${esc(e.name)}</b> <small>${esc(e.gender||'')}${r.age!==null?' '+r.age+'세':''} · ${esc(deptLabel(e)||'미지정')}${currentCompany==='전체'?' · '+esc(siteOf(e)):''}</small></div><div class="rt">${expiryTab()&&contractUnwritten(e)?UNWRITTEN_BADGE+' '+unwrittenPill(e):contractUnwritten(e)?listUnwrittenCell(e,c):c.days===null?'':expiryTab()?`<small>${c.seq?esc(c.seq)+'차 ':''}${esc(fmtDate(c.end))}까지</small> <span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days===0?'오늘 만료':c.days+'일 남음'}</span>`:`<small>${c.seq?esc(c.seq)+'차':''}</small> <span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?'지남':c.days+'일'}</span>`}</div><div><small>입사 ${esc(fmtDate(e.hire_date))}${isTerminated(e)?` → <span class="exit-date-inline">퇴사 ${esc(fmtDate(e.termination_date))}</span>`:''} · ${esc(tenureLabel(e.hire_date).replace(/^근속\s*/,''))}${e.hourly_wage&&!expiryTab()&&!wageHidden(e)?' · '+Number(e.hourly_wage).toLocaleString()+'원':''}</small></div><div class="rt">${hostUnpaid(e)?'<span class="b no">소개비 미지급</span> ':referralReady()&&referralsHostedBy(e).some(referralPending)?'<span class="b gy">소개비 예정</span> ':''}${String(e.account_no||'').trim()?'':'<span class="b no">계좌 없음</span>'}</div></div>`},(g,n,l)=>`<div class="grp-head ${l}">${esc(g)} <span>${n}명</span></div>`);
+    return `<div class="mrow" data-emp="${esc(e.id)}"><div>${isTerminated(e)?settleBox(e,true):''}<b class="${isTerminated(e)&&e.exit_settled?'settled-name':''}">${i+1}. ${esc(e.name)}</b> <small>${esc(e.gender||'')}${r.age!==null?' '+r.age+'세':''} · ${esc(deptLabel(e)||'미지정')}${currentCompany==='전체'?' · '+esc(siteOf(e)):''}</small></div><div class="rt">${expiryTab()&&contractUnwritten(e)?UNWRITTEN_BADGE+' '+unwrittenPill(e):contractUnwritten(e)?listUnwrittenCell(e,c):c.noEnd?`<small>${esc(c.seq)}차</small> <span class="b gy">종료일 미입력</span>`:c.days===null?'':expiryTab()?`<small>${c.seq?esc(c.seq)+'차 ':''}${esc(fmtDate(c.end))}까지</small> <span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?Math.abs(c.days)+'일 지남':c.days===0?'오늘 만료':c.days+'일 남음'}</span>`:`<small>${c.seq?esc(c.seq)+'차':''}</small> <span class="b ${c.days<0?'no':c.days<=7?'wt':'gy'}">${c.days<0?'지남':c.days+'일'}</span>`}</div><div><small>입사 ${esc(fmtDate(e.hire_date))}${isTerminated(e)?` → <span class="exit-date-inline">퇴사 ${esc(fmtDate(e.termination_date))}</span>`:''} · ${esc(tenureLabel(e.hire_date).replace(/^근속\s*/,''))}${e.hourly_wage&&!expiryTab()&&!wageHidden(e)?' · '+Number(e.hourly_wage).toLocaleString()+'원':''}</small></div><div class="rt">${hostUnpaid(e)?'<span class="b no">소개비 미지급</span> ':referralReady()&&referralsHostedBy(e).some(referralPending)?'<span class="b gy">소개비 예정</span> ':''}${String(e.account_no||'').trim()?'':'<span class="b no">계좌 없음</span>'}</div></div>`},(g,n,l)=>`<div class="grp-head ${l}">${esc(g)} <span>${n}명</span></div>`);
   return {desk,mob};
 }
 function renderEmployeeList(a){
@@ -2247,7 +2263,7 @@ async function buildEmployeeExcel(list,sheetName,onStep,intoWb){/* v250: intoWb 
       const values=headers.map((h,idx)=>{
         if(idx<2)return '';
         if(h[1]==='nationality_display')return nationalityLabel(e);
-        if(h[1]==='contract_now'){const c=currentContractInfo(e);return c.end?`${c.seq?c.seq+'차 ':''}~${c.end}`:''}
+        if(h[1]==='contract_now'){const c=currentContractInfo(e);return c.noEnd?`${c.seq}차 종료일 미입력`:c.end?`${c.seq?c.seq+'차 ':''}~${c.end}`:''}
         if(h[1]==='doc_contract_display')return contractDocStatus(e).label;
         if(h[1]==='doc_id_display')return idDocOk(e)?'O':'X';
         if(h[1]==='doc_bank_display')return bankKind(e)||'X';
