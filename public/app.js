@@ -5111,8 +5111,8 @@ function pySlipHtml(o,i,X){const c=pySlipCalc(o),n=esc(o.r.name),Y=+pyS.from.sli
   <tr style="height:${SL_H[4]}pt"><td class="k">기본시급</td><td colspan="3" class="v r">${slN(o.G)} </td></tr>
   <tr style="height:${SL_H[5]}pt"><td colspan="9" class="ym">${Y} 년  ${M}월</td><td class="k kb">급여지급일</td><td colspan="3" class="v vb">${pd2}</td></tr>
   <tr style="height:${SL_H[6]}pt"><td colspan="9" class="sec">1. 실 지급액</td><td colspan="4" class="b-t"></td></tr>
-  <tr style="height:${SL_H[7]}pt"><td colspan="3" class="h8 l">지급합계</td><td colspan="3" class="h8">공제합계</td><td colspan="3" class="h8 rr"><b>실 수령액</b></td><td class="side-l"></td><td colspan="2"></td><td class="side-r"></td></tr>
-  <tr style="height:${SL_H[8]}pt"><td colspan="3" class="t9 l r">${slN(c.pay)} </td><td colspan="3" class="t9 r">${slN(c.ded)} </td><td colspan="3" class="t9 rr r"><b>${slN(c.net)} </b></td><td class="side-l"></td><td colspan="2"></td><td class="side-r"></td></tr>
+  <tr style="height:${SL_H[7]}pt"><td colspan="3" class="h8 l">지급합계</td><td colspan="3" class="h8">공제합계</td><td colspan="3" class="h8 rr"><b>실 수령액</b></td><td class="side-l"></td><td colspan="3"></td></tr>
+  <tr style="height:${SL_H[8]}pt"><td colspan="3" class="t9 l r">${slN(c.pay)} </td><td colspan="3" class="t9 r">${slN(c.ded)} </td><td colspan="3" class="t9 rr r"><b>${slN(c.net)} </b></td><td class="side-l"></td><td colspan="3"></td></tr>
   <tr style="height:${SL_H[9]}pt"><td colspan="2" class="sec">2. 지급내역</td><td colspan="7" class="sec"></td><td colspan="3" class="b-b"></td><td></td></tr>
   <tr style="height:${SL_H[10]}pt"><td colspan="6" class="hd2">지급항목</td><td colspan="6" class="hd2">공제항목</td><td class="side-lr"></td></tr>
   ${P.map((x,j)=>`<tr style="height:${SL_H[11+j]}pt" class="it${j===0?' first':''}${j===8?' last':''}">${pr(x,j)}${dr(D[j])}<td class="side-lr"></td></tr>`).join('')}
@@ -5167,7 +5167,7 @@ async function pySlipExcel(){if(!window.ExcelJS)throw new Error('엑셀 기능�
     Object.assign(cell('A',7),{value:'1. 실 지급액',font:fnt(10,true),alignment:{horizontal:'left',vertical:'middle'}});for(const L of 'ABCDEFGHI')bd(cell(L,7),0,M2,0,M2);for(const L of 'JKLM')bd(cell(L,7),0,M2,0,0);
     [['A','C','지급합계'],['D','F','공제합계'],['G','I','실 수령액']].forEach(([a,b,t],j)=>{mg(`${A(a,8)}:${A(b,8)}`);mg(`${A(a,9)}:${A(b,9)}`);cell(a,8).value=t;if(j===2)cell(a,8).font=fnt(10,true);
       for(const L of 'ABCDEFGHI'.slice('ABCDEFGHI'.indexOf(a),'ABCDEFGHI'.indexOf(b)+1)){bd(cell(L,8),L===a?(j===0?M2:T):0,M2,L===b?(j===2?M2:T):0,T);bd(cell(L,9),L===a?(j===0?M2:T):0,T,L===b?(j===2?M2:T):0,M2)}});
-    bd(cell('J',8),M2);bd(cell('J',9),M2);bd(cell('M',8),0,0,M2);bd(cell('M',9),0,0,M2);
+    bd(cell('J',8),M2);bd(cell('J',9),M2); // v277: 맨 오른쪽(M8·M9)에 혼자 남던 검은 세로줄 뺌(사용자 12-30)
     const rg=s=>s.replace(/([A-M])(\d+)/g,(_,L,n)=>L+r(+n));
     const auto=k=>c.s['a_'+k]==null||c.s['a_'+k]==='';
     cell('A',9).value={formula:rg('ROUNDDOWN(SUM(E12:F16,C17,E18,C19,C20),-1)'),result:c.pay};cell('D',9).value={formula:rg('SUM(I12:L15,K16,I17,I18:L18,I20:L20)'),result:c.ded};cell('G',9).value={formula:rg('ROUNDDOWN(SUM(A9-D9),-1)'),result:c.net};
